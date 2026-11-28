@@ -1,10 +1,13 @@
 """Check raw groups and summarize end-to-end timings and greedy token agreement."""
 
 import argparse
+import csv
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from statistics import median
+from zoneinfo import ZoneInfo
 
 ARMS = ("plain", "plain-repeat", "snapshot", "compact")
 
@@ -58,8 +61,30 @@ def deployment(run):
     return engines
 
 
+def sampled_residency(run):
+    """Device-wide high-water samples during any sampled 64-offer group on this node."""
+    if not (run / "memory.csv").exists():
+        return None
+    intervals = []
+    for cell in run.glob("*/t1-n64-*/summary.json"):
+        summary = json.loads(cell.read_text())
+        begin = summary["dispatch_unix_s"]
+        intervals.append((begin, begin + summary["group_seconds"]))
+    peaks = {}
+    with (run / "memory.csv").open() as f:
+        for row in csv.DictReader(f, skipinitialspace=True):
+            local = datetime.strptime(row["timestamp"], "%Y/%m/%d %H:%M:%S.%f")
+            unix = local.replace(tzinfo=ZoneInfo("Europe/Zurich")).timestamp()
+            if any(start <= unix <= end for start, end in intervals):
+                gpu = row["uuid"]
+                peaks[gpu] = max(peaks.get(gpu, 0), int(row["memory.used [MiB]"]))
+    if len(peaks) != 4:
+        raise ValueError("missing device samples in the 64-offer intervals")
+    return peaks
+
+
 def summarize(run):
-    results = {"deployment": deployment(run)}
+    results = {"deployment": deployment(run), "sampled_n64_peak_mib": sampled_residency(run)}
     for temperature, size in [(0, 1), (0, 8), (1, 8), (1, 64)]:
         seconds = {a: [] for a in ARMS}
         group_counters = {a: [] for a in ARMS}
