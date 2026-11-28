@@ -29,9 +29,10 @@ def main():
     with tarfile.open(archive, "x:gz") as tar:
         for name in sorted(expected):
             tar.add(args.sweeps / name, name, recursive=False)
-    with tarfile.open(archive, "r|gz") as tar, gzip.open(
-        args.output / "latencies.csv.gz", "wt", newline=""
-    ) as file:
+    with (
+        tarfile.open(archive, "r|gz") as tar,
+        gzip.open(args.output / "latencies.csv.gz", "wt", newline="") as file,
+    ):
         table = csv.writer(file)
         table.writerow(["arm", "concurrency", "success", *METRICS])
         for member in tar:
@@ -41,14 +42,22 @@ def main():
             for line in src:
                 hasher.update(line)
                 row = json.loads(line)
-                table.writerow([path.parts[1], int(path.parent.name[1:]), int(row["success"]),
-                                *(row[key] for key in METRICS)])
+                table.writerow(
+                    [
+                        path.parts[1],
+                        int(path.parent.name[1:]),
+                        int(row["success"]),
+                        *(row[key] for key in METRICS),
+                    ]
+                )
             if hasher.hexdigest() != expected.pop(member.name):
                 raise ValueError(f"archived bytes do not match original checksum for {member.name}")
     if expected:
         raise ValueError(f"missing archived logs: {list(expected)}")
-    hashes = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
-              for path in (archive, args.output / "latencies.csv.gz")]
+    hashes = [
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
+        for path in (archive, args.output / "latencies.csv.gz")
+    ]
     (args.output / "SHA256SUMS").write_text("\n".join(hashes) + "\n")
 
 

@@ -74,3 +74,23 @@ SWEEP_GPU_METRICS=1 NSYS=<nsys 2025.6.3> SWEEP_PARTITION=normal SWEEP_TIME=03:00
   serving/node-sweep.sh experiments/pd-decode-compute-bound/sweep.yaml
 python3 experiments/pd-decode-compute-bound/report.py SWEEP_DIR OUT_DIR
 ```
+
+## Request latency distributions
+
+All nine recorded arms had chunked prefill enabled with a 16,384-token batch limit. Both worker roles logged it in each P/D arm. Each figure shows the request-level empirical CDF at every recorded concurrency. The plain colocated repeat has its own curve. A request contributes to TPOT when it has at least two output tokens. The 63 cells contain 38,016 successful requests. Counts and the 50th, 95th and 99th percentiles of all three metrics match the original cell summaries. [TTFT](../results/8b/pd-cdf/analysis-20261128/ttft-cdf.png) · [TPOT](../results/8b/pd-cdf/analysis-20261128/tpot-cdf.png) · [End-to-end latency](../results/8b/pd-cdf/analysis-20261128/e2e-cdf.png)
+
+At C=512 the P/D k3 95th percentile is 49.2 s to first token, 248 ms per output token and 150.2 s end to end. P/D plain gives 28.9 s, 36.2 ms and 47.6 s. Colocated k3 gives 11.8 s, 54.0 ms and 42.6 s. The preemption and queue measurements above explain why mixing the C=512 samples with lower loads would obscure the decode-compute comparison.
+
+On November 28, transfer job 4059362 archived the original request logs in `/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/pd-4004291-requests-20261128/requests.tar.gz`. The archive reader verified each member against the original scratch manifest. Transfer job 4059358 stopped before archiving because its default Python executable targeted a different CPU architecture. The derived CSV contains only arm, concurrency, success and timings. [Archive and CSV SHA-256](../results/8b/pd-cdf/analysis-20261128/SHA256SUMS) · [Original per-file digests](../results/8b/sweeps/sweep-20261122T173715Z/kept-on-scratch.sha256)
+
+```bash
+python experiments/pd-decode-compute-bound/latency-cdf.py \
+  results/8b/sweeps/sweep-20261122T173715Z \
+  results/8b/pd-cdf/analysis-20261128/latencies.csv.gz NEW_REPORT_DIR
+```
+
+### Fixed-length follow-up on the GPU
+
+For the next deployment, use pre-tokenized, distinct prompts of exactly 100, 512 and 2,048 tokens. Request exactly 256 output tokens per sequence with EOS stopping disabled, greedy sampling, the same template, image and memory fraction. Record the input IDs' digest and observed prompt and completion counts. Compare plain and k=1,3,7 within each layout and prompt length. Repeat deployments in rotated order and retain the plain repeat. Start at C=1 and sweep the observed crossover range, including 32, 64, 128, 256 and 512 where capacity permits.
+
+For each fixed batch, finish prefill, transfer all required KV blocks to the decode worker, and wait at a barrier before releasing the first decode iteration. On that worker log the request IDs, acknowledged transfer and allocated block IDs/counts. Verify occupancy and zero outstanding transfers, queued prefills, preemptions and recomputes throughout the timed window. If a batch cannot fit, record its admission and measure it in the capacity sweep. Time decode with worker CUDA events between barrier release and the last output, and record wall time separately. Retain nsys tensor activity and DRAM bandwidth over this interval, accepted tokens and verified positions per iteration, TTFT including transfer, aggregate throughput and per-request TPOT. This yields a fixed-residency decode comparison alongside the existing offered-load curves.
