@@ -1,0 +1,9 @@
++ srun --ntasks=4 --cpu-bind=none --environment=/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-5dcff5509c034abc1f74412af3926cfbdccbded7/run-4059385/environment.toml --output=/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-5dcff5509c034abc1f74412af3926cfbdccbded7/run-4059385/rank-%t.out bash -c '
+    set -eu
+    ks=(3 4 5 7)
+    k=${ks[$SLURM_LOCALID]}
+    export CUDA_VISIBLE_DEVICES=$SLURM_LOCALID
+    export TRITON_CACHE_DIR=/tmp/kda-triton-$SLURM_JOB_ID-$k
+    exec python "$1/benchmark_kda.py" "$1/k$k.jsonl" --k "$k"
+' _ /iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-5dcff5509c034abc1f74412af3926cfbdccbded7/run-4059385
++ wait 212241

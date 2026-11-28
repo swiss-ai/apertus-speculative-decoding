@@ -35,6 +35,26 @@ between the DSpark arms. The live pod was not touched: the k=3 campaign showed
 live and controlled speedups within ±7% (`docs/dspark-e10-task-speed.md`), so
 controlled same-GPU runs stand in for it.
 
+### Effective configuration by arm
+
+Each column covers four fresh deployments on job 4004240, one per GH200. All 16 engine startup records give the same capacity within each arm. **Bold rows** identify the arm-dependent settings and measured capacity.
+
+| Setting | Plain | DSpark k3 | DSpark k5 | DSpark k7 |
+|---|---|---|---|---|
+| **Verifier and draft tokens** | Target only | DSpark, 3 | DSpark, 5 | DSpark, 7 |
+| **Draft checkpoint** | None loaded | OPB thinking-off e10, `7a70125f…` | Same e10 | Same e10 |
+| **Reported GPU KV capacity (tokens)** | 469,840 | 342,789 | 342,743 | 342,693 |
+| Target | Apertus-v1.5-8B, revision `a411d838…` | Same | Same | Same |
+| Engine and image | vLLM `a601a9d9`, release image `f5fc017f…`, four source overlays | Same | Same | Same |
+| Precision and layout | BF16 weights, KV dtype auto, TP1 / PP1 / DP1 | Same | Same | Same |
+| Cache and context | GPU utilization 0.8, prefix caching off, 32,768-token context | Same | Same | Same |
+| Scheduler | Chunked prefill on, 16,384 batched tokens, 256 sequences | Same | Same | Same |
+| Template | Forced thinking off, string content, template SHA-256 `7c5a2b5a…`, Apertus tool parser | Same | Same | Same |
+| Generation | Greedy, temperature 0, top-p 1, seed 1, natural EOS and source-specific output caps | Same | Same | Same |
+| Load | Closed loop at C=1/8/32/128, 32/32/64/256 requests per slice, 28 slices, corpus `7d8e60ef…` | Same | Same | Same |
+
+The arm spec and startup records identify the loaded model. The shared pilot profile supplies the target revision and draft weight digest. The suite and cell metadata record the generation settings. [Arm spec](../results/8b/k-headline/controlled-20261122T172956Z/spec.json) · [Runtime profile](../results/8b/k-headline/controlled-20261122T172956Z/profile.json) · [Source overlay hashes](../results/8b/k-headline/controlled-20261122T172956Z/launch-manifest.json) · [Suite](../results/8b/k-headline/controlled-20261122T172956Z/suite.yaml) · [Block 1 engine records](../results/8b/k-headline/controlled-20261122T172956Z/block-1)
+
 **Design.** `experiments/task-speed/submit-controlled.sh` with `TASK_SPEED_KS=3,5,7`:
 - one node, 4 GPUs; each GPU runs a block of four fresh deployments, plain, k3, k5, k7,
   one after the other; the order is rotated by GPU (Latin square), so each arm runs in

@@ -1,0 +1,50 @@
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.12/site-packages/transformers/utils/import_utils.py", line 59, in _is_package_available
+    distributions = PACKAGE_DISTRIBUTION_MAPPING[pkg_name]
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+KeyError: 'kernels'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-074a575ca8053e3647e3b1c063c52634783b3c89/run-4059369/kernels.py", line 13, in <module>
+    from vllm.models.kimi_k3.nvidia.ops import recoverssm
+  File "/opt/venv/lib/python3.12/site-packages/vllm/models/kimi_k3/__init__.py", line 28, in <module>
+    from .nvidia.model import KimiK3ForConditionalGeneration, KimiLinearForCausalLM
+  File "/opt/venv/lib/python3.12/site-packages/vllm/models/kimi_k3/nvidia/model.py", line 13, in <module>
+    from vllm.config import VllmConfig
+  File "/opt/venv/lib/python3.12/site-packages/vllm/config/__init__.py", line 24, in <module>
+    from vllm.config.model import (
+  File "/opt/venv/lib/python3.12/site-packages/vllm/config/model.py", line 31, in <module>
+    from vllm.transformers_utils.config import (
+  File "/opt/venv/lib/python3.12/site-packages/vllm/transformers_utils/config.py", line 21, in <module>
+    from transformers.models.auto.image_processing_auto import get_image_processor_config
+  File "/opt/venv/lib/python3.12/site-packages/transformers/models/auto/image_processing_auto.py", line 24, in <module>
+    from ...image_processing_utils import ImageProcessingMixin
+  File "/opt/venv/lib/python3.12/site-packages/transformers/image_processing_utils.py", line 34, in <module>
+    from .processing_utils import ImagesKwargs, Unpack
+  File "/opt/venv/lib/python3.12/site-packages/transformers/processing_utils.py", line 67, in <module>
+    from .utils.type_validators import (
+  File "/opt/venv/lib/python3.12/site-packages/transformers/utils/type_validators.py", line 19, in <module>
+    from ..activations import ACT2FN
+  File "/opt/venv/lib/python3.12/site-packages/transformers/activations.py", line 22, in <module>
+    from .integrations.hub_kernels import use_kernel_forward_from_hub
+  File "/opt/venv/lib/python3.12/site-packages/transformers/integrations/hub_kernels.py", line 79, in <module>
+    if is_kernels_available():
+       ^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.12/site-packages/transformers/utils/import_utils.py", line 755, in is_kernels_available
+    is_available, kernels_version = _is_package_available("kernels", return_version=True)
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.12/site-packages/transformers/utils/import_utils.py", line 73, in _is_package_available
+    package = importlib.import_module(pkg_name)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-074a575ca8053e3647e3b1c063c52634783b3c89/run-4059369/kernels.py", line 13, in <module>
+    from vllm.models.kimi_k3.nvidia.ops import recoverssm
+  File "/opt/venv/lib/python3.12/site-packages/vllm/models/kimi_k3/nvidia/ops/recoverssm.py", line 11, in <module>
+    from vllm.model_executor.layers.mamba.mamba_utils import is_conv_state_dim_first
+  File "/opt/venv/lib/python3.12/site-packages/vllm/model_executor/layers/mamba/mamba_utils.py", line 14, in <module>
+    from vllm.config.model import ModelDType
+ImportError: cannot import name 'ModelDType' from partially initialized module 'vllm.config.model' (most likely due to a circular import) (/opt/venv/lib/python3.12/site-packages/vllm/config/model.py)

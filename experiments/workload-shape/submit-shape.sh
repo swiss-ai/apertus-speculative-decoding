@@ -2,21 +2,31 @@
 # Submit experiments/workload-shape/run-shape.sh on one 4-GPU node in the serving image.
 #   experiments/workload-shape/submit-shape.sh RUN_DIR
 # SHAPE_ACCOUNT (d_research_serving), SHAPE_PARTITION (normal), SHAPE_TIME (02:00:00);
-# LIMIT and STAGES pass through.
+# SHAPE_ENV_SOURCE (environment toml, default the Apertus serving image),
+# SHAPE_JOB_NAME (workload-shape); LIMIT and STAGES pass through, and so do the
+# target settings of run-shape.sh (written into the sbatch file when set).
+# Per-target settings (source with set -a first): experiments/workload-shape/qwen3-4b.env
+# (Red Hat DSpark), qwen3-8b.env (Red Hat EAGLE-3 and DFlash); none for Apertus 1.5 8B.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "${REPO_ROOT}"
 RUN_DIR="$1"
-ENV_SOURCE="${REPO_ROOT}/methods/eagle/configs/train-env.toml"
+ENV_SOURCE="${SHAPE_ENV_SOURCE:-${REPO_ROOT}/methods/eagle/configs/train-env.toml}"
 SML_ENVIRONMENT="$("${REPO_ROOT}/serving/resolve-env.sh" "${ENV_SOURCE}")"
 sed -i "s|^workdir = \".*\"|workdir = \"${REPO_ROOT}\"|" "${SML_ENVIRONMENT}"
 IMAGE="$(sed -n 's/^image = "\(.*\)"/\1/p' "${SML_ENVIRONMENT}")"
 mkdir -p "${RUN_DIR}/logs"
 cp "${SML_ENVIRONMENT}" "${RUN_DIR}/logs/environment.toml"
 SBATCH_FILE="${RUN_DIR}/logs/submit-$(date -u +%Y%m%dT%H%M%SZ).sbatch"
+TARGET_EXPORTS=""
+for var in APERTUS_EAGLE_CONTRACT TARGET CORPUS_TOKENIZER CORPUS_FROM EAGLE_HEAD DSPARK SHAPE_ARGS \
+    AGG_ARGS MAX_MODEL_LEN SPECULATORS_SRC SHAPE_REF_DSPARK SHAPE_REF_TARGET RAW WORKLOADS \
+    TREE_PYDEPS HF_HOME PYTEST_DISABLE_PLUGIN_AUTOLOAD; do
+  if [ -n "${!var+set}" ]; then TARGET_EXPORTS+="export ${var}=$(printf '%q' "${!var}")"$'\n'; fi
+done
 cat > "${SBATCH_FILE}" <<SBATCH
 #!/bin/bash
-#SBATCH --job-name=workload-shape
+#SBATCH --job-name=${SHAPE_JOB_NAME:-workload-shape}
 #SBATCH --account=${SHAPE_ACCOUNT:-d_research_serving}
 #SBATCH --partition=${SHAPE_PARTITION:-normal}
 #SBATCH --nodes=1
@@ -31,6 +41,7 @@ cat > "${SBATCH_FILE}" <<SBATCH
 set -euo pipefail
 export SHAPE_IMAGE=${IMAGE}
 export LIMIT=${LIMIT:-0} STAGES="${STAGES:-inputs capture shape aggregate}"
+${TARGET_EXPORTS}
 echo "START \$(date -u -Iseconds) host=\$(hostname) job=\${SLURM_JOB_ID} image=${IMAGE}"
 bash experiments/workload-shape/run-shape.sh ${RUN_DIR}
 echo "END \$(date -u -Iseconds)"

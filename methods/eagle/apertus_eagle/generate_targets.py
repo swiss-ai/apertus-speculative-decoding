@@ -33,6 +33,7 @@ from apertus_eagle.renderer import (
     ASSISTANT_START_ID,
     BOS_ID,
     chat_template_token_ids,
+    coerce_token_ids,
     prepare_serving_messages,
 )
 
@@ -97,6 +98,37 @@ def render_prompt(tokenizer: Any, messages: list[dict[str, Any]]) -> list[int]:
     if ids[-1] != ASSISTANT_START_ID:
         raise ValueError(f"generation prompt ends with {ids[-1]}, not <|assistant_start|>")
     return ids
+
+
+def render_row(contract: dict[str, Any], tokenizer: Any, row: dict[str, Any]) -> list[int]:
+    """Prompt token ids of a corpus row for the contract's target.
+
+    Apertus contracts (no ``target.prompt_render``) use ``render_prompt``. A contract
+    with ``prompt_render: chat_template`` (other targets, e.g. Qwen3; written by
+    ``experiments/workload-shape/qwen3_contract.py``) renders the model's own chat
+    template, thinking off unless the contract's or the row's ``chat_template_kwargs``
+    say otherwise (the row's win), then encodes without special tokens, as vLLM's chat
+    endpoint does. The hand-written Qwen3-4B contract spells the same rendering
+    ``target.tokens.prompt_format: qwen3``.
+    """
+    target = contract.get("target") or {}
+    legacy = (target.get("tokens") or {}).get("prompt_format")
+    mode = target.get("prompt_render") or ("chat_template" if legacy == "qwen3" else "apertus")
+    if mode == "apertus":
+        return render_prompt(tokenizer, prompt_messages(row))
+    if mode != "chat_template":
+        raise ValueError(f"unknown prompt_render {mode!r}")
+    kwargs = {
+        "enable_thinking": False,
+        **(target.get("chat_template_kwargs") or {}),
+        **(row.get("chat_template_kwargs") or {}),
+    }
+    text = tokenizer.apply_chat_template(
+        prompt_messages(row), tokenize=False, add_generation_prompt=True, **kwargs
+    )
+    if isinstance(text, list | tuple):
+        text = text[0]
+    return coerce_token_ids(tokenizer.encode(str(text), add_special_tokens=False))
 
 
 def main(argv: list[str] | None = None) -> None:
