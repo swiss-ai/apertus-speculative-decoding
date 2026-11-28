@@ -1,0 +1,62 @@
+{
+  "source": {
+    "author": "Yu Zhu",
+    "report_date": "2026-11-09",
+    "slack_message": "https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1794220157116899",
+    "slack_file_id": "F0CG651DSJG",
+    "filename": "Chonk_DSpark_v2_Handover_Report_11_09.pdf",
+    "sha256": "3d48d37449204ade4d90b30683b58295aa97568f89f67e6fb16fe1226cd96ad6",
+    "tables": {
+      "allocator.csv": "Section 4, first 10 seconds of each round for admissions. Requests waiting over five seconds are counted per node per round. Last-finisher wait refers to the longest round, across the sweeps. For plain the only measured statement is less than one second. At k=3 the two values are 47 s (Nov 7) and 86 s (Nov 8).",
+      "rounds.csv": "Section 3, median and longest node-round wall time and tokens per decode step. The plain FP8 control omits round 0 due to first-batch JIT. Prefix caching is marked on/off for the Nov 7/8 matched FP8 sweeps. Other rows keep the unspecified flag."
+    }
+  },
+  "target": "Chonk v0.1 SFT BF16 iter_0019374",
+  "drafter": {
+    "matched": "Speculators DSpark re-distilled on iter_0019374",
+    "base_stale": "DSpark distilled on base Chonk",
+    "target_hidden_layers": [2, 10, 18, 26, 34],
+    "matched_checkpoint": "/capstor/scratch/cscs/zyu/spec/runs/apertus2_v2/ckpt_dspark_v2_snap/e5end"
+  },
+  "engine": {
+    "build_description": "vLLM 0.28 with Apertus 2 overlay",
+    "hardware": "one node, four GH200 GPUs",
+    "tp": 1,
+    "dp": 4,
+    "ep": 4,
+    "gpu_memory_utilization": 0.88,
+    "max_model_len": 16384,
+    "max_num_batched_tokens": 16384,
+    "max_num_seqs": 256
+  },
+  "workload": {
+    "node_rounds": 8,
+    "dapo_math_prompts_per_round": 16,
+    "samples_per_prompt": 16,
+    "offered_per_engine": 64,
+    "sampling_temperature": 1,
+    "top_p": 1,
+    "submission_order": "prompt-major; 256 independent streamed requests submitted together",
+    "node_round_time": "elapsed until last of 256 requests completes",
+    "proxy_generation_step_time": "longest node round"
+  },
+  "allocator": {
+    "pool_gib_plain_and_k3": 15.7,
+    "attention_page_tokens_min": 1072,
+    "attention_page_tokens_max": 1152,
+    "plain_first_10s_pool_used_percent": 24,
+    "draft_group_padding_layers": 4,
+    "draft_group_max_padding_waste_percent": 36.36,
+    "k3_preemptions_per_eight_rounds": {
+      "prefix_caching_on": 708,
+      "prefix_caching_off": 279
+    }
+  },
+  "jobs": {
+    "plain_and_stale": "3867xxx",
+    "matched_prefix_on": "3887xxx",
+    "prefix_off": "3891664–3891668"
+  },
+  "raw_data_location_in_report": "$SPEC/runs/apertus2_dapo/ on Clariden and results/chonk_dapo_rollout_2026-11-05/runs/<arm>_<jobid>/ in Yu's analysis checkout",
+  "launcher_location_in_report": "$SPEC/jobs/apertus2_dapo_bench.sh and accompanying sbatch, dapo_rollout_client.py and submit_v2_bench.sh, where $SPEC=/capstor/scratch/cscs/zyu/spec"
+}
