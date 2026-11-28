@@ -29,6 +29,7 @@ def test_future_switch_cost_and_per_rank_budget():
         "correctness_passed": True,
         "budget_bytes": [100, 100],
         "outside_steps_ms": 5,
+        "outside_peak_bytes": [100, 0],
         "steps": [
             step({"replay": replay, "snapshot": price(2, [75, 91])}, {}),
             step(
@@ -42,10 +43,13 @@ def test_future_switch_cost_and_per_rank_budget():
     assert result["replay_group_ms"] == 25
     assert result["oracle_group_ms"] == 16
     assert result["snapshot_steps"] == 1
-    assert result["oracle_peak_bytes"] == [99, 100]
+    assert result["oracle_peak_bytes"] == [100, 100]
+    assert result["replay_peak_bytes"] == [100, 80]
     with pytest.raises(ValueError, match="held-out"):
         score({**group, "split": "train"})
     with pytest.raises(ValueError, match="correctness"):
         score({**group, "correctness_passed": False})
     with pytest.raises(ValueError, match="reference"):
-        score({**group, "budget_bytes": [69, 100]})
+        score({**group, "budget_bytes": [69, 100], "outside_peak_bytes": [0, 0]})
+    with pytest.raises(ValueError, match="unprofiled interval"):
+        score({**group, "outside_peak_bytes": [100, 101]})

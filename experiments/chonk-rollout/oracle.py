@@ -22,12 +22,18 @@ def score(record):
         raise ValueError("the replay reference must use the frozen tuned adaptive-k policy")
     if record["correctness_passed"] is not True:
         raise ValueError("group lacks passing target correctness checks")
+    if record["drafter"] not in ("matched", "stale"):
+        raise ValueError("specify matched or stale drafter")
     budget = [nonnegative(b, "rank budget") for b in record["budget_bytes"]]
     if not budget or not record["steps"]:
         raise ValueError("missing rank budgets or rollout steps")
     common = nonnegative(record["outside_steps_ms"], "unprofiled wall time")
     baseline = common
-    baseline_peak = [0] * len(budget)
+    baseline_peak = [nonnegative(x, "outside peak bytes") for x in record["outside_peak_bytes"]]
+    if len(baseline_peak) != len(budget):
+        raise ValueError("outside peak rank count mismatch")
+    if any(used > limit for used, limit in zip(baseline_peak, budget, strict=True)):
+        raise ValueError("unprofiled interval exceeds the memory budget")
     # Paths that end in the same representation have the same admissible next
     # transitions. Keep the least elapsed time for each such endpoint.
     frontier = {"replay": (common, baseline_peak, 0)}
