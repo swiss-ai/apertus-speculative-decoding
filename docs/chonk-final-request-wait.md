@@ -1,6 +1,6 @@
 # How much could earlier first tokens shorten Yu’s measured Chonk rounds?
 
-There is a useful difference between the two historical k=3 runs on the frozen SFT v0.2 target. In the slowest round, the final request spent about 230 s reaching its first token with the matched v0.2 drafter and about 70 s with the older v0.1 drafter. We recovered the same interval for the final request in each of the other seven rounds from the vector chart in Yu’s November 24 report. The drafter runs used different nodes and dates. Interpret each sensitivity within its own run. [Source, page 2](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1795530126166369) · [All 16 chart readings](../results/chonk/nov24-last-finisher-20261128/last-finishers.csv)
+In the slowest round of the two historical k=3 runs on the frozen SFT v0.2 target, the final request spent about 230 s reaching its first token with the matched v0.2 drafter and about 70 s with the older v0.1 drafter. We recovered the same interval for the final request in each of the other seven rounds from the vector chart in Yu’s November 24 report. The drafter runs used different nodes and dates. Interpret each sensitivity within its own run. [Source, page 2](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1795530126166369) · [All 16 chart readings](../results/chonk/nov24-last-finisher-20261128/last-finishers.csv)
 
 ## Sensitivity of the slowest round
 
