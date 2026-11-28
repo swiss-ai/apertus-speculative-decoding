@@ -1,0 +1,11 @@
++ srun --ntasks=4 --cpu-bind=none --environment=/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-074a575ca8053e3647e3b1c063c52634783b3c89/run-4059369/environment.toml --output=/iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-074a575ca8053e3647e3b1c063c52634783b3c89/run-4059369/rank-%t.out bash -c '
+    set -eu
+    ks=(3 4 5 7)
+    k=${ks[$SLURM_LOCALID]}
+    export CUDA_VISIBLE_DEVICES=$SLURM_LOCALID
+    export TRITON_CACHE_DIR=/tmp/kda-triton-$SLURM_JOB_ID-$k
+    exec python "$1/kernels.py" "$1/k$k.jsonl" --k "$k"
+' _ /iopsstor/scratch/cscs/faruk_zahiragic/kda-recovery-074a575ca8053e3647e3b1c063c52634783b3c89/run-4059369
+srun: error: nid007032: tasks 0-1,3: Exited with exit code 1
+srun: Terminating StepId=4059369.0
+srun: error: nid007032: task 2: Exited with exit code 1
