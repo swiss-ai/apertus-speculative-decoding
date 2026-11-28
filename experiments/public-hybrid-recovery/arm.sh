@@ -11,6 +11,9 @@ export CUDA_VISIBLE_DEVICES=$SLURM_LOCALID
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 export TRITON_CACHE_DIR=/tmp/gdn-$SLURM_JOB_ID-$arm/triton
 export XDG_CACHE_HOME=/tmp/gdn-$SLURM_JOB_ID-$arm/cache
+export SGLANG_CACHE_DIR=/tmp/gdn-$SLURM_JOB_ID-$arm/sglang
+export SGLANG_JIT_CACHE_DIR=$SGLANG_CACHE_DIR/jit
+export FLASHINFER_WORKSPACE_BASE=$SGLANG_CACHE_DIR/flashinfer
 port=$((31100 + SLURM_LOCALID))
 common=(--model-path "$model" --host 127.0.0.1 --port "$port" --tp-size 1 --dtype bfloat16
         --context-length 2048 --max-running-requests 64 --mem-fraction-static 0.8 --cuda-graph-max-bs 64
