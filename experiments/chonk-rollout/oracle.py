@@ -20,16 +20,17 @@ def score(record):
         raise ValueError("use held-out rollout groups for scoring")
     if record["baseline"] != "tuned-replay-adaptive-k":
         raise ValueError("the replay reference must use the frozen tuned adaptive-k policy")
-    if not record["correctness_passed"]:
+    if record["correctness_passed"] is not True:
         raise ValueError("group lacks passing target correctness checks")
     budget = [nonnegative(b, "rank budget") for b in record["budget_bytes"]]
     if not budget or not record["steps"]:
         raise ValueError("missing rank budgets or rollout steps")
     common = nonnegative(record["outside_steps_ms"], "unprofiled wall time")
-    baseline = oracle = common
-    peak = [0] * len(budget)
-    baseline_peak = peak.copy()
-    checkpoints = 0
+    baseline = common
+    baseline_peak = [0] * len(budget)
+    # Paths that end in the same representation have the same admissible next
+    # transitions. Keep the least elapsed time for each such endpoint.
+    frontier = {"replay": (common, baseline_peak, 0)}
     for step in record["steps"]:
         lengths, accepted = step["draft_lengths"], step["accepted_drafts"]
         if (
@@ -41,28 +42,34 @@ def score(record):
             )
         ):
             raise ValueError("invalid accepted-prefix vector")
-        choices = {}
-        for mode in ("replay", "snapshot"):
-            price = step.get(mode)
-            if price is None and mode == "snapshot":
-                continue
-            if not price:
-                raise ValueError(f"missing {mode} price")
-            ms = nonnegative(price["wall_ms"], "paired elapsed ms")
-            memory = [nonnegative(x, "peak bytes") for x in price["peak_bytes"]]
-            if len(memory) != len(budget):
-                raise ValueError("rank count mismatch")
-            if all(used <= limit for used, limit in zip(memory, budget, strict=True)):
-                choices[mode] = ms, memory
-        if "replay" not in choices:
-            raise ValueError("baseline exceeds the group budget")
-        baseline += choices["replay"][0]
-        baseline_peak = list(map(max, baseline_peak, choices["replay"][1]))
-        best = min(choices, key=lambda name: choices[name][0])
-        ms, memory = choices[best]
-        oracle += ms
-        peak = list(map(max, peak, memory))
-        checkpoints += best == "snapshot"
+        next_paths = {}
+        replay_reference = None
+        for previous, (elapsed, peak, snapshots) in frontier.items():
+            for mode, price in step["prices"].get(previous, {}).items():
+                if mode not in ("snapshot", "replay"):
+                    raise ValueError(f"unknown state representation {mode}")
+                ms = nonnegative(price["wall_ms"], "paired elapsed ms")
+                memory = [nonnegative(x, "peak bytes") for x in price["peak_bytes"]]
+                if len(memory) != len(budget):
+                    raise ValueError("rank count mismatch")
+                if any(used > limit for used, limit in zip(memory, budget, strict=True)):
+                    continue
+                if previous == mode == "replay":
+                    replay_reference = ms, memory
+                candidate = (
+                    elapsed + ms,
+                    list(map(max, peak, memory)),
+                    snapshots + (mode == "snapshot"),
+                )
+                if mode not in next_paths or candidate[0] < next_paths[mode][0]:
+                    next_paths[mode] = candidate
+        if replay_reference is None:
+            raise ValueError("missing budget-feasible replay reference")
+        ms, memory = replay_reference
+        baseline += ms
+        baseline_peak = list(map(max, baseline_peak, memory))
+        frontier = next_paths
+    oracle, peak, checkpoints = min(frontier.values(), key=lambda path: path[0])
     if baseline <= 0:
         raise ValueError("empty reference interval")
     return dict(
