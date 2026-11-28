@@ -24,6 +24,10 @@ def read_group(cell, size):
     ):
         raise ValueError(f"inconsistent group summary {cell}")
     details = [r["meta_info"] for r in rows]
+    for i, (record, tokens) in enumerate(zip(details, ids, strict=True)):
+        expected = meta["prompt_token_counts"][(i + meta["group"]) % 8]
+        if record["prompt_tokens"] != expected or record["completion_tokens"] != len(tokens):
+            raise ValueError(f"server token accounting differs in {cell}, request {i}")
     verify = sum(m.get("spec_verify_ct", 0) for m in details)
     counters = {
         "queue_median_ms": 1000 * median(m["queue_time"] for m in details),
