@@ -4,6 +4,10 @@ run=$1
 code=$2
 model=$3
 arms=(plain snapshot compact plain-repeat)
+context_length=2048
+if [[ -f $code/configure.sh ]]; then
+    source "$code/configure.sh"
+fi
 arm=${arms[$(( (SLURM_LOCALID + ${GDN_ROTATE:-0}) % 4 ))]}
 dir=$run/$arm
 mkdir "$dir"
@@ -16,15 +20,20 @@ export SGLANG_JIT_CACHE_DIR=$SGLANG_CACHE_DIR/jit
 export FLASHINFER_WORKSPACE_BASE=$SGLANG_CACHE_DIR/flashinfer
 port=$((31100 + SLURM_LOCALID))
 common=(--model-path "$model" --host 127.0.0.1 --port "$port" --tp-size 1 --dtype bfloat16
-        --context-length 2048 --max-running-requests 64 --mem-fraction-static 0.8 --cuda-graph-max-bs-decode 64
+        --context-length "$context_length" --max-running-requests 64 --mem-fraction-static 0.8 --cuda-graph-max-bs-decode 64
         --disable-radix-cache --enable-metrics --random-seed 107)
 spec=()
-if [[ $arm == compact || $arm == snapshot ]]; then
+mode=${arm%%-*}
+if [[ $mode == compact || $mode == snapshot ]]; then
     spec+=(--speculative-algorithm NEXTN --speculative-num-steps 3 --speculative-eagle-topk 1
            --speculative-num-draft-tokens 4 --speculative-use-rejection-sampling)
 fi
-if [[ $arm == compact ]]; then
+if [[ $mode == compact ]]; then
     spec+=(--enable-linear-replayssm-spec)
+fi
+if [[ -f $code/cache_budget.py ]]; then
+    cap=$(python "$code/cache_budget.py" "$mode" "${arm##*-}" "$dir/cache-budget.json")
+    common+=(--max-total-tokens "$cap")
 fi
 printf '%q ' python -m sglang.launch_server "${common[@]}" "${spec[@]}" > "$dir/command.sh"
 printf '\n' >> "$dir/command.sh"
