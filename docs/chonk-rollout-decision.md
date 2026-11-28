@@ -24,6 +24,17 @@ Across two GH200 nodes, snapshots saved about 0.17 ms per k3 KDA window at batch
 
 October k3 seconds are inferred by dividing the reported plain medians by the rounded speedups. Keep each target, prompt source and statistic in its own row. No November absolute duration or cross-checkpoint drift statistic can be reconstructed from these numbers. [November 9 handover](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1794220157116899) · [October source path and checksum](../results/chonk/nov09-handover/shared-files.txt)
 
+### Measured public hybrid fallback
+
+Two independent GH200 deployments ran the same 64-offer, T=1 public DAPO groups on Qwen3.5-9B, using its native MTP head at fixed k=3. The figures are median seconds to finish the last request across three prompt rotations.
+
+| Node | Plain | Second plain | MTP snapshots | MTP compact |
+|---|---:|---:|---:|---:|
+| nid006730 | 1.281 | 1.309 | 1.254 | 1.223 |
+| nid007105, rotated GPUs | 1.314 | 1.500 | 1.223 | 1.148 |
+
+Compact raised configured KV capacity by 31% on both nodes. Its paired group-time change ranged from 7.4% slower to 14.4% faster than snapshots, with a median 1.5% saving. At eight greedy offers, snapshots and compact agreed on 32/48 complete sequences and the two plain controls agreed on 44/48. Qwen measures GDN at fixed k on short forced-length samples. The held-out Chonk KDA comparison against tuned adaptive replay and the Chonk sampling checks remain open. [Public workload, correctness checks, all group times and raw archives](public-hybrid-group-timings.md)
+
 ## Chonk integration and sampling gates
 
 The reference Apertus 2 class wraps a Kimi gated delta attention layer and dispatches a dedicated `apertus2_kda_attention_core` op. Confirm the running overlay and layout before replacing its speculative path. Pin the value of `linear_attn_a_log_per_channel`: the measured compact kernel accepts one FP32 decay scale per **head**. Validate gate bound, TP head order, state dtype, orientation and convolution indexing. Connect cache sizing, pre-verify checkpoint ownership and one post-sampling commit for each accepted prefix. Preserve slot mappings across admission, preemption, reordering and CUDA-graph padding. For prefix caching, commit the correct boundary state. [Chonk reference layer](https://github.com/swiss-ai/vllm/blob/d4d41485a1cc1aee0d906d19f41523d2fdc67463/vllm/model_executor/models/apertus2.py) · [Kimi-K3 compact implementation](https://github.com/vllm-project/vllm/pull/51855)
