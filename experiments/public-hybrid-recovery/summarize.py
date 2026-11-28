@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 from statistics import median
 
@@ -36,8 +37,25 @@ def read_group(cell, size):
     return meta, summary["group_seconds"], ids, counters
 
 
+def deployment(run):
+    engines = {}
+    for arm in ARMS:
+        config = json.loads((run / arm / "server-info.json").read_text())["internal_states"][0]
+        if config["enable_linear_replayssm_spec"] != (arm == "compact"):
+            raise ValueError(f"unexpected replay configuration in {arm}")
+        if bool(config["speculative_algorithm"]) != (arm in {"snapshot", "compact"}):
+            raise ValueError(f"unexpected draft configuration in {arm}")
+        log = (run / arm / "server.log").read_text()
+        engines[arm] = {
+            "running_limit": config["effective_max_running_requests_per_dp"],
+            "memory_usage": config["memory_usage"],
+            "peak_logged_running_requests": max(map(int, re.findall(r"#running-req: (\d+)", log))),
+        }
+    return engines
+
+
 def summarize(run):
-    results = {}
+    results = {"deployment": deployment(run)}
     for temperature, size in [(0, 1), (0, 8), (1, 8), (1, 64)]:
         seconds = {a: [] for a in ARMS}
         group_counters = {a: [] for a in ARMS}
