@@ -1,0 +1,22 @@
+{
+  "source_title": "Drafter drift across Chonk checkpoints",
+  "slack_message": "https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1795530126166369",
+  "pdf_export_date": "2026-11-24",
+  "pdf_sha256": "ae08d46dae1b9bf7db698c766a9af77369380ea9e8e7d2b10f715bf36011e08e",
+  "pdf_size_bytes": 214758,
+  "pdf_pages": 9,
+  "table_pages": [1, 2],
+  "methods_pages": [8, 9],
+  "workload": "DAPO-Math sampled rollout proxy",
+  "hardware": "1 Clariden node, 4 GH200 GPUs per deployment",
+  "engine": "vLLM 0.28",
+  "kv_cache_dtype": "FP8",
+  "prefix_caching": false,
+  "context": "16k",
+  "temperature": 1,
+  "prompts_per_round": 16,
+  "samples_per_prompt": 16,
+  "tokens_per_verify_step_definition": "1 plus accepted draft tokens per verification step; the no-drafter reference produces one token per step.",
+  "speedup_source": "Ratios reported in the PDF. Rounded median seconds may give a different ratio.",
+  "comparison_scope": "Same prompts. The November 24 v0.2 drafter deployment ran on a different node from the November 20 comparators. These are frozen-checkpoint rollout runs."
+}
