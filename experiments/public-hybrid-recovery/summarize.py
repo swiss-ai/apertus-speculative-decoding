@@ -22,20 +22,33 @@ def read_group(cell, size):
         or sum(map(len, ids)) != summary["output_tokens"]
     ):
         raise ValueError(f"inconsistent group summary {cell}")
-    return meta, summary["group_seconds"], ids
+    details = [r["meta_info"] for r in rows]
+    verify = sum(m.get("spec_verify_ct", 0) for m in details)
+    counters = {
+        "queue_median_ms": 1000 * median(m["queue_time"] for m in details),
+        "queue_max_ms": 1000 * max(m["queue_time"] for m in details),
+        "retractions": sum(m["num_retractions"] for m in details),
+        "accepted_drafts": sum(m.get("spec_accepted_drafts", 0) for m in details),
+        "verify_windows": verify,
+        "observed_output_tokens_per_verify": sum(map(len, ids)) / verify if verify else None,
+        "group_output_tokens_per_second": sum(map(len, ids)) / summary["group_seconds"],
+    }
+    return meta, summary["group_seconds"], ids, counters
 
 
 def summarize(run):
     results = {}
     for temperature, size in [(0, 1), (0, 8), (1, 8), (1, 64)]:
         seconds = {a: [] for a in ARMS}
+        group_counters = {a: [] for a in ARMS}
         agreements = {a: [] for a in (*ARMS[1:], "compact_vs_snapshot")}
         for repeat in range(3):
             outputs = {}
             reference = None
             for arm in ARMS:
                 cell = run / arm / f"t{temperature}-n{size}-r{repeat}"
-                config, elapsed, outputs[arm] = read_group(cell, size)
+                config, elapsed, outputs[arm], counters = read_group(cell, size)
+                group_counters[arm].append(counters)
                 if (
                     config.pop("arm") != arm
                     or config["temperature"] != temperature
@@ -59,6 +72,7 @@ def summarize(run):
                     )
         results[f"t{temperature}-n{size}"] = {
             "group_seconds": seconds,
+            "engine_and_client_counters": group_counters,
             "median_seconds": {a: median(s) for a, s in seconds.items()},
             "paired_compact_savings_fraction_vs_snapshot": [
                 1 - c / s for c, s in zip(seconds["compact"], seconds["snapshot"], strict=True)
