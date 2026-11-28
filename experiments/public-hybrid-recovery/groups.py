@@ -61,6 +61,7 @@ async def measure(args):
                 async with client.get(args.url + "/metrics") as resp:
                     resp.raise_for_status()
                     (cell / "metrics_before.prom").write_text(await resp.text())
+                dispatch_unix_s = time.time()
                 start = time.monotonic()
 
                 rows = await asyncio.gather(
@@ -82,6 +83,7 @@ async def measure(args):
                     for row in rows:
                         f.write(json.dumps(row) + "\n")
                 summary = dict(
+                    dispatch_unix_s=dispatch_unix_s,
                     group_seconds=max(r["finish_s"] for r in rows),
                     successful=len(rows),
                     output_tokens=sum(len(r["output_ids"]) for r in rows),

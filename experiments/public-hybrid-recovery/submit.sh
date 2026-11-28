@@ -9,4 +9,6 @@ dst=/iopsstor/scratch/cscs/faruk_zahiragic/gdn-public-$rev
 ssh clariden1 "mkdir -p $dst"
 git archive HEAD experiments/public-hybrid-recovery | ssh clariden1 "tar -x -C $dst"
 ssh clariden1 "test ! -e '$dst/prompts.json' && cat > '$dst/prompts.json' || cmp - '$dst/prompts.json'" < "$prompts"
-ssh clariden1 "cd $dst && GDN_BRANCH=$branch GDN_SOURCE=$rev sbatch --parsable --output=launch-%j.out experiments/public-hybrid-recovery/run.sh"
+rotation=${GDN_ROTATE:-0}
+[[ $rotation =~ ^[0-3]$ ]]
+ssh clariden1 "cd $dst && GDN_BRANCH=$branch GDN_SOURCE=$rev GDN_ROTATE=$rotation sbatch --parsable --output=launch-%j.out experiments/public-hybrid-recovery/run.sh"

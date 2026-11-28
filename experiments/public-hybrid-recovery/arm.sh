@@ -4,7 +4,7 @@ run=$1
 code=$2
 model=$3
 arms=(plain snapshot compact plain-repeat)
-arm=${arms[$SLURM_LOCALID]}
+arm=${arms[$(( (SLURM_LOCALID + ${GDN_ROTATE:-0}) % 4 ))]}
 dir=$run/$arm
 mkdir "$dir"
 export CUDA_VISIBLE_DEVICES=$SLURM_LOCALID
