@@ -143,3 +143,38 @@ def test_seeded_sequence_agreement_is_reported_as_counts():
     assert comparison["same_seed_identical_outputs"] == 1
     assert comparison["same_seed_equal_lengths"] == 2
     assert comparison["wall_delta_s"] == -2
+
+
+def test_greedy_compares_each_backend_to_itself_and_to_every_other_repeat(tmp_path):
+    for name in ("plain-smoke", "snapshot", "recover"):
+        d = tmp_path / name / "greedy"
+        d.mkdir(parents=True)
+        write_json(
+            d / "capture.json",
+            dict(
+                round=6,
+                prompts_sha256="p",
+                target_config_sha256="c",
+                tokenizer_sha256="t",
+                sampling={"temperature": 0},
+            ),
+        )
+        for rep in range(2):
+            rows = [
+                dict(
+                    idx=i,
+                    ids=[int(name == "recover" or rep > 0 and i == 3)],
+                    top_logp=[{"X": -0.08, "Y": -0.11}],
+                )
+                for i in range(16)
+            ]
+            write_json(d / f"repeat-{rep}.json", rows)
+    result = REDUCE["greedy_pairs"](tmp_path)
+    assert result["within_backend"]["plain"]["exact_agreements"] == 15
+    assert result["within_backend"]["recover"]["exact_agreements"] == 16
+    assert result["across_backends"]["snapshot__recover"]["0__0"]["exact_agreements"] == 0
+    assert result["across_backends"]["snapshot__recover"]["1__1"]["exact_agreements"] == 1
+    assert result["within_backend"]["plain"]["divergences"][0][
+        "left_top_two_logp_gap"
+    ] == pytest.approx(0.03)
+    assert '"X"' not in json.dumps(result)

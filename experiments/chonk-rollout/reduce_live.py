@@ -309,6 +309,76 @@ def repeated_effect(pairs):
     }
 
 
+def greedy_pairs(root):
+    """Compare matched short generations with each backend's own repeat as a control."""
+    arms, signatures, source_hashes = {}, set(), {}
+    for label, dirname in (
+        ("plain", "plain-smoke"),
+        ("snapshot", "snapshot"),
+        ("recover", "recover"),
+    ):
+        d = root / dirname / "greedy"
+        if not (d / "capture.json").is_file():
+            continue
+        meta = read(d / "capture.json")
+        signatures.add(
+            json.dumps(
+                [
+                    meta[k]
+                    for k in (
+                        "round",
+                        "prompts_sha256",
+                        "target_config_sha256",
+                        "tokenizer_sha256",
+                        "sampling",
+                    )
+                ],
+                sort_keys=True,
+            )
+        )
+        files = [d / f for f in ("capture.json", "repeat-0.json", "repeat-1.json")]
+        source_hashes[label] = {p.name: digest(p) for p in files}
+        arms[label] = [read(p) for p in files[1:]]
+    if len(signatures) > 1:
+        raise ValueError("unmatched greedy targets, sampling or prompts")
+
+    def pair(a, b):
+        if len(a) != 16 or [r["idx"] for r in a] != [r["idx"] for r in b]:
+            raise ValueError("expected sixteen matched greedy prompts")
+        divergences = []
+        for i, left in enumerate(a):
+            right = b[i]
+            size = min(len(left["ids"]), len(right["ids"]))
+            first = next((j for j in range(size) if left["ids"][j] != right["ids"][j]), size)
+            if first == size and len(left["ids"]) == len(right["ids"]):
+                continue
+            item = {"prompt_idx": left["idx"], "first_differing_token_position": first}
+            for name, row in (("left", left), ("right", right)):
+                scores = (
+                    sorted(row["top_logp"][first].values(), reverse=True)
+                    if first < len(row["ids"])
+                    else []
+                )
+                item[name + "_top_two_logp_gap"] = (
+                    scores[0] - scores[1] if len(scores) > 1 else None
+                )
+            divergences.append(item)
+        return dict(
+            prompt_pairs=len(a), exact_agreements=len(a) - len(divergences), divergences=divergences
+        )
+
+    within = {k: pair(reps[0], reps[1]) for k, reps in arms.items()}
+    across = {}
+    for left, right in (("plain", "snapshot"), ("plain", "recover"), ("snapshot", "recover")):
+        if left in arms and right in arms:
+            across[left + "__" + right] = {
+                str(i) + "__" + str(j): pair(arms[left][i], arms[right][j])
+                for i in range(2)
+                for j in range(2)
+            }
+    return dict(source_files=source_hashes, within_backend=within, across_backends=across)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
@@ -403,6 +473,7 @@ def main():
             }
             data["masked_bracket_range"] = repeated_effect(data["masked_vs_unmasked"])
     if args.mode == "replay":
+        result["greedy_pairwise"] = greedy_pairs(args.run)
         result["matched_commands_and_bytes"] = bool(
             set(commands) == set(arms)
             and "--use-replayssm" in commands["recover"]
