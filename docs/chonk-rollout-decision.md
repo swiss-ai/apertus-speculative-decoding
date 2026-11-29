@@ -14,6 +14,8 @@ Each comparison fixed the node, memory budget, drafter, mask and sampling settin
 
 The offline reproduction of the training recipe credited **496/768** snapshot outputs and **499/768** compact outputs on the 48 new prompts. The difference was **+0.39 percentage points** (95% paired interval **−2.86 to +3.91**). The prespecified last-boxed-integer diagnostic gave **−1.69 points** (−5.08 to +1.56). The study specified no equivalence margin. Serial greedy decoding also showed three disagreements across 16 prompts despite exact self-repeats. These results support continued evaluation of fixed compact replay. They leave sampled equivalence and end-to-end training impact open. [Recipe-matched grading](../results/chonk/v02-claim-score-20261129/README.md) · [Predeclared boxed-answer diagnostic](../results/chonk/v02-boxed-answers-20261129/README.md) · [Serial correctness](../results/chonk/v02-live-20261129/ancillary/4065924-summary.json)
 
+The November 29 Chonk campaign consumed **22.61 GH200-hours** across 17 Slurm records, including failed starts and cancellations. CPU-only scoring and archive transfers are recorded separately. All four deployments in the additional-group comparison used the same 23-module runtime digest as the original matched experiment. The six confirmation cells and their 1,536 request seeds passed the provenance checks. [Allocation ledger and protected archive receipts](../results/chonk/v02-live-20261129/ancillary/README.md)
+
 ## Admission and recovery cost
 
 ![Measured v0.2 running and waiting requests per GPU at fixed 16 GiB for plain and four snapshot draft lengths](../results/chonk/v02-admission-20261129/admission.png)
