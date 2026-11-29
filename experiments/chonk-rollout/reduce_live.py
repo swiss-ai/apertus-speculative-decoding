@@ -12,6 +12,8 @@ from statistics import mean, median
 
 BASELINE = {"plain": ("1-on", "2-off", "3-on"), "dspark-k3": ("1-on", "2-off", "3-on")}
 REPLAY = {"snapshot": ("1-on", "2-on"), "recover": ("1-on", "2-on")}
+RUNNER_CONTROL = {"plain-v2": ("1-on", "2-off", "3-on"), "dspark-k3": ("1-on",)}
+MODES = {"baseline": BASELINE, "replay": REPLAY, "runner-control": RUNNER_CONTROL}
 COUNTERS = {
     "vllm:num_preemptions_total",
     "vllm:spec_decode_num_drafts_total",
@@ -182,7 +184,7 @@ def scheduler(path, start, end, first_end):
     )
 
 
-def serving_log(path):
+def serving_log(path, runner=None):
     """Summarize numeric startup capacity and periodic gauges over the whole deployment."""
     if not path.is_file():
         return None
@@ -191,6 +193,11 @@ def serving_log(path):
     capacities = re.compile(r"EngineCore_DP(\d+) .*?GPU KV cache size: ([0-9,]+) tokens")
     with path.open(errors="replace") as f:
         for line in f:
+            if runner is not None:
+                if "Using V2 Model Runner" in line:
+                    runner["v2_worker_marker"] = True
+                if "gpu_model_runner.py:" in line and "Model loading took" in line:
+                    runner["legacy_gpu_model_runner_loaded_model"] = True
             gauge = line_gauges.search(line)
             if gauge:
                 engine, running, waiting = (int(value) for value in gauge.groups())
@@ -444,9 +451,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("new_output", type=Path)
-    parser.add_argument("--mode", choices=["baseline", "replay"], required=True)
+    parser.add_argument("--mode", choices=MODES, required=True)
     args = parser.parse_args()
-    arms = BASELINE if args.mode == "baseline" else REPLAY
+    arms = MODES[args.mode]
     deployments, commands, signatures = {}, {}, {}
     run_files = (
         "image.sha256",
@@ -506,12 +513,16 @@ def main():
             "scheduler.jsonl",
             "runtime.txt",
             "layout.json",
+            "runner-verification.txt",
+            "serve-environment.txt",
         )
         data = dict(
             cells=cells,
             files={f: digest(directory / f) for f in arm_files if (directory / f).is_file()},
         )
-        data["whole_deployment_log_by_engine"] = serving_log(directory / "serve.log")
+        runner = {"v2_worker_marker": False, "legacy_gpu_model_runner_loaded_model": False}
+        data["whole_deployment_log_by_engine"] = serving_log(directory / "serve.log", runner)
+        data["runner_log_evidence"] = runner
         deployments[arm] = data
         if (directory / "serve-command.sh").is_file():
             cmd = shlex.split((directory / "serve-command.sh").read_text())
@@ -521,11 +532,12 @@ def main():
                 int(cmd[cmd.index(flag) + 1]) if flag in cmd else None
             )
         masked = [name for name in names if name.endswith("-on")]
-        first, second = masked
-        data["same_mode_repeat"] = ratios(
-            cells[first], cells[second], signatures[arm][first], signatures[arm][second]
-        )
-        if args.mode == "baseline":
+        if len(masked) == 2:
+            first, second = masked
+            data["same_mode_repeat"] = ratios(
+                cells[first], cells[second], signatures[arm][first], signatures[arm][second]
+            )
+        if "2-off" in names:
             data["masked_vs_unmasked"] = {
                 name: ratios(
                     cells["2-off"], cells[name], signatures[arm]["2-off"], signatures[arm][name]
@@ -551,10 +563,11 @@ def main():
             }
             result["compact_vs_snapshot_range"] = repeated_effect(result["compact_vs_snapshot"])
     else:
-        plain, spec = (deployments[a]["cells"] for a in ("plain", "dspark-k3"))
+        plain_name = "plain-v2" if args.mode == "runner-control" else "plain"
+        plain, spec = (deployments[a]["cells"] for a in (plain_name, "dspark-k3"))
         result["snapshot_vs_plain"] = {
-            k: ratios(plain[k], spec[k], signatures["plain"][k], signatures["dspark-k3"][k])
-            for k in arms["plain"]
+            k: ratios(plain[k], spec[k], signatures[plain_name][k], signatures["dspark-k3"][k])
+            for k in arms["dspark-k3"]
         }
     args.new_output.parent.mkdir(parents=True, exist_ok=True)
     with args.new_output.open("x") as f:

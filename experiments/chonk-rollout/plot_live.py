@@ -13,6 +13,7 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("replay", type=Path)
     parser.add_argument("new_png", type=Path)
+    parser.add_argument("--runner-control", type=Path)
     args = parser.parse_args()
     base, match = (json.loads(p.read_text()) for p in (args.baseline, args.replay))
     if base["mode"] != "baseline" or match["mode"] != "replay":
@@ -21,17 +22,32 @@ def main():
         (
             base,
             [("plain", "Plain"), ("dspark-k3", "DSpark k=3")],
-            "Matched plain and DSpark deployments",
+            "Default model runners at 88% GPU memory utilization",
             ["1-on", "2-off", "3-on"],
         ),
         (
             match,
             [("snapshot", "Snapshots"), ("recover", "Compact replay")],
-            "Matched KDA kernel at a fixed cache limit",
+            "Matched KDA kernel with a 16 GiB cache per GPU",
             ["1-on", "2-on"],
         ),
     ]
-    fig, axes = plt.subplots(2, 1, figsize=(9.0, 5.9), sharex=True, layout="constrained")
+    if args.runner_control is not None:
+        control = json.loads(args.runner_control.read_text())
+        if control["mode"] != "runner-control":
+            raise ValueError("expected the V2 runner control deployment")
+        setup.insert(
+            1,
+            (
+                control,
+                [("plain-v2", "Plain"), ("dspark-k3", "DSpark k=3")],
+                "V2 model runner on both deployments at 88% GPU memory utilization",
+                ["1-on", "2-off", "3-on"],
+            ),
+        )
+    fig, axes = plt.subplots(
+        len(setup), 1, figsize=(9, 1.9 * len(setup) + 2.1), sharex=True, layout="constrained"
+    )
     fig.suptitle(
         "Time to complete one 256-request Chonk v0.2 rollout group",
         x=0.02,
@@ -45,7 +61,7 @@ def main():
         ax.set_yticks([1, 0], [label for _, label in rows])
         for i, (arm, _) in enumerate(rows):
             for j, name in enumerate(names):
-                cell = report["deployments"][arm]["cells"][name]
+                cell = report["deployments"][arm]["cells"].get(name, {})
                 if not cell.get("passed"):
                     continue
                 value = cell["group_s"]

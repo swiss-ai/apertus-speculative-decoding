@@ -19,7 +19,7 @@ cd "$source_root"
 for pair in "$@"; do
     id=${pair%:*}
     mode=${pair#*:}
-    [[ $id =~ ^[0-9]+$ && ($mode = baseline || $mode = replay) ]]
+    [[ $id =~ ^[0-9]+$ && ($mode = baseline || $mode = replay || $mode = runner-control) ]]
     destination="$archive/job-$id"
     if [[ -d $destination ]]; then
         (cd "$destination" && sha256sum -c --status SHA256SUMS)

@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -141,6 +142,23 @@ def test_incomplete_and_mismatched_cells_cannot_support_comparison(tmp_path):
         REDUCE["ratios"](
             {"passed": True, "input_identity": "a"}, {"passed": True, "input_identity": "b"}
         )
+
+
+def test_runner_control_pairs_only_the_same_node_masked_measurements(tmp_path, monkeypatch):
+    run = tmp_path / "deployment"
+    for arm in ("plain-v2", "dspark-k3"):
+        write_group(run / arm / "1-on")
+        (run / arm / "serve.log").write_text("gpu_worker.py:396] Using V2 Model Runner\n")
+    output = tmp_path / "report.json"
+    monkeypatch.setattr(
+        sys, "argv", ["reduce_live", str(run), str(output), "--mode", "runner-control"]
+    )
+    REDUCE["main"]()
+    report = json.loads(output.read_text())
+    assert list(report["snapshot_vs_plain"]) == ["1-on"]
+    assert report["snapshot_vs_plain"]["1-on"]["wall_ratio"] == 1
+    assert report["deployments"]["plain-v2"]["runner_log_evidence"]["v2_worker_marker"]
+    assert "same_mode_repeat" not in report["deployments"]["dspark-k3"]
 
 
 def test_deployment_gauge_excludes_idle_and_keeps_capacity_separate(tmp_path):
