@@ -9,6 +9,8 @@
 #   plain | dspark-k5 | dspark-k7   prepare.py render of that variant, same pin
 #   restore  the deployed k=3 manifest as at rob-poc 9452772, replicas 1, unpinned,
 #            off the avoided nodes, client pod removed
+#   off      the Deployment and ConfigMap exactly as at rob-poc 9452772 (replicas 0),
+#            client pod removed: the pre-campaign state, when no GPU is free elsewhere
 set -euo pipefail
 CODE="$(cd "$(dirname "$0")/../.." && pwd)"
 ROBPOC="${ROBPOC:-/home/projects/rob-poc-k-live}"
@@ -63,6 +65,13 @@ case "${1:?build|merge}" in
               '{print} /^        kubernetes.io\/arch: arm64$/ && !done {print block; done=1}' \
           > "${ROBPOC}/${D}/deployment.yaml"
         grep -q '^  replicas: 1$' "${ROBPOC}/${D}/deployment.yaml"
+        git -C "${ROBPOC}" rm -q --ignore-unmatch "${D}/task-speed-client.yaml"
+        ;;
+      off)
+        [ "${PIN}" = - ] || { echo "off is unpinned" >&2; exit 2; }
+        for f in configmap.yaml deployment.yaml; do
+          git -C "${ROBPOC}" show "${BASE_REV}:${D}/${f}" > "${ROBPOC}/${D}/${f}"
+        done
         git -C "${ROBPOC}" rm -q --ignore-unmatch "${D}/task-speed-client.yaml"
         ;;
       *) echo "unknown mode ${MODE}" >&2; exit 2 ;;
