@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean
 
-ROUND = 6
+DEVELOPMENT_ROUNDS = {0, 2, 4, 6}
 SAMPLES = 16
 INTEGER = re.compile(r"[+-]?[0-9]+")
 LABELS = ("correct", "different_integer", "no_box", "invalid_box")
@@ -35,19 +35,26 @@ def digest(path):
     return h.hexdigest()
 
 
-def score_cell(cell, manifest_path, tokenizer_path):
+def score_cell(cell, manifest_path, tokenizer_path, expected_round=6):
     import tokenizers
 
     token = tokenizers.Tokenizer.from_file(str(tokenizer_path))
     meta = json.loads((cell / "metadata.json").read_text())
     summary = json.loads((cell / "summary.json").read_text())
-    if not summary["passed"] or summary["n_ok"] != SAMPLES**2 or meta["round"] != ROUND:
-        raise ValueError("Expected a complete 256-request development round 6")
+    if (
+        not summary["passed"]
+        or summary["n_ok"] != SAMPLES**2
+        or meta["round"] != expected_round
+        or expected_round not in DEVELOPMENT_ROUNDS
+    ):
+        raise ValueError("Expected the specified complete 256-request development round")
     if meta["prompts_sha256"] != digest(manifest_path) or meta["tokenizer_sha256"] != digest(
         tokenizer_path
     ):
         raise ValueError("Inputs do not match the original cell")
-    prompts = json.loads(manifest_path.read_text())["prompts"][16 * ROUND : 16 * (ROUND + 1)]
+    prompts = json.loads(manifest_path.read_text())["prompts"][
+        16 * expected_round : 16 * (expected_round + 1)
+    ]
     eligible = {p["idx"]: p["ground_truth"] for p in prompts}
     if len(eligible) != SAMPLES or any(
         not INTEGER.fullmatch(str(v).strip()) for v in eligible.values()
@@ -85,7 +92,7 @@ def score_cell(cell, manifest_path, tokenizer_path):
         cell=cell.name,
         arm=cell.parent.name,
         run=cell.parent.parent.name,
-        round=ROUND,
+        round=expected_round,
         seed_base=SEED,
         tokenizers_version=tokenizers.__version__,
         manifest_sha256=digest(manifest_path),
@@ -130,12 +137,13 @@ if __name__ == "__main__":
     cli = sub.add_parser("cell")
     for name in ("cell", "manifest", "tokenizer", "output"):
         cli.add_argument(name, type=Path)
+    cli.add_argument("--round", type=int, choices=sorted(DEVELOPMENT_ROUNDS), default=6)
     cli = sub.add_parser("compare")
     for name in ("left", "right", "output"):
         cli.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.action == "cell":
-        report = score_cell(args.cell, args.manifest, args.tokenizer)
+        report = score_cell(args.cell, args.manifest, args.tokenizer, args.round)
     else:
         report = compare(json.loads(args.left.read_text()), json.loads(args.right.read_text()))
     with args.output.open("x") as f:

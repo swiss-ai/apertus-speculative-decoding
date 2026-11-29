@@ -7,3 +7,7 @@ The metric can count a box in intermediate reasoning and can miss equivalent for
 Run the scorer on Clariden using the original target tokenizer, the render manifest, and a completed cell. Retain the original files there. The summary carries hashes, counts and prompt indices.
 
 From a committed checkout, run `python3 experiments/chonk-rollout/answer-check/submit.py JOB_ID [JOB_ID ...]`. Each invocation scores cells having a completed summary at execution time and writes a new CPU job directory in the private project archive. Both architecture-specific Tokenizers 0.22.2 wheels are verified by SHA-256. The x86 transfer node supplies its native Python 3.11 at `/usr/bin/python3.11`. Use `score.py compare LEFT.json RIGHT.json NEW.json` for matched-prompt intervals.
+
+## Independent development-round confirmation
+
+On November 29 the round-6 diagnostic found 291/512 exact boxed answers with snapshots and 268/512 with compact replay. Before inspecting outcomes on other prompts, we selected development rounds 0, 2 and 4 (48 distinct prompts, 16 samples each per arm) for one independent same-node comparison. Compare the mean prompt-level difference in exact boxed-integer rate, compact minus snapshot, with the same seed, two-sided 10,000-draw prompt bootstrap, and natural-stop and truncation checks. Report these 48 prompts separately from the original round. Sampled trajectories can differ even under the same seed. This check assesses the stated numeric-answer statistic and has no prespecified equivalence margin. Hold out rounds 8–15 for the policy decision.
