@@ -63,6 +63,9 @@ if [[ "$arm" == snapshot || "$arm" == recover ]]; then
     [[ "$arm" == snapshot ]] || cmd+=(--use-replayssm)
     python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" > "$out/layout.json"
 fi
+if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
+    cmd+=(--profiler-config "{\"profiler\":\"torch\",\"torch_profiler_dir\":\"$out/profiles\",\"ignore_frontend\":true,\"delay_iterations\":12,\"max_iterations\":4,\"torch_profiler_with_stack\":false}")
+fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
 env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
@@ -81,6 +84,11 @@ done
 curl -fsS --max-time 5 http://127.0.0.1:8000/health >/dev/null
 curl -fsS http://127.0.0.1:8000/v1/models > "$out/served-models.json"
 date -u --iso-8601=seconds > "$out/ready-time.txt"
+if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
+    python3 "$run/launch/fixed_admitted.py" --target "$target" --prompts "$run/prompts.json" --output "$out/fixed" --profile-dir "$out/profiles" > "$out/fixed-client.log" 2>&1
+    date -u --iso-8601=seconds > "$out/complete-time.txt"
+    exit 0
+fi
 cells=(1-on 2-off 3-on)
 if [[ "$arm" == snapshot || "$arm" == recover || "$arm" == plain-smoke ]]; then
     label=$arm
