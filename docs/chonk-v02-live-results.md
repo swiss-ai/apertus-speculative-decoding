@@ -1,10 +1,47 @@
 # Chonk v0.2 masked rollout measurements
 
+At a fixed **16 GiB cache limit per GPU**, compact KDA replay finished the same 256-request Chonk group **22.60% and 28.08% sooner** than snapshots across two T=1 repeats. Queueing disappeared from the one-second scrapes under compact replay. The strict greedy token-parity gate failed, including disagreements between repetitions of the same backend. These timings support an engineering baseline. Sampling correctness, a held-out workload and the marginal gain over tuned adaptive replay remain open for the paper.
+
+![Measured group times by mask, model runner and fixed-memory verifier](../results/chonk/v02-live-20261129/group-times.png)
+
 ## Workload and decision rule
 
 Each cell offers 16 prompts from round six of the DAPO proxy with 16 concurrent samples per prompt to four GH200s. It uses the 16k Chonk v0.2 target at iteration 18,315 and the November 24 full-data DSpark drafter at k=3. The client fixes T=1, top-p=1, stop token, seed per request and tokenizer. Masked cells prohibit the same 120 round-trip-verified token IDs. Before every full cell, a canary verifies that adding its first greedy token to the ban list suppresses it. A short sampled probe also checks for forbidden IDs. [Client and server provenance](../results/chonk/v02-live-20261129)
 
 Group time runs from the client barrier opening to the final completed request. Client TTFT includes dispatch, admission, prefill and generation of the first token. Generation below starts at receipt of that token. The per-request queue duration comes from the server. The campaign requires a measured 10% held-out group-time improvement beyond tuned compact replay with adaptive draft length, passing sampling correctness and run variation before advancing an online policy. This repeated single group measures an engineering operating point. [Campaign decision rule](chonk-rollout-decision.md)
+
+## Same-node fixed-memory comparison
+
+The final run deployed compact replay first and snapshots second on `nid005423`. Both used the same patched KDA kernel, pinned container, target, drafter, cache-byte limit (17,179,869,184), fixed k=3 and random seeds. The server commands differ only by `--use-replayssm`. Each server ran two consecutive repetitions after the short greedy probes. All 1,024 requests returned successfully and all four mask positive controls passed. The strict greedy comparison uses the original hash-verified plain control on `nid006871` and both same-node speculative backends. [Final four measured cells and controls](../results/chonk/v02-live-20261129/fixed-same-node-4065749.json)
+
+| Paired repeat | Snapshot seconds | Compact seconds | Seconds saved | Group-time reduction | Snapshot / compact generated tokens | Snapshot / compact tokens/s |
+|---|---:|---:|---:|---:|---:|---:|
+| First | 346.76 | 268.38 | 78.38 | 22.60% | 2,312,154 / 2,233,232 | 6,668 / 8,321 |
+| Second | 383.15 | 275.56 | 107.59 | 28.08% | 2,406,211 / 2,375,082 | 6,280 / 8,619 |
+
+Compact emitted 3.41% and 1.29% fewer tokens, while token throughput increased 24.79% and 37.24%. Same-mode group times differed by 10.50% for snapshots and 2.68% for compact. Each pair reuses a single historically slow prompt group, and the deployment order was fixed. The paired values describe the two observed rollouts.
+
+The configured cache capacity rose from 319,580 to 395,384 tokens per GPU (+23.72%) at the identical byte cap. Each snapshot engine reached 54 running, with per-rank queue maxima of 13–17. Compact reached 64 running on each engine and every observed queue was zero. Before any client completion the node reached 216 running with snapshots and 256 with compact. Sampled device-wide memory peaks over the whole deployment were 89,897–90,651 MiB for snapshots and 89,963–89,970 MiB for compact, including startup.
+
+| Deployment and repeat | Last prompt/sample | Last TTFT | Last server queue | Last generation | First scrape of final all-queues-empty stretch | Node ≤1 running | Node ≤4 running |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Snapshot 1 | 111/10 | 148.26 s | 146.63 s | 198.47 s | 187.13 s | 3.60 s | 20.07 s |
+| Snapshot 2 | 111/13 | 195.42 s | 193.86 s | 187.70 s | 200.52 s | 3.60 s | 12.86 s |
+| Compact 1 | 107/2 | 1.37 s | 0.020 ms | 266.99 s | 0.82 s (first scrape) | 3.60 s | 4.63 s |
+| Compact 2 | 107/12 | 1.45 s | 0.024 ms | 274.09 s | 0.94 s (first scrape) | 4.63 s | 7.72 s |
+
+| Deployment and repeat | Any engine running 1–4 | All nonidle engines ≤4, no queue | All nonidle engines ≤8, no queue | All nonidle engines ≤16, no queue | Covered time |
+|---|---:|---:|---:|---:|---:|
+| Snapshot 1 | 64.35 s | 45.82 s | 62.29 s | 96.27 s | 344.87 s |
+| Snapshot 2 | 68.45 s | 12.86 s | 73.57 s | 115.80 s | 381.92 s |
+| Compact 1 | 24.21 s | 9.78 s | 25.24 s | 42.75 s | 266.53 s |
+| Compact 2 | 20.08 s | 12.87 s | 20.08 s | 33.47 s | 273.74 s |
+
+The per-engine estimates require at least one running request at both ends of each interval, and discard all-idle endpoint scrapes. Estimates with the no-queue condition additionally require all four waiting gauges to be zero. Rank imbalance can allow one engine to thin out while another is busy. These durations measure the observed regimes. Estimating a policy gain requires timing both execution paths at the same admitted work and testing the policy online.
+
+At T=0, snapshot versus compact agreed on all 64 generated IDs for 9/16 prompts in each same-repeat pairing. Among next-token decisions on still-identical contexts, 789/796 and 702/709 agreed. Every one of the seven first splits in both comparisons retained the same top-two token set. Compact agreed with itself on 8/16 full continuations and 691/699 same-context decisions, including the same top-two set at all eight first splits. These short greedy checks do not assess the distribution of T=1 output. See the common-prefix counts, split positions and top-two log-probability gaps in the aggregate. [Greedy and sampled results](../results/chonk/v02-live-20261129/fixed-same-node-4065749.json)
+
+A separate sampled answer check (CPU job 4065777) compared the last boxed integer to the DAPO reference. Snapshot matched 291/512 draws (56.84%) and compact matched 268/512 (52.34%), a **−4.49 percentage-point** difference. A paired bootstrap resampling the 16 development prompts gave a two-sided 95% interval of **−9.57 to +0.39 percentage points**. Restricting to naturally stopped responses gave −4.10 points (−8.98 to +0.39). This single-group proxy leaves sampled quality equivalence unresolved. The protected aggregate is `results/chonk/v02-boxed-answers-20261129/comparison.json` at commit `5f38b389d69bfc1d9161066b23de89bae91e7a32`, SHA-256 `d141ce468da7024581990469c55f4d928a60c8e1cc7d0ab501e635244cfb0acf`.
 
 ## Mask and model-runner controls
 
@@ -47,9 +84,23 @@ The ARM64 container's SquashFS SHA-256 is `088fd67128e36a6635bf2c29b3dbfffdc1f63
 |---|---|---|---|
 | 4065492 | `9691251524b65d0e10f8b2eac8d995a492189ff0` | nid007660 | Default runner, all six full rounds. |
 | 4065679 | `e5beb8fe0ca28b578380c805e6a14b4b8c0492dd` | nid007273 | V2 runner control, all four full rounds. |
+| 4065749 | `a4536d6af87c7018bfce93435f45eeba96f04663` | nid005423 | All four matched fixed-byte timing cells. Strict greedy gate failed. |
 | 4065528 | `2786fc7af8e11f2aac0e31b0fbd053d49cc2dbd0` | nid006871 | Two snapshot rounds and the plain/snapshot greedy probes completed. Compact failed at startup. |
 | 4065690 | `e96c8f13947f6b7c1d1c3fb5b2905987097ccbe2` | nid006212 | Compact initialization failed. |
 
 The compact-first retry 4065690 used four GPUs for 375 s (0.4167 GPU-hours). The runtime reached a missing layer-name field in the KDA metadata builder during startup. This attempt contributed zero measured requests. The archive includes a SHA-checked copy of the previous allocation’s plain greedy capture. [Timing and SHA records](../results/chonk/v02-live-20261129/fixed-allocation-4065690.json) · [Archive digests](../results/chonk/v02-live-20261129/4065690-manifest.sha256)
 
+The whole-round deployments and their earlier attempts consumed **12.0844 GPU-hours** (43,504 allocated GPU-seconds). The main successful allocations accounted for 4.6300 GPU-hours on the original runners, 2.5544 for the V2 control and 2.2578 for the final verifier comparison. Sixteen full rounds across the four data-producing allocations yielded 4,096 successful records on the repeated group. All mask controls passed. The fixed-depth, serial-correctness and admission studies have independent allocation records. [Whole-round Slurm records](../results/chonk/v02-live-20261129/whole-round-slurm.psv)
+
 The three initial GPU allocations used four GPUs for 8 s (native image import 4065409), 184 s (home-cache error 4065459), and 99 s (cancelled startup 4065490), totaling 0.3233 GPU-hours. Pending cancellations 4065389 and 4065472 acquired zero GPUs. The first 16 GiB deployment used 1.9022 GPU-hours, including its failed compact startup. CPU staging, image construction and transfer-only archive jobs are recorded separately.
+
+## Reproduction
+
+Use the group-store raw archive for each Slurm ID. Extract its `raw.tar.gz` to a private working directory. For 4065749 also extract `referenced-plain.tar.gz` to a separate directory. The reducer verifies those three externally referenced plain files against the pinned hashes. Its JSON output contains timings, output lengths, counts, file digests and diagnostic numbers. Raw prompts, generated IDs and token alternatives remain in the protected archive. [Reduction script](../experiments/chonk-rollout/reduce_live.py) · [Archival launcher](../experiments/chonk-rollout/archive_live.sbatch) · [Figure script](../experiments/chonk-rollout/plot_live.py)
+
+```sh
+python3 experiments/chonk-rollout/reduce_live.py "$WORK/run-4065492" "$NEW/default.json" --mode baseline
+python3 experiments/chonk-rollout/reduce_live.py "$WORK/run-4065679" "$NEW/v2.json" --mode runner-control
+python3 experiments/chonk-rollout/reduce_live.py "$WORK/run-4065749" "$NEW/fixed.json" --mode replay --plain-reference "$WORK/plain-reference"
+python3 experiments/chonk-rollout/plot_live.py "$NEW/default.json" "$NEW/fixed.json" "$NEW/group-times.png" --runner-control "$NEW/v2.json"
+```
