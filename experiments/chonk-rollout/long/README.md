@@ -15,6 +15,12 @@ runner=experiments/chonk-rollout/long/submit.sh
 bash "$runner" "$EDF" smoke "$STAGE_JOB"
 ```
 
+The `serial` block captures two repeats on rank 0 with the same short prompts, the plain target and all five speculative arms. It uses the checkpoint-stage dependency. Compare full-model scores on matching prefixes and keep these checks separate from timing the complete serving groups.
+
+```bash
+bash "$runner" "$EDF" serial "$STAGE_JOB"
+```
+
 ## Complete DAPO development groups
 
 Submit one block at a time with the verified smoke job ID. Full jobs check that the smoke reached its completion marker at the same commit and EDF. The second slow-round block reverses the first arm order. The remaining development groups use rotated orders.

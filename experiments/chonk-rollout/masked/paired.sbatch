@@ -55,6 +55,7 @@ if [[ "${CHONK_PAIR:-mask}" == long ]]; then
     cp "$source/experiments/kda-recovery/check_trained_prefixes.py" "$run/launch/"
     case "${CHONK_LONG_BLOCK:?long-study block}" in
         smoke|round-6-r0) arms=(compact-k3 snapshot-k5 compact-k5 snapshot-k7 compact-k7) ;;
+        serial) arms=(plain-long compact-k3 snapshot-k5 compact-k5 snapshot-k7 compact-k7) ;;
         round-6-r1) arms=(compact-k7 snapshot-k7 compact-k5 snapshot-k5 compact-k3) ;;
         round-0-r0) arms=(snapshot-k5 compact-k5 snapshot-k7 compact-k7 compact-k3) ;;
         round-2-r0) arms=(compact-k5 snapshot-k7 compact-k7 compact-k3 snapshot-k5) ;;
@@ -63,7 +64,7 @@ if [[ "${CHONK_PAIR:-mask}" == long ]]; then
     esac
     printf '%s\n' "$CHONK_LONG_BLOCK" > long-block.txt
     printf '%s\n' "${arms[@]}" > arm-order.txt
-    if [[ "$CHONK_LONG_BLOCK" != smoke ]]; then
+    if [[ "$CHONK_LONG_BLOCK" == round-* ]]; then
         [[ "${CHONK_LONG_SMOKE_JOB:?validated smoke job ID}" =~ ^[0-9]+$ ]]
         smoke="$root/run-$CHONK_LONG_SMOKE_JOB"
         test -s "$smoke/complete-time.txt"

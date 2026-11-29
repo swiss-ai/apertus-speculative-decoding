@@ -20,7 +20,7 @@ elif [[ "$pair_kind" == depth ]]; then
 elif [[ "$pair_kind" == long ]]; then
     long_block=${CHONK_LONG_BLOCK:?long-study block}
     case "$long_block" in
-        smoke) wall=01:30:00 ;;
+        smoke|serial) wall=01:30:00 ;;
         round-6-r0|round-6-r1|round-0-r0|round-2-r0|round-4-r0)
             [[ "$dependency" =~ ^[0-9]+$ ]]
             smoke_job=$dependency

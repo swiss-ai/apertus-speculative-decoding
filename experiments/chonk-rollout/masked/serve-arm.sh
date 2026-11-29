@@ -12,6 +12,10 @@ pool_bytes=17179869184
 long_block=''
 case "$arm" in
     plain|dspark-k3|plain-smoke|admission-plain) ;;
+    plain-long)
+        [[ "${CHONK_PAIR:-mask}" == long && "${CHONK_LONG_BLOCK:-}" == serial ]]
+        long_block=serial
+        export VLLM_USE_V2_MODEL_RUNNER=1 ;;
     admission-k[3457]) depth=${arm#admission-k} ;;
     snapshot) matched=1 ;;
     recover) matched=1; compact=1 ;;
@@ -85,14 +89,16 @@ if ((matched)); then
     if ((compact)); then cmd+=(--use-replayssm); fi
     python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" --depth "$depth" > "$out/layout.json"
 fi
-if [[ "$arm" == admission-* ]]; then cmd+=(--kv-cache-memory-bytes "$pool_bytes"); fi
+if [[ "$arm" == admission-* || "$arm" == plain-long ]]; then
+    cmd+=(--kv-cache-memory-bytes "$pool_bytes")
+fi
 if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
     cmd+=(--profiler-config "{\"profiler\":\"torch\",\"torch_profiler_dir\":\"$out/profiles\",\"ignore_frontend\":true,\"delay_iterations\":12,\"max_iterations\":4,\"torch_profiler_with_stack\":false}")
 fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
 env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|VLLM_USE_V2_MODEL_RUNNER|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
-if [[ -n "$long_block" ]]; then
+if [[ -n "$long_block" && "$arm" != plain-long ]]; then
     python3 "$run/launch/provenance.py" "$run" "$arm" "$target" "$drafter" \
         --depth "$depth" --pool-bytes "$pool_bytes" > "$out/deployment.json"
     if [[ "$long_block" == smoke && "$arm" == snapshot-k* ]]; then
@@ -117,11 +123,21 @@ done
 curl -fsS --max-time 5 http://127.0.0.1:8000/health >/dev/null
 curl -fsS http://127.0.0.1:8000/v1/models > "$out/served-models.json"
 date -u --iso-8601=seconds > "$out/ready-time.txt"
+if [[ "$arm" == plain-long ]]; then
+    python3 "$run/launch/compact-v028/greedy_smoke.py" capture \
+        --base-url http://127.0.0.1:8000 --model chonk --target "$target" --prompts "$run/prompts.json" \
+        --round 6 --serial-rank 0 --arm plain --output "$out/greedy" > "$out/greedy-client.log" 2>&1
+    date -u --iso-8601=seconds > "$out/complete-time.txt"
+    exit 0
+fi
 if [[ -n "$long_block" ]]; then
     round=6
     mode=snapshot
+    capture_args=()
     if ((compact)); then mode=recover; fi
-    if [[ "$long_block" != smoke ]]; then
+    if [[ "$long_block" == serial ]]; then
+        capture_args+=(--serial-rank 0)
+    elif [[ "$long_block" == round-* ]]; then
         round=${long_block#round-}
         round=${round%-r*}
     fi
@@ -131,10 +147,14 @@ if [[ -n "$long_block" ]]; then
     python3 "$run/launch/compact-v028/greedy_smoke.py" capture \
         --base-url http://127.0.0.1:8000 --model chonk --target "$target" --prompts "$run/prompts.json" \
         --round "$round" --depth "$depth" --arm "$mode" --output "$out/greedy" \
+        "${capture_args[@]}" \
         > "$out/greedy-client.log" 2>&1
     verify=(python3 "$run/launch/verify_depth.py")
     "${verify[@]}" "$out/greedy" --depth "$depth"
-    if [[ "$long_block" == smoke ]]; then
+    if [[ "$long_block" == serial ]]; then
+        date -u --iso-8601=seconds > "$out/complete-time.txt"
+        exit 0
+    elif [[ "$long_block" == smoke ]]; then
         python3 "$run/launch/fixed_admitted.py" --target "$target" --prompts "$run/prompts.json" \
             --output "$out/fixed" --loads 1 16 --require-full-load --provenance "$out/deployment.json" \
             > "$out/fixed-client.log" 2>&1
