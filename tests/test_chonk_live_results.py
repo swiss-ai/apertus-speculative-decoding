@@ -92,6 +92,7 @@ def test_scores_partial_overlap_and_protects_request_ids(tmp_path):
     assert result["requests_streaming_before_first_completion"] == 16
     assert result["scheduler"]["max_sampled_total_running_before_first_client_completion"] == 32
     assert result["scheduler"]["observed_max_by_engine"]["0"]["num_requests_running"] == 64
+    assert result["scheduler"]["four_engine_drain"] is None
     assert result["n_with_engine_queue_time"] == 1
     assert result["engine_queue_time_s"]["median"] == result["last_server_queue_s"] == 0.083
     assert result["counter_deltas_by_engine"]["0"]["vllm:num_preemptions_total"] == 5
@@ -101,6 +102,35 @@ def test_scores_partial_overlap_and_protects_request_ids(tmp_path):
     write_json(cell / "summary.json", bad)
     with pytest.raises(ValueError, match="disagree"):
         REDUCE["load_cell"](cell)
+
+
+def test_drain_timing_starts_the_empty_streak_after_last_queue_reappearance(tmp_path):
+    path = tmp_path / "scheduler.jsonl"
+    with path.open("w") as f:
+        for t, active, queued in [(1, 8, 0), (2, 4, 4), (3, 4, 0), (4, 1, 0), (5, 0, 0)]:
+            metrics = [("num_requests_running", active), ("num_requests_waiting", queued)]
+            gauges = [
+                ["vllm:" + key, {"engine": str(rank)}, total if rank == 2 else 0]
+                for key, total in metrics
+                for rank in range(4)
+            ]
+            f.write(json.dumps({"start": t, "end": t + 0.2, "gauges": gauges}) + "\n")
+    result = REDUCE["scheduler"](path, 0, 6, 2)["four_engine_drain"]
+    assert result["complete_four_engine_samples"] == 5
+    assert result["first_sample_of_final_queue_empty_streak_s"] == pytest.approx(3.1)
+    assert result["last_observed_nonempty_queue_s"] == pytest.approx(2.1)
+    assert result["running_at_most_one_s"] == pytest.approx(1.5)
+    assert result["running_at_most_four_s"] == pytest.approx(3.5)
+    assert result["covered_interval_s"] == pytest.approx(4.0)
+
+
+def test_missing_scrapes_do_not_contribute_to_duration_or_empty_streak():
+    samples = [(1, 1, 0), (2, None, None), (3, 1, 0), (4, 1, 0), (10, 1, 0)]
+    result = REDUCE["drain_timing"](samples, 0, 12)
+    assert result["covered_interval_s"] == result["running_at_most_one_s"] == 1
+    assert result["first_sample_of_final_queue_empty_streak_s"] == 10
+    result = REDUCE["drain_timing"](samples + [(11, None, None)], 0, 12)
+    assert result["first_sample_of_final_queue_empty_streak_s"] is None
 
 
 def test_incomplete_and_mismatched_cells_cannot_support_comparison(tmp_path):

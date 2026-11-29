@@ -84,22 +84,73 @@ def increments(before, after):
     return changes
 
 
+def drain_timing(samples, start, end):
+    """Estimate durations between consecutive four-engine scrapes, excluding gaps."""
+    complete = [s for s in samples if s[1] is not None]
+    if not complete:
+        return None
+    max_interval = 3.0  # The sampler sleeps one second and gives HTTP two seconds.
+    covered = one = four = 0.0
+    suffix_start = last_nonempty = None
+    previous = None
+    for t, active, queued in samples:
+        if active is None:
+            previous = suffix_start = None
+            continue
+        if previous is not None:
+            dt = t - previous[0]
+            if dt <= 0:
+                raise ValueError("nonmonotonic scheduler scrapes")
+            if dt <= max_interval:
+                covered += dt
+                one += dt * (int(previous[1] <= 1) + int(active <= 1)) / 2
+                four += dt * (int(previous[1] <= 4) + int(active <= 4)) / 2
+            else:
+                suffix_start = None
+        if queued:
+            suffix_start = None
+            last_nonempty = t
+        elif suffix_start is None:
+            suffix_start = t
+        previous = t, active
+    return dict(
+        complete_four_engine_samples=len(complete),
+        first_sample_s=complete[0][0] - start,
+        last_sample_before_end_s=end - complete[-1][0],
+        max_interpolation_interval_s=max_interval,
+        covered_interval_s=covered,
+        max_complete_sample_gap_s=max(
+            (complete[i][0] - complete[i - 1][0] for i in range(1, len(complete))), default=None
+        ),
+        last_observed_nonempty_queue_s=last_nonempty - start if last_nonempty is not None else None,
+        first_sample_of_final_queue_empty_streak_s=(
+            suffix_start - start if suffix_start is not None else None
+        ),
+        running_at_most_one_s=one,
+        running_at_most_four_s=four,
+    )
+
+
 def scheduler(path, start, end, first_end):
     if not path.is_file():
         return None
     engines = defaultdict(dict)
     n = errors = 0
     max_running_before_first = None
+    timeline = []
+    all_engines = {"0", "1", "2", "3"}
     with path.open() as stream:
         for line in stream:
             sample = json.loads(line)
             if "error" in sample:
-                errors += start <= sample["time"] <= end
+                if start <= sample["time"] <= end:
+                    errors += 1
+                    timeline.append((sample["time"], None, None))
                 continue
             if not start <= sample["start"] <= sample["end"] <= end:
                 continue
             n += 1
-            running = {}
+            running, waiting = {}, {}
             for name, labels, value in sample["gauges"]:
                 engine = str(labels.get("engine", labels.get("engine_id", "unlabelled")))
                 key = name.split(":")[-1]
@@ -109,6 +160,15 @@ def scheduler(path, start, end, first_end):
                     if engine in running:
                         raise ValueError("ambiguous running gauge for an engine")
                     running[engine] = value
+                elif key == "num_requests_waiting":
+                    if engine in waiting:
+                        raise ValueError("ambiguous waiting gauge for an engine")
+                    waiting[engine] = value
+            t = (sample["start"] + sample["end"]) / 2
+            if running.keys() == waiting.keys() == all_engines:
+                timeline.append((t, sum(running.values()), sum(waiting.values())))
+            else:
+                timeline.append((t, None, None))
             if sample["end"] <= first_end and running:
                 observed = sum(running.values())
                 if max_running_before_first is None or observed > max_running_before_first:
@@ -117,6 +177,7 @@ def scheduler(path, start, end, first_end):
         samples=n,
         collection_errors=errors,
         observed_max_by_engine=engines,
+        four_engine_drain=drain_timing(timeline, start, end),
         max_sampled_total_running_before_first_client_completion=max_running_before_first,
     )
 
