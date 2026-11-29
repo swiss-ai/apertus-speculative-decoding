@@ -27,11 +27,14 @@ for id in "$@"; do
     mkdir "$out/$id"
     shopt -s nullglob
     count=0
-    for summary in "$run"/*/[123]-{on,off}/summary.json; do
+    for summary in "$run"/*/[123]-{on,off}/summary.json "$run"/*/round-[024]-on/summary.json; do
         cell=${summary%/summary.json}
         arm_dir=${cell%/*}
-        name=${arm_dir##*/}-${cell##*/}
-        /usr/bin/python3.11 "$SCORE_DIR/score.py" cell "$cell" "$run/prompts.json" "$tokenizer" "$out/$id/$name.json"
+        suffix=${cell##*/}
+        name=${arm_dir##*/}-$suffix
+        expected=6
+        if [[ $suffix =~ ^round-([024])-on$ ]]; then expected=${BASH_REMATCH[1]}; fi
+        /usr/bin/python3.11 "$SCORE_DIR/score.py" cell "$cell" "$run/prompts.json" "$tokenizer" "$out/$id/$name.json" --round "$expected"
         count=$((count+1))
     done
     printf '%s %d\n' "$id" "$count" >> "$out/scored.txt"
