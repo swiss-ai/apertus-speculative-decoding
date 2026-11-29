@@ -4,7 +4,7 @@
 
 ## Admission and recovery cost
 
-![Running and waiting requests per engine in the first ten seconds](../results/chonk/admission-handover-20261128/admission.png)
+![Measured v0.2 running and waiting requests per GPU at fixed 16 GiB for plain and four snapshot draft lengths](../results/chonk/v02-admission-20261129/admission.png)
 
 Yu measured all 64 requests admitted per engine under plain decoding and 53, 43, 36 and 27 under snapshots at k=3,4,5,7. At the same reported 15.7 GiB cache budget, the hybrid allocator's shared pool fell from 673 blocks without a drafter to 284 blocks at k=3. It coupled attention-page size to the recurrent state and padded cache groups. On v0.2 at k=3 and 16 GiB per GPU, compact replay raised effective capacity from 319,580 to 395,384 tokens per GPU (+23.72%) and admitted 40 more requests before the first completion. Compact admission at k=7 and in the block-FP8 expert environment remains unmeasured. [Allocator ledger, measurements and earlier state-only estimate](chonk-admission.md)
 
