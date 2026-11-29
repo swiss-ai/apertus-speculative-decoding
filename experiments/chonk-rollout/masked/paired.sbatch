@@ -24,7 +24,14 @@ echo "a703970f3636786c57123e81c56e8d847d99b2e322b6417b8ef165ce02755c45  overlay.
 cp -r "$handover/overlay_vllm0.28.0_apertus2" "$run/"
 cp "$target/staged.sha256" target.sha256
 cp "$drafter/staged.sha256" drafter.sha256
-sha256sum launch/* prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
+arms=(plain dspark-k3)
+if [[ "${CHONK_PAIR:-mask}" == replay ]]; then
+    arms=(plain-smoke snapshot recover)
+    cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
+    cp "$source/experiments/chonk-rollout/scheduler_samples.py" "$run/launch/"
+fi
+find launch -type f -print0 | sort -z | xargs -0 sha256sum > launch.sha256
+sha256sum launch.sha256 prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
 find overlay_vllm0.28.0_apertus2 -type f -print0 | sort -z | xargs -0 sha256sum > applied-overlay.sha256
 scontrol show job "$SLURM_JOB_ID" > slurm.txt
 nvidia-smi -q > gpus.txt
@@ -43,7 +50,7 @@ else
 fi
 unset SLURM_EXPORT_ENV
 status=0
-for arm in plain dspark-k3; do
+for arm in "${arms[@]}"; do
     echo "Starting $arm on $(hostname) at $(date -u --iso-8601=seconds)"
     code=0
     srun --export=ALL --kill-on-bad-exit=1 --environment="$run/environment.toml" -n 1 bash "$run/launch/serve-arm.sh" "$run" "$arm" || code=$?
