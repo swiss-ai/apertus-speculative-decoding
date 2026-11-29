@@ -1,6 +1,18 @@
 # Chonk grouped rollouts · December 4 decision packet
 
-**Compact replay solved the initial queue on the v0.2 diagnostic. The paper decision remains open.** At a fixed 16 GiB cache per GPU, compact admitted all 256 requests on four GH200s. Snapshots admitted 216. Compact shortened the two matched rounds by 22.6% and 28.1%. These figures compare existing fixed-k implementations on one development group. The paper question is whether choosing between snapshots and replay during a group adds 10% beyond tuned compact replay with adaptive draft length. The installed recurrent backend rejects the native adaptive verifier. [Matched rollout timings, correctness and raw provenance](chonk-v02-live-results.md) · [Adaptive eligibility check](../experiments/chonk-rollout/adaptive-v028/README.md)
+**Keep compact replay at fixed k=3 as the engineering baseline for Chonk. Hold the ICML submission and the proposed low-batch switch.** At 16 GiB of cache per GPU on four GH200s, compact admitted all 256 offered requests before the first completion on the selected slow group. Snapshots admitted 216. Compact finished sooner in every measured group, but only the selected group gained over 10%. The paper threshold is an additional 10% over tuned compact replay with adaptive draft length. Chonk's installed backend rejects that verifier, and the fixed-work measurements found no repeatable low-load advantage for snapshots. The held-out groups remain sealed. [Admission sweep](../results/chonk/v02-admission-20261129/README.md) · [Fixed-admitted timings and profiler traces](../results/chonk/v02-fixed-admitted-20261129/README.md) · [Adaptive eligibility and fixed-depth results](../experiments/chonk-rollout/adaptive-v028/README.md)
+
+| DAPO development group | Snapshots (s) | Compact (s) | Group time saved |
+|---|---:|---:|---:|
+| Selected slow group 6, first run | 346.76 | 268.38 | 22.60% |
+| Selected slow group 6, repeat | 383.15 | 275.56 | 28.08% |
+| Additional group 0 | 249.86 | 244.28 | 2.23% |
+| Additional group 2 | 233.50 | 221.40 | 5.18% |
+| Additional group 4 | 268.76 | 259.28 | 3.52% |
+
+Each comparison fixed the node, memory budget, drafter, mask and sampling settings across its two backends. The three additional groups used 48 distinct development prompts, 16 samples per prompt and one run per backend. Summed group time fell **3.61%** on these groups. Compact generated more tokens in each and increased output tokens/s by **4.43–6.93%**. These runs measured time to the last response on one node. [Selected group, both repeats](chonk-v02-live-results.md) · [Additional group timings and source hashes](../results/chonk/v02-boxed-answers-20261129/replication-timings.json)
+
+The offline reproduction of the training recipe credited **496/768** snapshot outputs and **499/768** compact outputs on the 48 new prompts. The difference was **+0.39 percentage points** (95% paired interval **−2.86 to +3.91**). The prespecified last-boxed-integer diagnostic gave **−1.69 points** (−5.08 to +1.56). The study specified no equivalence margin. Serial greedy decoding also showed three disagreements across 16 prompts despite exact self-repeats. These results support continued evaluation of fixed compact replay. They leave sampled equivalence and end-to-end training impact open. [Recipe-matched grading](../results/chonk/v02-claim-score-20261129/README.md) · [Predeclared boxed-answer diagnostic](../results/chonk/v02-boxed-answers-20261129/README.md) · [Serial correctness](../results/chonk/v02-live-20261129/ancillary/4065924-summary.json)
 
 ## Admission and recovery cost
 

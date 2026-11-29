@@ -2,6 +2,8 @@
 
 At a fixed **16 GiB cache limit per GPU**, compact KDA replay finished the same 256-request Chonk group **22.60% and 28.08% sooner** than snapshots across two T=1 repeats. Queueing disappeared from the one-second scrapes under compact replay. The strict greedy token-parity gate failed, including disagreements between repetitions of the same backend. These timings support an engineering baseline. Sampling correctness, a held-out workload and the marginal gain over tuned adaptive replay remain open for the paper.
 
+Three additional development groups on a fresh node tested how widely that timing result held. Compact finished 2.23%, 5.18% and 3.52% sooner, a 3.61% reduction in summed group time across the three groups. On these 48 distinct prompts, snapshots and compact scored 496/768 and 499/768 under the pinned claim-frame recipe. The compact-minus-snapshot difference was +0.39 percentage points (95% paired prompt interval −2.86 to +3.91). The report below details the original selected group. [All five timing comparisons and decision](chonk-rollout-decision.md) · [Independent quality and raw receipts](../results/chonk/v02-claim-score-20261129/README.md)
+
 ![Measured group times by mask, model runner and fixed-memory verifier](../results/chonk/v02-live-20261129/group-times.png)
 
 ## Workload and decision rule
