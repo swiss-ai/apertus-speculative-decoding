@@ -4,8 +4,9 @@ Both classes expose the interface of ``apertus_tree.candidates.Eagle`` /
 ``DSpark`` that ``apertus_tree.shape.Collector`` uses, so the Apertus heads and
 these heads run through the same teacher-forced replay. ``DFlash`` is DSpark's
 backbone (``candidates.DSpark``, which also loads the speculators DSpark heads)
-without the Markov head; both heads use ``candidates.Rope`` (inverse frequencies
-in float32, as transformers and vLLM compute them).
+without the Markov head; both heads use ``candidates.Rope`` with the default-RoPE
+inverse frequencies computed in float64 and rounded to float32, as the Qwen3-8B
+replay (job 4052231) did, so the replay reproduces that run's per-token outputs.
 
 Spec (what each class reproduces):
 
@@ -81,7 +82,7 @@ class Eagle3Speculators:
             self.draft_to_target = torch.arange(draft, device=device)
         if int(self.draft_to_target.max()) >= self.vocab:
             raise SystemExit("d2t maps outside the target vocabulary")
-        self.rope = Rope(self.dim, rope_parameters(tl), device)
+        self.rope = Rope(self.dim, rope_parameters(tl), device, float64=True)
         self.scale = self.dim**-0.5
 
     def project(self, aux: torch.Tensor) -> torch.Tensor:
@@ -154,6 +155,7 @@ class DFlash(DSpark):
     # Depth d (the d-th drafted token, position a + d) reads slot d.
     slot_offset = 1
     markov_head = False
+    rope_float64 = True
 
     def check_config(self, cfg: dict[str, Any], lm_head: torch.Tensor) -> None:
         if cfg.get("speculators_model_type") != "dflash":

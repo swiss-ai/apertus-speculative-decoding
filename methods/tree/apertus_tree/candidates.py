@@ -73,9 +73,14 @@ def llama3_inv_freq(dim: int, rope: dict[str, Any]) -> torch.Tensor:
     return torch.where(medium, smoothed, out).float()
 
 
-def default_inv_freq(dim: int, rope: dict[str, Any]) -> torch.Tensor:
-    """Unscaled RoPE (Qwen3), computed as transformers' default rope init does."""
+def default_inv_freq(dim: int, rope: dict[str, Any], float64: bool = False) -> torch.Tensor:
+    """Unscaled RoPE (Qwen3), computed as transformers' default rope init does (float32);
+    ``float64`` computes in float64 and rounds once, as the Qwen3-8B replay of the Red Hat
+    EAGLE-3 / DFlash heads did (job 4052231; it differs from float32 by one ulp in some
+    frequencies, which flips a few bf16 near-ties)."""
     theta = float(rope["rope_theta"])
+    if float64:
+        return (1.0 / (theta ** (torch.arange(0, dim, 2, dtype=torch.float64) / dim))).float()
     return 1.0 / (theta ** (torch.arange(0, dim, 2, dtype=torch.int64).float() / dim))
 
 
@@ -90,12 +95,12 @@ def rope_parameters(layer_config: dict[str, Any]) -> dict[str, Any]:
 
 
 class Rope:
-    def __init__(self, dim: int, rope: dict[str, Any], device):
+    def __init__(self, dim: int, rope: dict[str, Any], device, float64: bool = False):
         kind = rope.get("rope_type", "llama3" if "low_freq_factor" in rope else "default")
         if kind == "llama3":
             self.inv = llama3_inv_freq(dim, rope).to(device)
         elif kind == "default":
-            self.inv = default_inv_freq(dim, rope).to(device)
+            self.inv = default_inv_freq(dim, rope, float64).to(device)
         else:
             raise SystemExit(f"unsupported rope_type {kind!r}")
 
@@ -248,6 +253,7 @@ class DSpark:
 
     slot_offset = 0
     markov_head = True
+    rope_float64 = False  # default-RoPE inverse frequencies in float64 (see default_inv_freq)
 
     def check_config(self, cfg: dict[str, Any], lm_head: torch.Tensor) -> None:
         if cfg.get("markov_head_type") != "vanilla" or not cfg.get("sample_from_anchor", True):
@@ -333,7 +339,7 @@ class DSpark:
                     }.items()
                 }
             )
-        self.rope = Rope(self.dim, rope_parameters(tl), device)
+        self.rope = Rope(self.dim, rope_parameters(tl), device, self.rope_float64)
         self.scale = self.dim**-0.5
 
     def context(self, aux: torch.Tensor):
