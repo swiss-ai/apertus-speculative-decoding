@@ -150,3 +150,19 @@ index 94fa7ec..b6c384d 100644
  
      @classmethod
      def get_mamba_state_copy_func(
+--- a/vllm/models/kimi_k3/nvidia/kda_metadata.py
++++ b/vllm/models/kimi_k3/nvidia/kda_metadata.py
+@@ -372,8 +372,12 @@
+             if self.use_recoverssm:
+                 assert m.is_prefilling is not None
+                 assert m.is_prefilling.device.type == "cpu"
++                # V2 warmup also sets is_prefilling=False on synthetic
++                # multi-token rows with no drafts. Only a single bonus token
++                # is an ordinary decode. Explicit speculative rows above
++                # retain the independent activation-capacity check below.
+                 active_decode_mask_cpu = (~m.is_prefilling) & (
+-                    query_start_loc_cpu.diff() > 0
++                    query_start_loc_cpu.diff() == 1
+                 )
+                 spec_sequence_masks_cpu |= active_decode_mask_cpu
+             # Native KDA can use its regular decode path when no draft token
