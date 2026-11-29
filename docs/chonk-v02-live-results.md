@@ -33,5 +33,8 @@ The ARM64 container's SquashFS SHA-256 is `088fd67128e36a6635bf2c29b3dbfffdc1f63
 | Allocation | Immutable launch commit | Node | Outcome |
 |---|---|---|---|
 | 4065528 | `2786fc7af8e11f2aac0e31b0fbd053d49cc2dbd0` | nid006871 | Two snapshot rounds and the plain/snapshot greedy probes completed. Compact failed at startup. |
+| 4065690 | `e96c8f13947f6b7c1d1c3fb5b2905987097ccbe2` | nid006212 | Compact initialization failed. |
 
-Three earlier GPU allocations used four GPUs for 8 s (native image import 4065409), 184 s (home-cache error 4065459), and 99 s (cancelled startup 4065490), totaling 0.3233 GPU-hours. Pending cancellations 4065389 and 4065472 acquired zero GPUs. The first 16 GiB deployment used 1.9022 GPU-hours, including its failed compact startup. CPU staging, image construction and transfer-only archive jobs are recorded separately.
+The compact-first retry 4065690 used four GPUs for 375 s (0.4167 GPU-hours). The runtime reached a missing layer-name field in the KDA metadata builder during startup. This attempt contributed zero measured requests. The archive includes a SHA-checked copy of the previous allocation’s plain greedy capture. [Timing and SHA records](../results/chonk/v02-live-20261129/fixed-allocation-4065690.json) · [Archive digests](../results/chonk/v02-live-20261129/4065690-manifest.sha256)
+
+The three initial GPU allocations used four GPUs for 8 s (native image import 4065409), 184 s (home-cache error 4065459), and 99 s (cancelled startup 4065490), totaling 0.3233 GPU-hours. Pending cancellations 4065389 and 4065472 acquired zero GPUs. The first 16 GiB deployment used 1.9022 GPU-hours, including its failed compact startup. CPU staging, image construction and transfer-only archive jobs are recorded separately.
