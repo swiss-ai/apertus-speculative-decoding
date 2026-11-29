@@ -6,6 +6,19 @@ Each cell offers 16 prompts from round six of the DAPO proxy with 16 concurrent 
 
 Group time runs from the client barrier opening to the final completed request. Client TTFT includes dispatch, admission, prefill and generation of the first token. Generation below starts at receipt of that token. The per-request queue duration comes from the server. The campaign requires a measured 10% held-out group-time improvement beyond tuned compact replay with adaptive draft length, passing sampling correctness and run variation before advancing an online policy. This repeated single group measures an engineering operating point. [Campaign decision rule](chonk-rollout-decision.md)
 
+## Mask and model-runner controls
+
+On the same node and V2 model runner, masked plain took **455.10 s** and masked DSpark k=3 took **396.50 s**. DSpark finished this one group **12.88% sooner** (1.148× speedup). It generated 2,290,461 tokens against 2,412,000 for plain. Throughput rose from 5,300 to 5,777 tokens/s, a 9.00% increase. Plain's critical request spent 1.69 s waiting for its first token, effectively zero in the server queue, then 453.38 s generating. DSpark's critical request spent 207.24 s before the first token, including 205.78 s in the queue, followed by 189.23 s of generation. The clients received first tokens on 256 plain requests and 212 DSpark requests before their first completions. The earliest streamed token is a client measurement of a running request. [V2 runner control](../results/chonk/v02-live-20261129/v2-runner-control-4065679.json)
+
+| Runner and deployment | First masked seconds | Unmasked seconds | Second masked seconds | Masked tokens/s, first / second | Unmasked tokens/s |
+|---|---:|---:|---:|---:|---:|
+| Default plain, legacy runner | 958.87 | 456.18 | 970.17 | 2,481 / 2,514 | 5,380 |
+| Default DSpark, V2 runner | 358.87 | 377.57 | 386.78 | 6,489 / 6,220 | 6,443 |
+| V2 plain in runner-control job | 455.10 | 445.11 | 456.05 | 5,300 / 5,377 | 5,322 |
+| V2 DSpark in runner-control job | 396.50 | — | — | 5,777 / — | — |
+
+The legacy plain runner took 2.10–2.13× as long with the mask applied. On V2 plain the mask-on repeats took 2.24–2.46% longer while throughput stayed within about 1.1% of the unmasked value. The first deployment's 2.67× and 2.51× masked DSpark speedups therefore combine the runner change with speculative decoding. The V2 control enables the same runner on both backends, verifies it in the worker logs and compares its own first masked cells on one node. All ten full-round cells in the two deployments passed the mask canary and completed every request. Every cell emitted zero forbidden IDs, including the three unmasked rounds. [Default-runner cells](../results/chonk/v02-live-20261129/default-runners-4065492.json) · [V2-controlled cells](../results/chonk/v02-live-20261129/v2-runner-control-4065679.json)
+
 ## First 16 GiB deployment
 
 The first deployment completed both snapshot repeats on `nid006871`. The compact server failed its prefill classification during startup before it returned any matched request. The following observations characterize snapshots under the same allocation and seed list. [Reduced results](../results/chonk/v02-live-20261129/fixed-allocation-4065528.json)
@@ -32,6 +45,8 @@ The ARM64 container's SquashFS SHA-256 is `088fd67128e36a6635bf2c29b3dbfffdc1f63
 
 | Allocation | Immutable launch commit | Node | Outcome |
 |---|---|---|---|
+| 4065492 | `9691251524b65d0e10f8b2eac8d995a492189ff0` | nid007660 | Default runner, all six full rounds. |
+| 4065679 | `e5beb8fe0ca28b578380c805e6a14b4b8c0492dd` | nid007273 | V2 runner control, all four full rounds. |
 | 4065528 | `2786fc7af8e11f2aac0e31b0fbd053d49cc2dbd0` | nid006871 | Two snapshot rounds and the plain/snapshot greedy probes completed. Compact failed at startup. |
 | 4065690 | `e96c8f13947f6b7c1d1c3fb5b2905987097ccbe2` | nid006212 | Compact initialization failed. |
 
