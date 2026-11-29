@@ -3,7 +3,9 @@
 set -euo pipefail
 edf=${1:?remote EDF path}
 dependency=${2:?stage job ID, optionally followed by more IDs separated by colons}
+retry_job=${3:-}
 [[ "$edf" =~ ^/[a-zA-Z0-9_.:/-]+$ && "$dependency" =~ ^[0-9]+(:[0-9]+)*$ ]]
+[[ -z "$retry_job" || "$retry_job" =~ ^[0-9]+$ ]]
 sha=$(git rev-parse HEAD)
 branch=$(git branch --show-current)
 [[ "$branch" =~ ^[a-zA-Z0-9_./-]+$ ]]
@@ -30,7 +32,13 @@ tag=\$(sha256sum '$edf' | cut -d' ' -f1)
 pair=\$root/submissions/$sha-\$tag
 exec 9>\"\$pair.lock\"
 flock 9
-if test -s \"\$pair.id\"; then cat \"\$pair.id\"; exit 0; fi
+if test -s \"\$pair.id\"; then
+    prev=\$(cat \"\$pair.id\")
+    if test -z '$retry_job' || test \"\$prev\" != '$retry_job'; then echo \"\$prev\"; exit 0; fi
+    state=\$(sacct -Xnj \"\$prev\" -o State -P | head -1)
+    case \"\$state\" in FAILED*|CANCELLED*|TIMEOUT*|NODE_FAIL*|OUT_OF_MEMORY*|PREEMPTED*) ;; *) echo \"Job \$prev has state \$state\" >&2; exit 1 ;; esac
+    mv \"\$pair.id\" \"\$pair.\$prev.id\"
+fi
 cp '$edf' \"\$pair.toml\"
 export CHONK_EDF=\$pair.toml CHONK_SOURCE='$sha' CHONK_BRANCH='$branch'
 cd \"\$dest\"
