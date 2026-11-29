@@ -473,6 +473,37 @@ def greedy_pairs(root, plain_reference=None):
     )
 
 
+def common_prefix_report(root):
+    paths = list(root.glob("diagnostics-*/pairwise-common-prefix.json"))
+    if not paths:
+        return None
+    if len(paths) != 1:
+        raise ValueError("multiple common-prefix supplements")
+    source = read(paths[0])
+    pairs = source.get("pairwise_common_prefix", source)
+    fields = (
+        "complete_matching_prompts",
+        "token_splits",
+        "length_only_splits",
+        "generated_tokens_left",
+        "generated_tokens_right",
+        "compared_tokens_on_identical_context",
+        "matching_tokens_on_identical_context",
+        "splits_with_identical_top_two_sets",
+        "splits_with_both_winners_in_other_top_candidates",
+    )
+    summaries = {}
+    for name, row in pairs.items():
+        if not re.fullmatch(
+            r"(plain|snapshot|recover)-[01] vs (plain|snapshot|recover)-[01]", name
+        ):
+            raise ValueError("unexpected common-prefix pairing")
+        if not all(type(row.get(k)) is int and row[k] >= 0 for k in fields):
+            raise ValueError("unexpected common-prefix measurement")
+        summaries[name] = {k: row[k] for k in fields}
+    return dict(file=str(paths[0].relative_to(root)), sha256=digest(paths[0]), pairs=summaries)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
@@ -577,6 +608,7 @@ def main():
             data["masked_bracket_range"] = repeated_effect(data["masked_vs_unmasked"])
     if args.mode == "replay":
         result["greedy_pairwise"] = greedy_pairs(args.run, args.plain_reference)
+        result["common_prefix_supplement"] = common_prefix_report(args.run)
         result["matched_commands_and_bytes"] = bool(
             set(commands) == set(arms)
             and "--use-replayssm" in commands["recover"]

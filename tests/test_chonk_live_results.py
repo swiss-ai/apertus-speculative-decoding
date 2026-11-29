@@ -193,6 +193,25 @@ def test_seeded_sequence_agreement_is_reported_as_counts():
     assert comparison["wall_delta_s"] == -2
 
 
+def test_common_prefix_supplement_keeps_numeric_comparisons_only(tmp_path):
+    folder = tmp_path / "diagnostics-abc"
+    folder.mkdir()
+    fields = {
+        "complete_matching_prompts": 8,
+        "token_splits": 8,
+        "length_only_splits": 0,
+        "generated_tokens_left": 1024,
+        "generated_tokens_right": 1024,
+        "compared_tokens_on_identical_context": 872,
+        "matching_tokens_on_identical_context": 864,
+        "splits_with_identical_top_two_sets": 8,
+        "splits_with_both_winners_in_other_top_candidates": 8,
+    }
+    pair = "snapshot-0 vs recover-0"
+    write_json(folder / "pairwise-common-prefix.json", {pair: dict(fields, ids=[12345])})
+    assert REDUCE["common_prefix_report"](tmp_path)["pairs"] == {pair: fields}
+
+
 def test_greedy_compares_each_backend_to_itself_and_to_every_other_repeat(tmp_path):
     for name in ("plain-smoke", "snapshot", "recover"):
         d = tmp_path / name / "greedy"
