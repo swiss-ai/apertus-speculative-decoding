@@ -22,7 +22,9 @@ image=$(awk -F'"' '/^image = / {print $2}' environment.toml)
 sha256sum "$image" > image.sha256 &
 hash_pid=$!
 export TRITON_CACHE_DIR=/tmp/chonk-kda-prefixes-$SLURM_JOB_ID
-printf '%q ' python "$PWD/check_trained_prefixes.py" "$checkpoint" "$PWD/check.json" > command.txt
+options=()
+[[ ${KDA_RAGGED:-0} != 1 ]] || options+=(--ragged)
+printf '%q ' python "$PWD/check_trained_prefixes.py" "$checkpoint" "$PWD/check.json" "${options[@]}" > command.txt
 srun -n1 --cpu-bind=none --environment="$PWD/environment.toml" \
-     python "$PWD/check_trained_prefixes.py" "$checkpoint" "$PWD/check.json"
+     python "$PWD/check_trained_prefixes.py" "$checkpoint" "$PWD/check.json" "${options[@]}"
 wait "$hash_pid"
