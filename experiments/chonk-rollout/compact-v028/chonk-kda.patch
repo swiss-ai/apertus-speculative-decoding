@@ -24,10 +24,10 @@ index 19b6844..ec084fd 100644
                  raise ValueError(
                      "RecoverSSM supports bfloat16/float32 "
 diff --git a/vllm/model_executor/models/apertus2.py b/vllm/model_executor/models/apertus2.py
-index 3320dc0..8a429f8 100644
+index 94fa7ec..b6c384d 100644
 --- a/vllm/model_executor/models/apertus2.py
 +++ b/vllm/model_executor/models/apertus2.py
-@@ -554,6 +554,41 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
+@@ -561,6 +561,41 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
          vllm_config: VllmConfig,
          prefix: str = "",
      ) -> None:
@@ -69,7 +69,7 @@ index 3320dc0..8a429f8 100644
          num_heads, head_dim, conv_kernel_size = kda_geometry(config)
          gate_lower_bound = getattr(config, "gate_lower_bound", None)
          kimi_view = SimpleNamespace(
-@@ -623,6 +658,34 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
+@@ -630,6 +665,34 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
          delattr(self.conv1d.weight, "weight_loader")
          set_weight_attrs(self.conv1d.weight, {"weight_loader": conv1d_weight_loader})
  
@@ -104,7 +104,7 @@ index 3320dc0..8a429f8 100644
      def forward(  # type: ignore[override]
          self,
          positions: torch.Tensor,
-@@ -1122,14 +1185,21 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
+@@ -1145,14 +1208,21 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
              bool(getattr(config, "linear_attn_output_gate_bias", True)),
          )
  
@@ -128,7 +128,7 @@ index 3320dc0..8a429f8 100644
  
      @classmethod
      def get_mamba_state_shape_from_config(
-@@ -1144,13 +1214,20 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
+@@ -1167,13 +1237,20 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
              if vllm_config.speculative_config
              else 0
          )

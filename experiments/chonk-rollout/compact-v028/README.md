@@ -2,6 +2,8 @@
 
 This overlay compares snapshots and compact replay for Chonk v0.2 with its full-set DSpark drafter at k=3, using the same Triton KDA prefill, trained Chonk projections, output gate and norm. The head-wise trained FP32 decay and bounded gate are required. Use BF16 compute, FP32 recurrent state, PP1 / TP1 per engine, V2, and prefix caching off. Keep the measured KV + recurrent pool budget equal across the two deployments.
 
+Yu’s archived Apertus model adds the EAGLE auxiliary hidden-state taps required by his DSpark drafter to the published fork revision. The builder requires the archived model SHA-256 `dd2dca527ec79924fb1daeaa73eca032c6c1412fa4cd9f9956f645ad70f313a0` and retains those taps. The other nine Swiss overlay files match the fork.
+
 The first patch is the runtime portion of upstream RecoverSSM, applied to stock v0.28.0. The second patch opts in Chonk with the existing Kimi K3 metadata builder and KDA forward. It preserves the Chonk constructor, custom torch.compile splitting operation, router and checkpoint mapping. The matched snapshot setting uses the same backend as compact. A normal Chonk launch retains the historical execution path. [Upstream RecoverSSM change](https://github.com/vllm-project/vllm/commit/70afdedc1081d28c3eaae53bece8292298484c86) · [Chonk overlay revision](https://github.com/swiss-ai/vllm/commit/8699dd133b7371ad9fdf012a82f61e1b545e0e2b)
 
 Run this inside the v0.28 image with a fresh output and an isolated per-deployment `SPEC` using Yu's overlay script.
