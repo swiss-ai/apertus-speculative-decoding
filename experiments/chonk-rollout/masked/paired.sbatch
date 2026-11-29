@@ -38,6 +38,11 @@ if [[ "${CHONK_PAIR:-mask}" == admission ]]; then
     arms=(admission-plain admission-k3 admission-k4 admission-k5 admission-k7)
     cp "$source"/experiments/chonk-rollout/{admission_window.py,scheduler_samples.py} "$run/launch/"
 fi
+if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
+    arms=(snapshot recover)
+    cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
+    cp "$source"/experiments/chonk-rollout/{scheduler_samples.py,fixed_admitted.py} "$run/launch/"
+fi
 find launch -type f -print0 | sort -z | xargs -0 sha256sum > launch.sha256
 sha256sum launch.sha256 prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
 find overlay_vllm0.28.0_apertus2 -type f -print0 | sort -z | xargs -0 sha256sum > applied-overlay.sha256
