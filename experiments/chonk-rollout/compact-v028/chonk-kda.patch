@@ -9,9 +9,9 @@ index 19b6844..ec084fd 100644
 +        if (
 +            self.model_config is not None
 +            and self.model_config.architecture == "Apertus2KDAForCausalLM"
-+            and (not self.cache_config.use_kda_recoverssm or self.num_speculative_tokens != 3)
++            and (not self.cache_config.use_kda_recoverssm or self.num_speculative_tokens not in (1, 2, 3))
 +        ):
-+            raise ValueError("The Chonk replay experiment requires three draft tokens")
++            raise ValueError("The Chonk replay experiment requires fixed k in {1, 2, 3}")
          if self.cache_config.use_kda_recoverssm:
              if self.model_config is not None and self.model_config.architecture not in (
 +                "Apertus2KDAForCausalLM",
@@ -42,7 +42,7 @@ index 94fa7ec..b6c384d 100644
 +            if (
 +                not current_platform.is_cuda()
 +                or not vllm_config.use_v2_model_runner
-+                or vllm_config.num_speculative_tokens != 3
++                or vllm_config.num_speculative_tokens not in (1, 2, 3)
 +                or vllm_config.cache_config.enable_prefix_caching
 +                or vllm_config.cache_config.mamba_cache_mode != "none"
 +                or vllm_config.parallel_config.tensor_parallel_size != 1
@@ -54,7 +54,7 @@ index 94fa7ec..b6c384d 100644
 +            ):
 +                raise ValueError(
 +                    "Chonk matched KDA requires v0.2 head-wise bounded BF16 inputs, "
-+                    "TP1/PP1 NVIDIA V2 runner, fixed k=3, cache mode none, prefix off"
++                    "TP1/PP1 NVIDIA V2 runner, fixed k in {1, 2, 3}, cache mode none, prefix off"
 +                )
 +            self.spec_query_len = 1 + vllm_config.num_speculative_tokens
 +            self.kda_prefill_backend = "triton"
@@ -150,3 +150,19 @@ index 94fa7ec..b6c384d 100644
  
      @classmethod
      def get_mamba_state_copy_func(
+--- a/vllm/models/kimi_k3/nvidia/kda_metadata.py
++++ b/vllm/models/kimi_k3/nvidia/kda_metadata.py
+@@ -372,8 +372,12 @@
+             if self.use_recoverssm:
+                 assert m.is_prefilling is not None
+                 assert m.is_prefilling.device.type == "cpu"
++                # V2 warmup also sets is_prefilling=False on synthetic
++                # multi-token rows with no drafts. Only a single bonus token
++                # is an ordinary decode. Explicit speculative rows above
++                # retain the independent activation-capacity check below.
+                 active_decode_mask_cpu = (~m.is_prefilling) & (
+-                    query_start_loc_cpu.diff() > 0
++                    query_start_loc_cpu.diff() == 1
+                 )
+                 spec_sequence_masks_cpu |= active_decode_mask_cpu
+             # Native KDA can use its regular decode path when no draft token

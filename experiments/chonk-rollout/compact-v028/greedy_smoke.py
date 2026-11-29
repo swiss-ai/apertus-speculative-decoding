@@ -106,9 +106,13 @@ def capture(args):
     ]
     if args.arm != "plain" and not (n >= a1 >= a2 >= a3 and n > 0 and accepted == a1 + a2 + a3):
         raise ValueError("Missing or inconsistent draft counters")
+    if args.arm != "plain" and (attempted > args.depth * n or any([a1, a2, a3][args.depth :])):
+        raise ValueError("Observed proposals outside the configured fixed depth")
     meta = dict(
         arm=args.arm,
         round=args.round,
+        configured_depth=args.depth,
+        all_drafts_configured_depth=attempted == args.depth * n if n else None,
         prompts_sha256=sha(args.prompts),
         target_config_sha256=sha(args.target / "config.json"),
         tokenizer_sha256=sha(tok_path),
@@ -205,6 +209,7 @@ if __name__ == "__main__":
     cli.add_argument("--target", type=Path, required=True)
     cli.add_argument("--prompts", type=Path, required=True)
     cli.add_argument("--round", type=int, default=6)
+    cli.add_argument("--depth", type=int, default=3, choices=(1, 2, 3))
     cli.add_argument("--arm", choices=("plain", "snapshot", "recover"), required=True)
     cli.add_argument("--output", type=Path, required=True)
     cli = actions.add_parser("compare")

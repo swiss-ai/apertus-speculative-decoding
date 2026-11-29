@@ -1,0 +1,36 @@
+--- a/vllm/v1/spec_decode/metrics.py
++++ b/vllm/v1/spec_decode/metrics.py
+@@ -247,6 +247,7 @@
+         self.counter_spec_decode_num_accepted_tokens_per_pos: dict[
+             int, list[prometheus_client.Counter]
+         ] = {}
++        self.counter_spec_decode_num_draft_tokens_per_pos = {}
+         if not is_diffusion:
+             assert speculative_config is not None
+             num_spec_tokens = speculative_config.num_speculative_tokens
+@@ -256,6 +257,17 @@
+                 documentation="Accepted tokens per draft position.",
+                 labelnames=pos_labelnames,
+             )
++            draft_counter = self._counter_cls(
++                name="vllm:spec_decode_num_draft_tokens_per_pos",
++                documentation="Scheduled draft tokens remaining after invalid-token removal, by position.",
++                labelnames=pos_labelnames,
++            )
++            self.counter_spec_decode_num_draft_tokens_per_pos = {
++                idx: [
++                    draft_counter.labels(*lv, str(pos)) for pos in range(num_spec_tokens)
++                ]
++                for idx, lv in per_engine_labelvalues.items()
++            }
+             self.counter_spec_decode_num_accepted_tokens_per_pos = {
+                 idx: [
+                     base_counter.labels(*lv, str(pos)) for pos in range(num_spec_tokens)
+@@ -279,3 +291,7 @@
+             self.counter_spec_decode_num_accepted_tokens_per_pos.get(engine_idx, [])
+         ):
+             counter.inc(spec_decoding_stats.num_accepted_tokens_per_pos[pos])
++        for pos, counter in enumerate(
++            self.counter_spec_decode_num_draft_tokens_per_pos.get(engine_idx, [])
++        ):
++            counter.inc(spec_decoding_stats.num_draft_tokens_per_pos[pos])
