@@ -1,0 +1,112 @@
+"""Exercise Chonk reduction against a small synthetic stream and scheduler samples."""
+
+import json
+import runpy
+from pathlib import Path
+
+import pytest
+
+REDUCE = runpy.run_path(
+    str(Path(__file__).resolve().parents[1] / "experiments/chonk-rollout/reduce_live.py")
+)
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value))
+
+
+def write_group(directory):
+    directory.mkdir(parents=True)
+    prompts = list(range(16))
+    forbidden = list(range(120))
+    metadata = dict(
+        client_sha256="client",
+        prompts_sha256="prompts",
+        tokenizer_sha256="tokenizer",
+        round=6,
+        samples=16,
+        seed_base=5,
+        context=16384,
+        temperature=1.0,
+        top_p=1.0,
+        stop_token_ids=[12],
+        prompts=prompts,
+        forbidden_ids=forbidden,
+        job_id="test",
+        mask="on",
+    )
+    write_json(directory / "metadata.json", metadata)
+    write_json(directory / "probes.json", {"passed": True})
+    write_json(
+        directory / "summary.json",
+        dict(
+            t_start=0,
+            wall_s=11,
+            n_requests=256,
+            n_ok=256,
+            total_tokens=256,
+            forbidden_token_count=0,
+            mask="on",
+            passed=True,
+        ),
+    )
+    with (directory / "requests.jsonl").open("w") as f:
+        for p in prompts:
+            for i in range(16):
+                first = 1 if p == 0 else 8
+                record = dict(
+                    output_ids=[12345],
+                    completion_tokens=1,
+                    forbidden_count=0,
+                    prompt_idx=p,
+                    sample=i,
+                    seed=5 + p * 16 + i,
+                    status=200,
+                    error=None,
+                    t_start=0.1,
+                    t_first=first,
+                    ttft=first - 0.1,
+                    t_end=(11 if i == 15 and p == 15 else first + 2),
+                    finish_reason="stop",
+                    engine_metrics=None,
+                )
+                f.write(json.dumps(record) + "\n")
+    for f, val in (("before.prom", 4), ("after.prom", 9)):
+        (directory / f).write_text('vllm:num_preemptions_total{engine="0"} ' + str(val) + "\n")
+    with (directory.parent / "scheduler.jsonl").open("w") as f:
+        for start, end, running in ((1, 2, 32), (2, 4, 64), (9, 10, 8), (11, 12, 99)):
+            only = [
+                ["vllm:num_requests_running", {"engine": "0"}, running],
+                ["vllm:num_requests_waiting", {"engine": "0"}, 256 - running],
+            ]
+            f.write(json.dumps(dict(start=start, end=end, gauges=only)) + "\n")
+
+
+def test_scores_partial_overlap_and_protects_request_ids(tmp_path):
+    cell = tmp_path / "arm" / "1-on"
+    write_group(cell)
+    result = REDUCE["load_cell"](cell)
+    assert result["passed"] and result["n_ok"] == 256
+    assert result["last"]["prompt_idx"] == result["last"]["sample"] == 15
+    assert result["last"]["generation_s"] == 3
+    assert result["requests_streaming_before_first_completion"] == 16
+    assert result["scheduler"]["max_sampled_total_running_before_first_client_completion"] == 32
+    assert result["scheduler"]["observed_max_by_engine"]["0"]["num_requests_running"] == 64
+    assert result["n_with_engine_queue_time"] == 0 and result["engine_queue_time_s"] is None
+    assert result["counter_deltas_by_engine"]["0"]["vllm:num_preemptions_total"] == 5
+    assert "12345" not in json.dumps(result)
+    bad = json.loads((cell / "summary.json").read_text())
+    bad["forbidden_token_count"] = 1
+    write_json(cell / "summary.json", bad)
+    with pytest.raises(ValueError, match="disagree"):
+        REDUCE["load_cell"](cell)
+
+
+def test_incomplete_and_mismatched_cells_cannot_support_comparison(tmp_path):
+    assert REDUCE["load_cell"](tmp_path)["state"] == "incomplete"
+    assert REDUCE["ratios"]({"passed": False}, {"passed": True}) is None
+    assert REDUCE["repeated_effect"]({"first": None}) is None
+    with pytest.raises(ValueError, match="differs"):
+        REDUCE["ratios"](
+            {"passed": True, "input_identity": "a"}, {"passed": True, "input_identity": "b"}
+        )
