@@ -121,6 +121,36 @@ def scheduler(path, start, end, first_end):
     )
 
 
+def serving_log(path):
+    """Summarize numeric startup capacity and periodic gauges over the whole deployment."""
+    if not path.is_file():
+        return None
+    records = defaultdict(dict)
+    line_gauges = re.compile(r"Engine (\d+): .*?Running: (\d+) reqs?, Waiting: (\d+) reqs?")
+    capacities = re.compile(r"EngineCore_DP(\d+) .*?GPU KV cache size: ([0-9,]+) tokens")
+    with path.open(errors="replace") as f:
+        for line in f:
+            gauge = line_gauges.search(line)
+            if gauge:
+                engine, running, waiting = (int(value) for value in gauge.groups())
+                data = records[str(engine)]
+                data["gauge_samples"] = data.get("gauge_samples", 0) + 1
+                data["peak_running"] = max(running, data.get("peak_running", 0))
+                data["peak_waiting"] = max(waiting, data.get("peak_waiting", 0))
+                if running + waiting > 1:
+                    data.setdefault(
+                        "first_multi_request_sample", {"running": running, "waiting": waiting}
+                    )
+            capacity = capacities.search(line)
+            if capacity:
+                entry = records[str(int(capacity[1]))]
+                count = int(capacity[2].replace(",", ""))
+                if "configured_kv_tokens" in entry and count != entry["configured_kv_tokens"]:
+                    raise ValueError("runtime capacity changed within deployment")
+                entry["configured_kv_tokens"] = count
+    return records
+
+
 def load_cell(directory):
     fields = (
         "metadata.json",
@@ -297,11 +327,18 @@ def main():
     for arm, names in arms.items():
         directory = args.run / arm
         cells = {name: load_cell(directory / name) for name in names}
-        arm_files = ("serve-command.sh", "scheduler.jsonl", "runtime.txt", "layout.json")
+        arm_files = (
+            "serve-command.sh",
+            "serve.log",
+            "scheduler.jsonl",
+            "runtime.txt",
+            "layout.json",
+        )
         data = dict(
             cells=cells,
             files={f: digest(directory / f) for f in arm_files if (directory / f).is_file()},
         )
+        data["whole_deployment_log_by_engine"] = serving_log(directory / "serve.log")
         deployments[arm] = data
         if (directory / "serve-command.sh").is_file():
             cmd = shlex.split((directory / "serve-command.sh").read_text())

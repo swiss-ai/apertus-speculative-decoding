@@ -111,3 +111,20 @@ def test_incomplete_and_mismatched_cells_cannot_support_comparison(tmp_path):
         REDUCE["ratios"](
             {"passed": True, "input_identity": "a"}, {"passed": True, "input_identity": "b"}
         )
+
+
+def test_deployment_gauge_excludes_idle_and_keeps_capacity_separate(tmp_path):
+    log = tmp_path / "serve.log"
+    log.write_text(
+        "(EngineCore_DP1 pid=8) GPU KV cache size: 752,801 tokens\n"
+        "Engine 001: speed, Running: 1 reqs, Waiting: 0 reqs\n"
+        "Engine 001: speed, Running: 35 reqs, Waiting: 29 reqs\n"
+        "Engine 001: speed, Running: 39 reqs, Waiting: 20 reqs\n"
+    )
+    assert REDUCE["serving_log"](log)["1"] == {
+        "gauge_samples": 3,
+        "configured_kv_tokens": 752801,
+        "peak_running": 39,
+        "peak_waiting": 29,
+        "first_multi_request_sample": {"running": 35, "waiting": 29},
+    }
