@@ -13,7 +13,7 @@ stage=$(mktemp -d "$archive/.job-$SLURM_JOB_ID.XXXXXXXX")
 cp "$src"/{analyze.sbatch,first_token.py,input.sha256} "$stage/"
 cd "$stage"
 py=/usr/bin/python3.11
-"$py" "$src/first_token.py" "$root" "$src" "$stage/comparison.json"
+"$py" "$src/first_token.py" "$root" "$src" "$stage/comparison.json" --common-prefix
 printf 'source=%s\njob=%s\nnode=%s\npython=%s\n' "${src##*/}" "$SLURM_JOB_ID" "$(hostname)" "$("$py" -V)" > provenance.txt
 sha256sum analyze.sbatch first_token.py input.sha256 provenance.txt comparison.json > SHA256SUMS
 sha256sum -c --status SHA256SUMS

@@ -37,6 +37,7 @@ PAIRS = {
     ],
 }
 N = 16
+CAP = 64
 
 
 def check(condition, message):
@@ -70,13 +71,13 @@ def load_cell(root, pins, job, arm, name):
     check(meta["temperature"] == meta["top_p"] == 1.0, "sampling mismatch")
     check(sha256(run / "prompts.json") == meta["prompts_sha256"], "prompt manifest mismatch")
     expected = {(p, i) for p in meta["prompts"] for i in range(N)}
-    first = {}
+    sequences = {}
     with (directory / "requests.jsonl").open() as rows:
         for line in rows:
             row = json.loads(line)
             p, i = row["prompt_idx"], row["sample"]
             key = (p, i)
-            check(key in expected and key not in first, "invalid request key")
+            check(key in expected and key not in sequences, "invalid request key")
             check(row["seed"] == meta["seed_base"] + p * N + i, "seed mismatch")
             ids = row["output_ids"]
             check(
@@ -84,14 +85,15 @@ def load_cell(root, pins, job, arm, name):
                 and row["error"] is None
                 and len(ids) == row["completion_tokens"]
                 and ids
-                and type(ids[0]) is int
+                and all(type(t) is int for t in ids[:CAP])
                 and row["forbidden_count"] == 0,
                 "invalid sampled output",
             )
-            first[key] = ids[0]
+            sequences[key] = ids[:CAP]
+    first = {key: ids[0] for key, ids in sequences.items()}
     check(set(first) == expected, "missing records")
     single = sum(len({first[p, i] for i in range(N)}) == 1 for p in meta["prompts"])
-    return first, {
+    return sequences, {
         "serving_job": job,
         "arm": arm,
         "cell": name,
@@ -125,18 +127,85 @@ def compare(left, right):
     }
 
 
+def compare_positions(sequences, positions):
+    tokens = {
+        label: {key: ids[positions[key[0]]] for key, ids in rows.items() if key[0] in positions}
+        for label, rows in sequences.items()
+    }
+    comparisons = {}
+    if positions:
+        for family, pairs in PAIRS.items():
+            comparisons[family] = []
+            for a, b in pairs:
+                values = compare(tokens[a], tokens[b])
+                values["sum_absolute_token_count_differences"] = values.pop(
+                    "sum_absolute_first_token_count_differences"
+                )
+                comparisons[family].append({"left": a, "right": b, **values})
+    return {
+        "prompts_measured": len(positions),
+        "paired_rows_per_comparison": len(positions) * N,
+        "comparisons": comparisons,
+    }
+
+
+def shared_prefix(sequences):
+    """Every sampled decision in a comparison must follow identical tokens for that prompt."""
+    common_keys = next(iter(sequences.values())).keys()
+    check(all(rows.keys() == common_keys for rows in sequences.values()), "different request keys")
+    prompts = {p for p, _ in common_keys}
+    second, varying = {}, {}
+    shorter = capped = 0
+    for p in prompts:
+        trajectories = [rows[p, i] for rows in sequences.values() for i in range(N)]
+        check(len({ids[0] for ids in trajectories}) == 1, "no common first token for prompt")
+        available = min(map(len, trajectories))
+        if available >= 2:
+            second[p] = 1
+        for pos in range(min(CAP, available)):
+            if len({ids[pos] for ids in trajectories}) > 1:
+                varying[p] = pos
+                break
+        else:
+            if available < CAP:
+                shorter += 1
+            else:
+                capped += 1
+    return {
+        "position_cap_one_based": CAP,
+        "trajectories_per_prompt": len(sequences) * N,
+        "prompts_with_shared_first_token": len(prompts),
+        "distinct_first_tokens_across_entire_study": len(
+            {ids[0] for rows in sequences.values() for ids in rows.values()}
+        ),
+        "second_position": compare_positions(sequences, second),
+        "data_dependent_first_varying_position": {
+            "position_counts_one_based": dict(
+                sorted(Counter(i + 1 for i in varying.values()).items())
+            ),
+            "prompt_count_ended_before_observed_variation": shorter,
+            "prompt_count_no_variation_through_cap": capped,
+            **compare_positions(sequences, varying),
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_root", type=Path)
     parser.add_argument("published_summaries", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--common-prefix", action="store_true")
     args = parser.parse_args()
     pins = {j: read(args.published_summaries / f) for j, f in AGGREGATES.items()}
     summaries = {f: sha256(args.published_summaries / f) for f in AGGREGATES.values()}
-    request_tokens, receipts = {}, {}
+    sequences, receipts = {}, {}
     for label, (job, arm, name) in CELLS.items():
-        request_tokens[label], receipts[label] = load_cell(args.run_root, pins[job], job, arm, name)
+        sequences[label], receipts[label] = load_cell(args.run_root, pins[job], job, arm, name)
     check(len({r["input_identity_sha256"] for r in receipts.values()}) == 1, "input mismatch")
+    request_tokens = {
+        label: {key: ids[0] for key, ids in rows.items()} for label, rows in sequences.items()
+    }
     comparisons = {
         family: [
             {"left": a, "right": b, **compare(request_tokens[a], request_tokens[b])}
@@ -153,6 +222,8 @@ def main():
         "cells": receipts,
         "comparisons": comparisons,
     }
+    if args.common_prefix:
+        result["common_prefix_comparisons"] = shared_prefix(sequences)
     with args.output.open("x") as stream:
         json.dump(result, stream, indent=2, allow_nan=False)
         stream.write("\n")
