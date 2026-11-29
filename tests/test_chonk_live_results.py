@@ -68,7 +68,7 @@ def write_group(directory):
                     ttft=first - 0.1,
                     t_end=(11 if i == 15 and p == 15 else first + 2),
                     finish_reason="stop",
-                    engine_metrics=None,
+                    engine_metrics={"queue_time_ms": 83.0} if i == 15 and p == 15 else None,
                 )
                 f.write(json.dumps(record) + "\n")
     for f, val in (("before.prom", 4), ("after.prom", 9)):
@@ -92,7 +92,8 @@ def test_scores_partial_overlap_and_protects_request_ids(tmp_path):
     assert result["requests_streaming_before_first_completion"] == 16
     assert result["scheduler"]["max_sampled_total_running_before_first_client_completion"] == 32
     assert result["scheduler"]["observed_max_by_engine"]["0"]["num_requests_running"] == 64
-    assert result["n_with_engine_queue_time"] == 0 and result["engine_queue_time_s"] is None
+    assert result["n_with_engine_queue_time"] == 1
+    assert result["engine_queue_time_s"]["median"] == result["last_server_queue_s"] == 0.083
     assert result["counter_deltas_by_engine"]["0"]["vllm:num_preemptions_total"] == 5
     assert "12345" not in json.dumps(result)
     bad = json.loads((cell / "summary.json").read_text())

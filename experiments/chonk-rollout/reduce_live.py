@@ -192,8 +192,13 @@ def load_cell(directory):
     if gate != summary["passed"]:
         raise ValueError("request evidence disagrees with client gate")
     counts = increments(prom(directory / "before.prom"), prom(directory / "after.prom"))
-    queues = [r["engine_metrics"].get("queue_time_seconds") for r in ok if r["engine_metrics"]]
-    queues = [q for q in queues if isinstance(q, (float, int)) and q >= 0]
+
+    def server_seconds(field):
+        values = [r["engine_metrics"].get(field) for r in ok if r["engine_metrics"]]
+        return [v / 1000 for v in values if isinstance(v, (float, int)) and v >= 0]
+
+    # vLLM 0.28.0's PerRequestTimingMetrics uses milliseconds for all three fields.
+    queues = server_seconds("queue_time_ms")
     result.update(
         state="complete",
         passed=result["passed_probe"] and gate,
@@ -215,6 +220,14 @@ def load_cell(directory):
         ttft_s=spread([r["ttft"] for r in ok]),
         engine_queue_time_s=spread(queues),
         n_with_engine_queue_time=len(queues),
+        server_ttft_s=spread(server_seconds("time_to_first_token_ms")),
+        server_generation_s=spread(server_seconds("generation_time_ms")),
+        last_server_queue_s=(
+            last["engine_metrics"]["queue_time_ms"] / 1000
+            if last.get("engine_metrics")
+            and last["engine_metrics"].get("queue_time_ms") is not None
+            else None
+        ),
         n_with_any_engine_metrics=sum(bool(r["engine_metrics"]) for r in ok),
         first_client_completion_s=first_end - start,
         requests_streaming_before_first_completion=sum(
