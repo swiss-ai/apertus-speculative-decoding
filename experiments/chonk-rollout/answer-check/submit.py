@@ -18,7 +18,9 @@ HASHES = {
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("jobs", type=int, nargs="+")
+    cli.add_argument("--after", type=int, help="wait for this serving job to finish")
     args = cli.parse_args()
+    dependency = f"--dependency=afterany:{args.after}" if args.after else ""
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     base = Path("experiments/chonk-rollout/answer-check")
     with urllib.request.urlopen("https://pypi.org/pypi/tokenizers/0.22.2/json", timeout=30) as resp:
@@ -61,7 +63,8 @@ tar -xf - -C "$tmp"
   if test -d "$src"; then diff -qr "$tmp" "$src"; rm -r "$tmp"; else mv -T "$tmp" "$src"; fi
 ) 9>"$root/score-source/.stage.lock"
 export SCORE_DIR="$src" SCORE_SHA="{sha}"
-sbatch --parsable --output="$root/boxed-answer-%j.log" "$src/score_cells.sbatch" {jobs}"""
+out="$root/boxed-answer-%j.log"
+sbatch --parsable {dependency} --output="$out" "$src/score_cells.sbatch" {jobs}"""
         with (p / "package.tar").open("rb") as package:
             subprocess.run(
                 ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none", "clariden1", cmd],
