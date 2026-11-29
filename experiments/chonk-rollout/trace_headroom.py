@@ -120,8 +120,8 @@ def analyze(arm, requests_by_round, summaries):
         latest = [winner(group, f) for group in requests_by_round]
         wall = value(final, f)
         historical_winners_only = max(
-            max(value(r, f if r == old else 0) for r in group)
-            for group, old in zip(requests_by_round, round_baselines)
+            max(value(r, f if r == round_baselines[i] else 0) for r in group)
+            for i, group in enumerate(requests_by_round)
         )
         samples.append(
             {
@@ -134,13 +134,14 @@ def analyze(arm, requests_by_round, summaries):
                 "worst_prompt": final.prompt_idx,
                 "worst_sample": final.sample,
                 "rounds_changing_last": sum(
-                    r != old for r, old in zip(latest, round_baselines)
+                    r != round_baselines[i] for i, r in enumerate(latest)
                 ),
                 "only_historical_finishers_worst_s": historical_winners_only,
             }
         )
     per_round = []
-    for group, old, info in zip(requests_by_round, round_baselines, summaries):
+    for i, group in enumerate(requests_by_round):
+        old, info = round_baselines[i], summaries[i]
         per_round.append(
             {
                 "round": old.round,
