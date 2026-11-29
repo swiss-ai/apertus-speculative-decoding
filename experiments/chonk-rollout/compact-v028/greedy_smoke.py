@@ -11,9 +11,11 @@ import urllib.request
 from pathlib import Path
 
 
-def get(url, body=None):
+def get(url, body=None, *, headers=None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    request_headers = {"Content-Type": "application/json"}
+    request_headers.update(headers or {})
+    req = urllib.request.Request(url, data=data, headers=request_headers)
     with urllib.request.urlopen(req, timeout=300) as response:
         return response.read()
 
@@ -100,6 +102,9 @@ def capture(args):
     start = 16 * args.round
     prompts = manifest["prompts"][start : start + 16]
     assert len(prompts) == 16
+    rank = getattr(args, "serial_rank", None)
+    concurrency = len(prompts) if rank is None else 1
+    headers = {} if rank is None else {"X-data-parallel-rank": str(rank)}
     body_params = dict(
         temperature=0,
         top_p=1,
@@ -119,7 +124,7 @@ def capture(args):
             bad_words=mask,
             **body_params,
         )
-        result = json.loads(get(args.base_url + "/v1/completions", body))
+        result = json.loads(get(args.base_url + "/v1/completions", body, headers=headers))
         choice = result["choices"][0]
         ids = choice["token_ids"]
         assert len(ids) == result["usage"]["completion_tokens"] and ids
@@ -135,7 +140,7 @@ def capture(args):
     before = get(args.base_url + "/metrics").decode()
     (args.output / "before.prom").write_text(before)
     rows = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
         for repeat in range(2):
             batch = list(pool.map(greedy, prompts))
             rows.append(batch)
@@ -152,6 +157,8 @@ def capture(args):
         tokenizer_sha256=sha(tok_path),
         sampling=body_params,
         repeats=len(rows),
+        concurrency=concurrency,
+        data_parallel_rank=rank,
         **draft_statistics(before, after, args.depth, plain=args.arm == "plain"),
     )
     (args.output / "capture.json").write_text(json.dumps(meta, indent=2) + "\n")
@@ -174,6 +181,9 @@ def compare(args):
     fields = ("round", "prompts_sha256", "target_config_sha256", "tokenizer_sha256", "sampling")
     for k in fields:
         if any(meta[k] != captures[0][0][k] for meta, _ in captures):
+            raise ValueError(f"Unmatched capture field {k}")
+    for k in ("concurrency", "data_parallel_rank"):
+        if len({meta[k] for meta, _ in captures if k in meta}) > 1:
             raise ValueError(f"Unmatched capture field {k}")
     if len({meta.get("configured_depth", 3) for meta, _ in captures if meta["arm"] != "plain"}) > 1:
         raise ValueError("Unmatched speculative depth between snapshot and replay")
@@ -230,6 +240,8 @@ def compare(args):
                     "verified_depth_histogram",
                     "shortened_draft_steps",
                     "all_drafts_configured_depth",
+                    "concurrency",
+                    "data_parallel_rank",
                 )
             },
         )
@@ -254,6 +266,9 @@ if __name__ == "__main__":
     cli.add_argument("--prompts", type=Path, required=True)
     cli.add_argument("--round", type=int, default=6)
     cli.add_argument("--depth", type=int, default=3, choices=(1, 2, 3, 5, 7))
+    cli.add_argument(
+        "--serial-rank", type=int, choices=(0,), help="send one request at a time to rank 0"
+    )
     cli.add_argument("--arm", choices=("plain", "snapshot", "recover"), required=True)
     cli.add_argument("--output", type=Path, required=True)
     cli = actions.add_parser("compare")
