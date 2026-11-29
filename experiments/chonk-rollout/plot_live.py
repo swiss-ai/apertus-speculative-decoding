@@ -22,7 +22,7 @@ def main():
         (
             base,
             [("plain", "Plain"), ("dspark-k3", "DSpark k=3")],
-            "Default model runners at 88% GPU memory utilization",
+            "Default model runners with an 88% GPU memory target",
             ["1-on", "2-off", "3-on"],
         ),
         (
@@ -41,7 +41,7 @@ def main():
             (
                 control,
                 [("plain-v2", "Plain"), ("dspark-k3", "DSpark k=3")],
-                "V2 model runner on both deployments at 88% GPU memory utilization",
+                "V2 model runner on both deployments with an 88% GPU memory target",
                 ["1-on", "2-off", "3-on"],
             ),
         )
@@ -99,7 +99,7 @@ def main():
     greedy = match.get("greedy", {}).get("passed")
     footer = (
         "T = 1, identical prompts and seeds. Each mark is one completed round. "
-        "Sampled output lengths can change.\n"
+        "Marks within each row follow run order from top to bottom.\n"
     )
     if greedy is True:
         footer += "The short greedy comparison passed."
