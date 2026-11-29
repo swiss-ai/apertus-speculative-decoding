@@ -15,6 +15,7 @@ from vllm.models.kimi_k3.nvidia.ops import recoverssm
 
 # Four live requests occupy nonconsecutive physical rows, then change batch order.
 WINDOWS = [([5, 1, 4, 2], [1, 2, 3, 4]), ([2, 4, 5, 1], [3, 1, 4, 2])]
+RAGGED = [[1, 3, 4, 4], [4, 1, 4, 3]]
 NROWS, HEADS, DIM, WIDTH = 7, 28, 128, 4
 
 
@@ -58,13 +59,12 @@ def serial(q, k, v, raw_g, beta, decay, bias, s, lengths):
     return torch.stack(outputs, dim=1).bfloat16(), accepted
 
 
-def check_layer(root, index, layer):
+def check_layer(root, index, layer, query_lengths):
     decay, bias, conv_weights, digest = weights(root, index, layer)
     dev = {"device": "cuda"}
     bf = {"device": "cuda", "dtype": torch.bfloat16}
     channels = 3 * HEADS * DIM
     batch = len(WINDOWS[0][0])
-    offsets = torch.arange(batch + 1, dtype=torch.int32, **dev) * WIDTH
     state = torch.randn(NROWS, HEADS, DIM, DIM, **dev) * 0.03
     expected = state.clone()
     hist = torch.randn(NROWS, channels, WIDTH - 1, **bf)
@@ -87,7 +87,13 @@ def check_layer(root, index, layer):
         [module], spec_query_len=WIDTH, max_num_reqs=batch
     )
     max_output = max_state = 0.0
-    for ids, counts in WINDOWS:
+    for (ids, counts), query in zip(WINDOWS, query_lengths, strict=True):
+        assert all(1 <= count <= n <= WIDTH for count, n in zip(counts, query, strict=True))
+        n = torch.tensor(query, dtype=torch.int32, **dev)
+        offsets = torch.cat((n.new_zeros(1), n.cumsum(0, dtype=n.dtype)))
+        valid = torch.arange(WIDTH, **dev)[None, :] < n[:, None]
+        corrections.fill_(float("nan"))
+        kg.fill_(float("nan"))
         slots = torch.tensor(ids, dtype=torch.int32, **dev)
         lengths = torch.tensor(counts, dtype=torch.int32, **dev)
         rows = slots.long()
@@ -106,11 +112,11 @@ def check_layer(root, index, layer):
         )
         raw_g = torch.randn(batch, WIDTH, HEADS, DIM, **bf)
         beta = torch.randn(batch, WIDTH, HEADS, **bf)
-        inputs = [x.reshape(1, batch * WIDTH, HEADS, DIM) for x in (q, k, v, raw_g)]
+        inputs = [x[valid].unsqueeze(0) for x in (q, k, v, raw_g)]
         checkpoint_before = state.clone()
         actual = recoverssm.kda_recoverssm_verify(
             *inputs,
-            beta.view(1, batch * WIDTH, HEADS),
+            beta[valid].unsqueeze(0),
             decay,
             bias,
             -5.0,
@@ -123,11 +129,15 @@ def check_layer(root, index, layer):
         )
         torch.testing.assert_close(state, checkpoint_before, atol=0, rtol=0)
         outputs, accepted = serial(q, k, v, raw_g, beta, decay, bias, expected[rows], lengths)
+        outputs = outputs[valid]
         actual = actual.view_as(outputs)
         torch.testing.assert_close(actual, outputs, atol=0.0005, rtol=0.006)
         expected[rows] = accepted
         # Supply the post-verify convolution strip in the same layout as the CausalConv1d kernel.
-        conv_view[rows] = timeline[..., 1:]
+        staged = timeline[..., 1:].clone()
+        for i, count in enumerate(query):
+            staged[i, :, WIDTH - 2 + count :] = float("nan")
+        conv_view[rows] = staged
         ctx.commit(lengths, slots, offsets)
         for i, (slot, count) in enumerate(zip(ids, counts, strict=True)):
             hist[slot] = timeline[i, :, count : count + WIDTH - 1]
@@ -148,7 +158,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ragged", action="store_true")
     args = parser.parse_args()
+    query_lengths = RAGGED if args.ragged else [[WIDTH] * len(ids) for ids, _ in WINDOWS]
     config = json.loads((args.checkpoint / "config.json").read_text())
     assert config["gate_lower_bound"] == -5.0 and not config.get("linear_attn_a_log_per_channel")
     assert config["linear_conv_kernel_dim"] == WIDTH
@@ -165,6 +177,7 @@ def main():
         index_sha256=file_sha(index_file),
         kernel_sha256=file_sha(inspect.getfile(recoverssm)),
         slots_and_prefix_lengths=WINDOWS,
+        verified_query_lengths=query_lengths,
         seed=19374,
         state_atol=0.0003,
         state_rtol=0.003,
@@ -172,7 +185,7 @@ def main():
         output_rtol=0.006,
         operator="Kimi K3 RecoverSSM verify + post-sampling commit",
         activations="synthetic projected inputs with trained depthwise conv, A_log, dt_bias",
-        layers=[check_layer(args.checkpoint, index, i) for i in layers],
+        layers=[check_layer(args.checkpoint, index, i, query_lengths) for i in layers],
     )
     with args.output.open("x") as f:
         json.dump(result, f, indent=2)
