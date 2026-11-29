@@ -15,6 +15,14 @@ GAUGES = {
 }
 
 
+def engine_counts(record, name):
+    return {
+        int(labels["engine"]): value
+        for metric, labels, value in record.get("gauges", [])
+        if metric == f"vllm:num_requests_{name}"
+    }
+
+
 def sample():
     timestamp = time.perf_counter()
     with urllib.request.urlopen("http://127.0.0.1:8000/metrics", timeout=2) as response:

@@ -7,11 +7,21 @@ run=$(realpath "$1")
 arm=$2
 depth=3
 matched=0
+compact=0
+pool_bytes=17179869184
+long_block=''
 case "$arm" in
     plain|dspark-k3|plain-smoke|admission-plain) ;;
     admission-k[3457]) depth=${arm#admission-k} ;;
-    snapshot|recover) matched=1 ;;
-    depth-k[123]) depth=${arm#depth-k}; matched=1 ;;
+    snapshot) matched=1 ;;
+    recover) matched=1; compact=1 ;;
+    depth-k[123]) depth=${arm#depth-k}; matched=1; compact=1 ;;
+    compact-k[357]|snapshot-k[57])
+        [[ "${CHONK_PAIR:-mask}" == long ]]
+        long_block=${CHONK_LONG_BLOCK:?long-study block}
+        depth=${arm##*k}
+        matched=1
+        if [[ "$arm" == compact-k* ]]; then compact=1; fi ;;
     *) exit 2 ;;
 esac
 out="$run/$arm"
@@ -64,22 +74,34 @@ if grep -q -- '--enable-per-request-metrics' "$out/serve-help.txt"; then
 fi
 if [[ "$arm" == dspark-k3 || "$arm" == admission-k* || "$matched" == 1 ]]; then
     adaptive=""
-    if [[ "$arm" == depth-k* ]]; then adaptive=',"enable_adaptive_verification":false'; fi
+    if [[ "$arm" == depth-k* || -n "$long_block" ]]; then
+        adaptive=',"enable_adaptive_verification":false'
+    fi
     cmd+=(--speculative-config "{\"method\":\"dspark\",\"model\":\"$drafter\",\"num_speculative_tokens\":$depth$adaptive}")
 fi
 if ((matched)); then
     cmd+=(--additional-config '{"chonk_kda_matched_core":true}' --mamba-backend triton
-          --kv-cache-memory-bytes 17179869184)
-    [[ "$arm" == snapshot ]] || cmd+=(--use-replayssm)
+          --kv-cache-memory-bytes "$pool_bytes")
+    if ((compact)); then cmd+=(--use-replayssm); fi
     python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" --depth "$depth" > "$out/layout.json"
 fi
-if [[ "$arm" == admission-* ]]; then cmd+=(--kv-cache-memory-bytes 17179869184); fi
+if [[ "$arm" == admission-* ]]; then cmd+=(--kv-cache-memory-bytes "$pool_bytes"); fi
 if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
     cmd+=(--profiler-config "{\"profiler\":\"torch\",\"torch_profiler_dir\":\"$out/profiles\",\"ignore_frontend\":true,\"delay_iterations\":12,\"max_iterations\":4,\"torch_profiler_with_stack\":false}")
 fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
-env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
+env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|VLLM_USE_V2_MODEL_RUNNER|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
+if [[ -n "$long_block" ]]; then
+    python3 "$run/launch/provenance.py" "$run" "$arm" "$target" "$drafter" \
+        --depth "$depth" --pool-bytes "$pool_bytes" > "$out/deployment.json"
+    if [[ "$long_block" == smoke && "$arm" == snapshot-k* ]]; then
+        python3 "$run/launch/compact-v028/check_commit_context.py" "$target" --depth "$depth" \
+            > "$out/commit-context.json" 2> "$out/commit-context.log"
+        python3 "$run/launch/check_trained_prefixes.py" "$target" "$run/kda-prefixes-k${depth}.json" \
+            --depth "$depth" > "$out/kda-prefixes.log" 2>&1
+    fi
+fi
 date -u --iso-8601=seconds > "$out/start-time.txt"
 nvidia-smi --query-gpu=timestamp,index,uuid,memory.used,utilization.gpu,power.draw --format=csv,nounits -l 1 > "$out/gpu.csv" &
 monitor=$!
@@ -95,6 +117,47 @@ done
 curl -fsS --max-time 5 http://127.0.0.1:8000/health >/dev/null
 curl -fsS http://127.0.0.1:8000/v1/models > "$out/served-models.json"
 date -u --iso-8601=seconds > "$out/ready-time.txt"
+if [[ -n "$long_block" ]]; then
+    round=6
+    mode=snapshot
+    if ((compact)); then mode=recover; fi
+    if [[ "$long_block" != smoke ]]; then
+        round=${long_block#round-}
+        round=${round%-r*}
+    fi
+    grep -F "Chonk matched KDA: $mode, query window=$((depth + 1))," \
+        "$out/serve.log" > "$out/backend.log"
+    grep -F 'reserved 16.0 GiB memory for KV Cache' "$out/serve.log" > "$out/cache-budget.log"
+    python3 "$run/launch/compact-v028/greedy_smoke.py" capture \
+        --base-url http://127.0.0.1:8000 --model chonk --target "$target" --prompts "$run/prompts.json" \
+        --round "$round" --depth "$depth" --arm "$mode" --output "$out/greedy" \
+        > "$out/greedy-client.log" 2>&1
+    verify=(python3 "$run/launch/verify_depth.py")
+    "${verify[@]}" "$out/greedy" --depth "$depth"
+    if [[ "$long_block" == smoke ]]; then
+        python3 "$run/launch/fixed_admitted.py" --target "$target" --prompts "$run/prompts.json" \
+            --output "$out/fixed" --loads 1 16 --require-full-load --provenance "$out/deployment.json" \
+            > "$out/fixed-client.log" 2>&1
+        for cell in "$out"/fixed/timing-*; do "${verify[@]}" "$cell" --depth "$depth"; done
+        python3 "$run/launch/admission_window.py" --target "$target" --prompts "$run/prompts.json" \
+            --output "$out/window" --provenance "$out/deployment.json" --require-full-offer \
+            > "$out/admission-client.log" 2>&1
+    else
+        python3 "$run/launch/scheduler_samples.py" "$out/scheduler.jsonl" &
+        sampler=$!
+        trap 'kill "$sampler" 2>/dev/null || true; cleanup' EXIT
+        args=(python3 "$run/launch/masked_round.py" --base-url http://127.0.0.1:8000 --model chonk
+              --prompts "$run/prompts.json" --tokenizer "$target" --round "$round" --mask on
+              --output "$out/$long_block" --require-server-timing --metrics-flush-s 12
+              --retain-progress --provenance "$out/deployment.json")
+        printf '%q ' "${args[@]}" > "$out/$long_block-command.sh"
+        printf '\n' >> "$out/$long_block-command.sh"
+        "${args[@]}" > "$out/$long_block-client.log" 2>&1
+        "${verify[@]}" "$out/$long_block" --depth "$depth"
+    fi
+    date -u --iso-8601=seconds > "$out/complete-time.txt"
+    exit 0
+fi
 if [[ "$arm" == admission-* ]]; then
     python3 "$run/launch/admission_window.py" --target "$target" --prompts "$run/prompts.json" --output "$out/window"
     date -u --iso-8601=seconds > "$out/complete-time.txt"

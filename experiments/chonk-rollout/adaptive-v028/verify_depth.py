@@ -35,6 +35,8 @@ def report(before, after, depth):
     drafts, attempted, accepted, *positions = [
         b - a for a, b in zip(read(before, depth), read(after, depth), strict=True)
     ]
+    if min(drafts, attempted, accepted, *positions) < 0:
+        raise ValueError("Speculative counters decreased during the cell")
     offered, taken = positions[:depth], positions[depth:]
     if not (drafts > 0 and offered[-1] > 0 and accepted > 0):
         raise ValueError("No observed verification at the configured depth")
@@ -64,7 +66,7 @@ def report(before, after, depth):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("cell", type=Path)
-    cli.add_argument("--depth", type=int, required=True, choices=(1, 2, 3))
+    cli.add_argument("--depth", type=int, required=True, choices=(1, 2, 3, 5, 7))
     args = cli.parse_args()
     result = report(args.cell / "before.prom", args.cell / "after.prom", args.depth)
     with (args.cell / "depth.json").open("x") as out:

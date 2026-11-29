@@ -4,17 +4,36 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 import time
 from collections import Counter
 from pathlib import Path
 
 import httpx
 from masked_round import N, inputs, probe, request, save, sha256
-from scheduler_samples import sample
+from scheduler_samples import engine_counts, sample
 from tokenizers import Tokenizer
 
 WINDOW_S = 35
 RANKS = 4
+INITIAL_WINDOW_S = 10
+
+
+def full_offer_scrapes(path, start, first_completion):
+    count = 0
+    for line in path.read_text().splitlines():
+        record = json.loads(line)
+        if "end" not in record or not start <= record["end"] < first_completion:
+            continue
+        if record["end"] - start > INITIAL_WINDOW_S:
+            continue
+        running = engine_counts(record, "running")
+        waiting = engine_counts(record, "waiting")
+        offered = {r: running[r] + waiting[r] for r in running.keys() & waiting.keys()}
+        if any(n > 64 for n in offered.values()):
+            raise ValueError("An engine exceeded 64 offered requests")
+        count += offered == dict.fromkeys(range(RANKS), 64)
+    return count
 
 
 async def main(args):
@@ -24,6 +43,20 @@ async def main(args):
     tokenizer = Tokenizer.from_file(str(tokenizer_file))
     manifest = json.loads(args.prompts.read_text())
     forbidden, words, prompts = inputs(manifest, tokenizer, args.round)
+    if args.provenance:
+        save(
+            args.output / "metadata.json",
+            dict(
+                argv=sys.argv,
+                round=args.round,
+                routing="X-data-parallel-rank",
+                offers_per_rank=64,
+                window_s=WINDOW_S,
+                manifest_sha256=sha256(args.prompts),
+                tokenizer_sha256=sha256(tokenizer_file),
+                provenance=json.loads(args.provenance.read_text()),
+            ),
+        )
     limits = httpx.Limits(max_connections=270, max_keepalive_connections=270)
     async with httpx.AsyncClient(
         base_url="http://127.0.0.1:8000", trust_env=False, limits=limits, timeout=120
@@ -116,6 +149,10 @@ async def main(args):
     save(args.output / "summary.json", meta)
     if meta["http_200"] != 256 or meta["errors"] or meta["forbidden_tokens_seen"]:
         raise RuntimeError("admission probe failed; inspect retained records")
+    if args.require_full_offer:
+        complete = min((r["completed"] for r in records if "completed" in r), default=end)
+        if not full_offer_scrapes(args.output / "gauges.jsonl", start, complete):
+            raise RuntimeError("no simultaneous full-offer scrape in the initial admission window")
 
 
 if __name__ == "__main__":
@@ -125,4 +162,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--round", type=int, default=6)
     parser.add_argument("--model", default="chonk")
+    parser.add_argument("--provenance", type=Path, help="verified deployment metadata JSON")
+    parser.add_argument("--require-full-offer", action="store_true")
     asyncio.run(main(parser.parse_args()))

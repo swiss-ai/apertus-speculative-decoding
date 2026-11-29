@@ -48,6 +48,38 @@ if [[ "${CHONK_PAIR:-mask}" == depth ]]; then
     cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
     cp "$source/experiments/chonk-rollout/scheduler_samples.py" "$source/experiments/chonk-rollout/adaptive-v028/verify_depth.py" "$run/launch/"
 fi
+if [[ "${CHONK_PAIR:-mask}" == long ]]; then
+    cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
+    cp "$source/experiments/chonk-rollout/"{admission_window.py,archive_live.sbatch,fixed_admitted.py,scheduler_samples.py,adaptive-v028/verify_depth.py,long/provenance.py} "$run/launch/"
+    cp "$source/experiments/chonk-rollout/long/submit.sh" "$run/launch/long-submit.sh"
+    cp "$source/experiments/kda-recovery/check_trained_prefixes.py" "$run/launch/"
+    case "${CHONK_LONG_BLOCK:?long-study block}" in
+        smoke|round-6-r0) arms=(compact-k3 snapshot-k5 compact-k5 snapshot-k7 compact-k7) ;;
+        round-6-r1) arms=(compact-k7 snapshot-k7 compact-k5 snapshot-k5 compact-k3) ;;
+        round-0-r0) arms=(snapshot-k5 compact-k5 snapshot-k7 compact-k7 compact-k3) ;;
+        round-2-r0) arms=(compact-k5 snapshot-k7 compact-k7 compact-k3 snapshot-k5) ;;
+        round-4-r0) arms=(snapshot-k7 compact-k7 compact-k3 snapshot-k5 compact-k5) ;;
+        *) exit 2 ;;
+    esac
+    printf '%s\n' "$CHONK_LONG_BLOCK" > long-block.txt
+    printf '%s\n' "${arms[@]}" > arm-order.txt
+    if [[ "$CHONK_LONG_BLOCK" != smoke ]]; then
+        [[ "${CHONK_LONG_SMOKE_JOB:?validated smoke job ID}" =~ ^[0-9]+$ ]]
+        smoke="$root/run-$CHONK_LONG_SMOKE_JOB"
+        test -s "$smoke/complete-time.txt"
+        [[ $(cat "$smoke/long-block.txt") == smoke ]]
+        grep -Fx "commit=$CHONK_SOURCE" "$smoke/launch.txt"
+        cmp "$smoke/environment.toml" environment.toml
+        printf '%s\n' "$CHONK_LONG_SMOKE_JOB" > long-smoke-job.txt
+    fi
+    sha256sum -c - <<'HASHES' > pinned-inputs-check.txt
+0986eed2db25da5bb6465f1c51520efa6492654cace8b2841e10ff7827e8f207  prompts.json
+c83c2aa094c445e1aaaf0c31ccd7291cf5b6065e2dff5316bf00a3da56d7fee8  target.sha256
+18cba825daf0e41c39489cda24b472ef8ad3eaad7987773643b7aa30c7a76db9  drafter.sha256
+HASHES
+    nvidia-smi --query-gpu=name --format=csv,noheader > gpu-names.txt
+    [[ $(wc -l < gpu-names.txt) == 4 && $(grep -c GH200 gpu-names.txt) == 4 ]]
+fi
 find launch -type f -print0 | sort -z | xargs -0 sha256sum > launch.sha256
 sha256sum launch.sha256 prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
 find overlay_vllm0.28.0_apertus2 -type f -print0 | sort -z | xargs -0 sha256sum > applied-overlay.sha256
@@ -59,7 +91,10 @@ if [[ "$image" = /* && ! -f "$image" ]]; then
     bash "$run/launch/import-vllm028.sh" "/iopsstor/scratch/cscs/$USER/chonk-v02-images" > "$run/import.log" 2>&1
     echo "Container ready at $(date -u --iso-8601=seconds)"
 fi
-if [[ -f "$image" ]]; then
+if [[ "${CHONK_PAIR:-mask}" == long ]]; then
+    sha256sum "$image" > image.sha256
+    [[ $(cut -d' ' -f1 < image.sha256) == 088fd67128e36a6635bf2c29b3dbfffdc1f63ca2ee685fdf3b399baa37235e5c ]]
+elif [[ -f "$image" ]]; then
     sha256sum "$image" > image.sha256 &
     hashpid=$!
 else

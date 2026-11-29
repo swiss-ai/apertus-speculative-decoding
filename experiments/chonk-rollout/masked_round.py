@@ -4,9 +4,11 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import httpx
@@ -27,6 +29,15 @@ def save(path, value):
 
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def timing_present(metrics):
+    if not isinstance(metrics, dict):
+        return False
+    return all(
+        isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+        for value in (metrics.get("queue_time_ms"), metrics.get("generation_time_ms"))
+    )
 
 
 def inputs(manifest, tokenizer, rnd):
@@ -162,8 +173,11 @@ async def measure(client, args, prompts, forbidden, words):
     before.raise_for_status()
     (args.output / "before.prom").write_text(before.text)
     mask = words if args.mask == "on" else []
+    progress_path = args.output / "requests.partial.jsonl"
+    retain_progress = getattr(args, "retain_progress", False)
+    strict_timing = getattr(args, "require_server_timing", False)
 
-    async def one(prompt, sample):
+    async def one(prompt, sample, progress):
         body = request(args.model, prompt, sample, mask)
         rec = await stream(client, body)
         rec.update(
@@ -176,18 +190,22 @@ async def measure(client, args, prompts, forbidden, words):
             forbidden_count=sum(t in forbidden for t in rec["output_ids"]),
             completion_tokens=len(rec["output_ids"]),
         )
+        if progress is not None:
+            progress.write(json.dumps(rec, separators=(",", ":")) + "\n")
         return rec
 
     print(f"Round {args.round} starting: 256 requests, mask {args.mask}", flush=True)
-    start = time.perf_counter()
-    # Schedule tasks in the same prompt-major order as the historical rollout client.
-    tasks = [asyncio.create_task(one(p, s)) for p in prompts for s in range(N)]
-    # Do disk writes outside the measured wall interval; each stream records its own endpoint time.
-    rows = await asyncio.gather(*tasks)
+    with progress_path.open("x", buffering=1) if retain_progress else nullcontext() as progress:
+        start = time.perf_counter()
+        # Schedule tasks in the same prompt-major order as the historical rollout client.
+        rows = await asyncio.gather(*(one(p, s, progress) for p in prompts for s in range(N)))
     end = max(rec["t_end"] for rec in rows)
     with (args.output / "requests.jsonl").open("x") as f:
         for rec in rows:
             f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+    flush_s = getattr(args, "metrics_flush_s", 0)
+    if flush_s:
+        await asyncio.sleep(flush_s)
     after = await client.get("/metrics")
     after.raise_for_status()
     (args.output / "after.prom").write_text(after.text)
@@ -195,6 +213,10 @@ async def measure(client, args, prompts, forbidden, words):
     hits = sum(r["forbidden_count"] for r in rows)
     last = max(rows, key=lambda r: r["t_end"])
     count = sum(r["completion_tokens"] for r in ok)
+    server_timed = sum(
+        timing_present(r["engine_metrics"]) if strict_timing else r["engine_metrics"] is not None
+        for r in ok
+    )
     report = dict(
         round=args.round,
         mask=args.mask,
@@ -207,7 +229,7 @@ async def measure(client, args, prompts, forbidden, words):
         forbidden_token_count=hits,
         total_tokens=count,
         tokens_per_s=count / (end - start),
-        server_timed_requests=sum(r["engine_metrics"] is not None for r in ok),
+        server_timed_requests=server_timed,
         last={
             k: last[k]
             for k in (
@@ -220,11 +242,17 @@ async def measure(client, args, prompts, forbidden, words):
                 "error",
             )
         },
-        passed=len(ok) == P * N and (args.mask == "off" or hits == 0),
+        passed=(
+            len(ok) == P * N
+            and (args.mask == "off" or hits == 0)
+            and (not strict_timing or server_timed == P * N)
+        ),
     )
     save(args.output / "summary.json", report)
     print(json.dumps(report), flush=True)
     require(report["passed"], "full round failed; inspect requests.jsonl")
+    if retain_progress:
+        progress_path.unlink()
 
 
 async def main(args):
@@ -258,6 +286,8 @@ async def main(args):
             sample_seed_rule="seed_base + prompt_idx * 16 + sample",
             ttft_definition="first emitted token ID on client monotonic clock; includes prefill",
             job_id=os.environ.get("SLURM_JOB_ID"),
+            routing="natural data parallel",
+            **({"provenance": json.loads(args.provenance.read_text())} if args.provenance else {}),
         ),
     )
     limits = httpx.Limits(max_connections=P * N + 8, max_keepalive_connections=P * N + 8)
@@ -278,4 +308,8 @@ if __name__ == "__main__":
     parser.add_argument("--round", type=int, default=6)
     parser.add_argument("--output", type=Path, required=True, help="new directory for one cell")
     parser.add_argument("--mask", choices=["on", "off"], required=True)
+    parser.add_argument("--provenance", type=Path, help="verified deployment metadata JSON")
+    parser.add_argument("--require-server-timing", action="store_true")
+    parser.add_argument("--metrics-flush-s", type=float, default=0)
+    parser.add_argument("--retain-progress", action="store_true", help="persist completed streams")
     asyncio.run(main(parser.parse_args()))
