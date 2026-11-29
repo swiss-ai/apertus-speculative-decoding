@@ -333,6 +333,38 @@ def main():
         deployments=deployments,
         run_files={f: digest(args.run / f) for f in run_files if (args.run / f).is_file()},
     )
+    launch = args.run / "launch.txt"
+    if launch.is_file():
+        fields = dict(line.split("=", 1) for line in launch.read_text().splitlines() if "=" in line)
+        result["launch"] = {
+            k: fields[k] for k in ("job", "commit", "branch", "node") if k in fields
+        }
+    image = args.run / "image.sha256"
+    if image.is_file() and image.stat().st_size:
+        image_hash = image.read_text().split()[0]
+        if not re.fullmatch(r"[0-9a-f]{64}", image_hash):
+            raise ValueError("invalid recorded image digest")
+        result["image_sha256"] = image_hash
+    greedy = args.run / "greedy-comparison"
+    if greedy.is_file():
+        raw = read(greedy)
+        result["greedy"] = {
+            "sha256": digest(greedy),
+            "passed": raw["greedy_passed"],
+            "reference": raw["reference"],
+            "arms": {
+                arm: {
+                    "divergences_vs_reference": len(data["first_divergences"]),
+                    "max_common_prefix_selected_logp_delta": data[
+                        "max_common_prefix_selected_logp_delta"
+                    ],
+                    "max_within_arm_repeat_logp_delta": data["max_within_arm_repeat_logp_delta"],
+                    "accepted_prefix_hist": data["accepted_prefix_hist"],
+                    "all_drafts_three_tokens": data["all_drafts_three_tokens"],
+                }
+                for arm, data in raw["arms"].items()
+            },
+        }
     for arm, names in arms.items():
         directory = args.run / arm
         signatures[arm] = {name: {} for name in names}
