@@ -15,7 +15,13 @@ export SPEC="$root/overlays/$SLURM_JOB_ID" OV="$run/overlay_vllm0.28.0_apertus2"
 mkdir -p "$SPEC"
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONNOUSERSITE=1
 export HF_HOME="$root/hf-cache" XDG_CACHE_HOME="$root/runtime-cache"
-export VLLM_CACHE_ROOT="$root/runtime-cache/vllm"
+cache="$root/runtime-cache/$CHONK_SOURCE"
+export VLLM_CACHE_ROOT="$cache/vllm" FLASHINFER_WORKSPACE_BASE="$cache"
+export TRITON_CACHE_DIR="$cache/triton" TORCHINDUCTOR_CACHE_DIR="$cache/inductor"
+export TORCH_EXTENSIONS_DIR="$cache/torch-extensions" TORCH_HOME="$cache/torch"
+export CUDA_CACHE_PATH="$cache/cuda" PIP_CACHE_DIR="$cache/pip"
+mkdir -p "$FLASHINFER_WORKSPACE_BASE/.cache/flashinfer" "$VLLM_CACHE_ROOT" "$TRITON_CACHE_DIR" \
+    "$TORCHINDUCTOR_CACHE_DIR" "$TORCH_EXTENSIONS_DIR" "$CUDA_CACHE_PATH"
 unset NCCL_NET
 export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800
 export PYTHONUNBUFFERED=1
@@ -59,7 +65,7 @@ if [[ "$arm" == snapshot || "$arm" == recover ]]; then
 fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
-env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|PYTHONPATH|HF_HUB_OFFLINE)=' > "$out/serve-environment.txt"
+env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
 date -u --iso-8601=seconds > "$out/start-time.txt"
 nvidia-smi --query-gpu=timestamp,index,uuid,memory.used,utilization.gpu,power.draw --format=csv,nounits -l 1 > "$out/gpu.csv" &
 monitor=$!
