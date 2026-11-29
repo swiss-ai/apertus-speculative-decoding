@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Stage the upstream ARM64 vLLM base for the archived Apertus 2 overlay.
 #SBATCH --account=infra01
-#SBATCH --partition=xfer
 #SBATCH --time=01:30:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=12
@@ -22,7 +21,8 @@ export ENROOT_MAX_PROCESSORS=${SLURM_CPUS_PER_TASK:-8}
 mkdir -p "$ENROOT_CACHE_PATH" "$ENROOT_TEMP_PATH" "$work/ready"
 echo "Importing docker.io/vllm/vllm-openai@$digest"
 cd "$work/ready"
-enroot import -a arm64 -o image.sqsh "docker://docker.io/vllm/vllm-openai@$digest"
+[[ $(uname -m) == aarch64 ]] || { echo "Use a native ARM64 Enroot host for this import" >&2; exit 1; }
+enroot import -o image.sqsh "docker://docker.io/vllm/vllm-openai@$digest"
 unsquashfs -stat image.sqsh > squashfs.txt
 echo "docker.io/vllm/vllm-openai@$digest" > source.txt
 sha256sum image.sqsh source.txt > SHA256SUMS
