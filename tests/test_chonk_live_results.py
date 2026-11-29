@@ -206,6 +206,14 @@ def test_seeded_sequence_agreement_is_reported_as_counts():
     assert comparison["wall_delta_s"] == -2
 
 
+def test_device_memory_is_a_sampled_whole_deployment_peak(tmp_path):
+    path = tmp_path / "gpu.csv"
+    path.write_text(
+        "timestamp, index, memory.used [MiB]\n1, 0, 98\n1, 1, 105\n2, 0, 100\n2, 1, N/A\n"
+    )
+    assert REDUCE["device_memory"](path) == {"0": 100, "1": 105}
+
+
 def test_common_prefix_supplement_keeps_numeric_comparisons_only(tmp_path):
     folder = tmp_path / "diagnostics-abc"
     folder.mkdir()

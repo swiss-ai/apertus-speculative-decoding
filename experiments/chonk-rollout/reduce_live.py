@@ -1,6 +1,7 @@
 """Summarize one private Chonk rollout deployment from its archived client and server records."""
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -233,6 +234,20 @@ def serving_log(path, runner=None):
                     raise ValueError("runtime capacity changed within deployment")
                 entry["configured_kv_tokens"] = count
     return records
+
+
+def device_memory(path):
+    """Observed device-wide memory peaks over deployment startup and request rounds."""
+    if not path.is_file():
+        return None
+    peaks = {}
+    with path.open() as f:
+        for row in csv.DictReader(f, skipinitialspace=True):
+            gpu = row.get("index", "")
+            value = row.get("memory.used [MiB]") or ""
+            if gpu.isdigit() and value.isdigit():
+                peaks[gpu] = max(peaks.get(gpu, 0), int(value))
+    return peaks
 
 
 def load_cell(directory, signatures=None):
@@ -592,6 +607,7 @@ def main():
             "layout.json",
             "runner-verification.txt",
             "serve-environment.txt",
+            "gpu.csv",
         )
         data = dict(
             cells=cells,
@@ -600,6 +616,7 @@ def main():
         runner = {"v2_worker_marker": False, "legacy_gpu_model_runner_loaded_model": False}
         data["whole_deployment_log_by_engine"] = serving_log(directory / "serve.log", runner)
         data["runner_log_evidence"] = runner
+        data["whole_deployment_device_memory_peak_mib"] = device_memory(directory / "gpu.csv")
         deployments[arm] = data
         if (directory / "serve-command.sh").is_file():
             cmd = shlex.split((directory / "serve-command.sh").read_text())
