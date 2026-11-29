@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 COLORS = {"3": "#6da7ec", "5": "#2a78d6", "7": "#104281"}
 MARKERS = {"3": "o", "5": "s", "7": "D"}
 GROUPS = [
-    ("all", "All 28 slices"),
+    ("all", "All {n} slices"),
     ("id", "In distribution"),
     ("near-id", "Near ID"),
     ("ood-task", "OOD task"),
@@ -30,6 +30,7 @@ by = {(g["group"], g["concurrency"]): g for g in result["groups"]}
 cs = sorted({g["concurrency"] for g in result["groups"]})
 fig, axes = plt.subplots(1, len(GROUPS), figsize=(15, 3.9), sharey=True, facecolor=SURFACE)
 for ax, (group, title) in zip(axes, GROUPS, strict=True):
+    title = title.format(n=len(result["slices"]))
     ax.set_facecolor(SURFACE)
     ax.axhline(1.0, color=MUTED, lw=1, ls=":", zorder=1)
     for k in ("3", "5", "7"):
