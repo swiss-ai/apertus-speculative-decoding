@@ -12,7 +12,9 @@ work=${1:?directory containing the checksummed reducer and this script}
 shift
 (( $# > 0 ))
 source_root=/iopsstor/scratch/cscs/$USER/chonk-v02-masked
-archive=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/chonk-v02-live-20261129
+campaign=${CHONK_ARCHIVE_CAMPAIGN:-chonk-v02-live-20261129}
+[[ $campaign =~ ^chonk-v02-[a-z0-9-]+$ ]]
+archive=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/$campaign
 mkdir -p "$archive"
 chmod 0700 "$archive"
 cd "$source_root"
