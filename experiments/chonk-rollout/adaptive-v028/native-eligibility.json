@@ -1,0 +1,38 @@
+{
+  "vllm_version": "0.28.0",
+  "source_sha256": {
+    "vllm/model_executor/models/apertus2.py": "a6eb0a486748448e6325b0d825567746ff9e88ab5d6b83a31d96e1920d75cb83",
+    "vllm/models/kimi_k3/nvidia/kda_metadata.py": "4ca2045a71cc231211d2394ed5e4a9ef038efc9edce204e91a78127e54766301",
+    "vllm/v1/worker/gpu/spec_decode/adaptive_verification.py": "f106953a69574dfbbe17f8fb586c10e95411e4e4c04f788fd29a28d187d0ef64"
+  },
+  "target_config_sha256": "d4451775171f5189842505457993baeaa84c37c932caf256cd99178aac3e977d",
+  "head_config_sha256": "ed082d7f77098e7fda7ca809cc8d5f63c3b6f1aadd70a1dd31ed0958cd5a49b8",
+  "head_trained_block_size": 8,
+  "markov_confidence_head": true,
+  "confidence_tensors": {
+    "confidence_head.proj.bias": {
+      "dtype": "BF16",
+      "shape": [
+        1
+      ]
+    },
+    "confidence_head.proj.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1,
+        3840
+      ]
+    }
+  },
+  "backend": "KimiK3KDAAttentionBackend",
+  "metadata_builder": "KimiK3KDAMetadataBuilder",
+  "is_ssm": true,
+  "supports_device_cpu_query_lens_mismatch": false,
+  "cudagraph_support": "UNIFORM_BATCH",
+  "required_cudagraph_support": "ALWAYS",
+  "native_kda_gate_passed": false,
+  "native_error": "Adaptive verification trims verification requests on device, which the KimiK3KDAAttentionBackend attention backend does not support. Pass enable_adaptive_verification=false in the speculative config, or use a backend that does.",
+  "probe_commit": "e87bb80a444e90d8c6a3cc84a7e9660e952b0e2a",
+  "allocation": 4065528,
+  "serving_revision": "2786fc7af8e11f2aac0e31b0fbd053d49cc2dbd0"
+}
