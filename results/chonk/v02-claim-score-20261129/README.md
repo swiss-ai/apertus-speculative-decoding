@@ -17,3 +17,12 @@ Each arm's two round-six repeats use the same prompt identities and seeds. We po
 ## Private reproduction
 
 CPU transfer job 4066061 scored the initial 1,024 requests from deployment 4065749 with six reserved CPU cores in 21 seconds. The exact Python 3.13.15 runtime, dependencies, parser, grader, configs and nonsecret source receipts are retained under `/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/chonk-v02-claim-score-20261129`. The immutable runtime archive SHA-256 is `6eed27ff7086906626c81aa7cf374c1ff1198808f5ddb9d05b358067033ea4a7`. The input target tokenizer SHA-256 is `18c0daf11c4f1c8055f497f2c271060e3dacc64c18fe5d7ac912f90ec8b6430b`. Generated token IDs, parsed claims and reference answers stay on Clariden. [Job manifest](4066061.sha256) · [Slurm accounting](4066061-slurm.psv) · [Launcher](../../../experiments/chonk-rollout/claim-check/score_claim.sbatch)
+
+To repeat the reduction on an x86_64 transfer node, unpack the checked runtime into a new private directory. `$SCORE` points to an archived scoring job and `$RUN` to its retained serving deployment. The launcher records the exact input digests for each job. Each output filename must be new.
+
+```bash
+tar xzf "$ARCHIVE/runtime-494c2be7/runtime.tgz" -C "$PRIVATE_WORK"
+export PYTHONPATH="$PRIVATE_WORK/runtime-deps:$SCORE" TOKENIZERS_PARALLELISM=false HF_HUB_OFFLINE=1 USE_TORCH=0
+"$PRIVATE_WORK/cpython-3.13.15-linux-x86_64-gnu/bin/python3.13" "$SCORE/score_claim.py" "$RUN" "$TARGET" "$NEW/counts.json" --cpus 6
+python3 experiments/chonk-rollout/claim-check/contrast.py "$NEW/counts.json" "$NEW/contrast.json"
+```
