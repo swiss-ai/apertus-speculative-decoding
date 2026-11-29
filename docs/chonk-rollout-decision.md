@@ -1,6 +1,6 @@
 # Chonk grouped rollouts · December 4 decision packet
 
-**Compact replay solved the initial queue on the v0.2 diagnostic. The paper decision remains open.** At a fixed 16 GiB cache per GPU, compact admitted all 256 requests on four GH200s. Snapshots admitted 216. Compact shortened the two matched rounds by 22.6% and 28.1%. These figures compare existing fixed-k implementations on one development group. The paper question is whether choosing between snapshots and replay during a group adds 10% beyond tuned compact replay with adaptive draft length. The installed recurrent backend rejects the native adaptive verifier. [Original workload](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B/p1794220157116899) · [Adaptive eligibility check](../experiments/chonk-rollout/adaptive-v028/README.md)
+**Compact replay solved the initial queue on the v0.2 diagnostic. The paper decision remains open.** At a fixed 16 GiB cache per GPU, compact admitted all 256 requests on four GH200s. Snapshots admitted 216. Compact shortened the two matched rounds by 22.6% and 28.1%. These figures compare existing fixed-k implementations on one development group. The paper question is whether choosing between snapshots and replay during a group adds 10% beyond tuned compact replay with adaptive draft length. The installed recurrent backend rejects the native adaptive verifier. [Matched rollout timings, correctness and raw provenance](chonk-v02-live-results.md) · [Adaptive eligibility check](../experiments/chonk-rollout/adaptive-v028/README.md)
 
 ## Admission and recovery cost
 
