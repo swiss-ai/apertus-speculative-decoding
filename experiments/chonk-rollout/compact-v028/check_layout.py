@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def check(config, compact):
+def check(config, compact, depth=3):
     import torch
     from vllm.model_executor.models.apertus2 import Apertus2KDAAttention, Apertus2KDAForCausalLM
     from vllm.models.kimi_k3.nvidia.kda_metadata import KimiK3KDAAttentionBackend
@@ -23,8 +23,8 @@ def check(config, compact):
     vcfg = SimpleNamespace(
         model_config=model,
         cache_config=cache,
-        num_speculative_tokens=3,
-        speculative_config=SimpleNamespace(num_speculative_tokens=3),
+        num_speculative_tokens=depth,
+        speculative_config=SimpleNamespace(num_speculative_tokens=depth),
         parallel_config=SimpleNamespace(tensor_parallel_size=1),
     )
     assert hf.architectures == ["Apertus2KDAForCausalLM"]
@@ -36,7 +36,7 @@ def check(config, compact):
     torch.nn.Module.__init__(layer)
     layer.model_config = model
     layer.cache_config = cache
-    layer.num_spec = 3
+    layer.num_spec = depth
     layer.num_heads = hf.linear_num_key_heads
     layer.head_dim = hf.linear_key_head_dim
     layer.conv_size = hf.linear_conv_kernel_dim
@@ -48,11 +48,11 @@ def check(config, compact):
     assert shapes == tuple(spec.shapes) == tuple(layer.get_state_shape())
     assert dtypes == tuple(spec.dtypes) == tuple(layer.get_state_dtype())
     assert layer.get_attn_backend() is KimiK3KDAAttentionBackend
-    assert sorted(shapes[0]) == [6, 10752] and shapes[1] == (28, 128, 128)
+    assert sorted(shapes[0]) == [3 + depth, 10752] and shapes[1] == (28, 128, 128)
     assert dtypes[:2] == (torch.bfloat16, torch.float32)
-    assert spec.num_speculative_blocks == (0 if compact else 3)
+    assert spec.num_speculative_blocks == (0 if compact else depth)
     if compact:
-        assert shapes[2:] == ((28, 4, 128), (28, 4, 256))
+        assert shapes[2:] == ((28, 1 + depth, 128), (28, 1 + depth, 256))
         assert dtypes[2:] == (torch.float32, torch.bfloat16)
     else:
         assert len(shapes) == len(dtypes) == 2
@@ -64,6 +64,11 @@ def check(config, compact):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_config", type=Path)
+    parser.add_argument("--depth", type=int, choices=(1, 2, 3), default=3)
     args = parser.parse_args()
     cfg = json.loads(args.model_config.read_text())
-    print(json.dumps({k: check(cfg, k == "recover") for k in ("snapshot", "recover")}, indent=2))
+    print(
+        json.dumps(
+            {k: check(cfg, k == "recover", args.depth) for k in ("snapshot", "recover")}, indent=2
+        )
+    )

@@ -5,7 +5,7 @@ edf=${1:?remote EDF path}
 dependency=${2:?stage job ID, optionally followed by more IDs separated by colons}
 retry_job=${3:-}
 pair_kind=${CHONK_PAIR:-mask}
-case "$pair_kind" in mask|replay|admission|fixed-admitted) ;; *) exit 2 ;; esac
+case "$pair_kind" in mask|replay|admission|fixed-admitted|depth) ;; *) exit 2 ;; esac
 resources=""
 if [[ "$pair_kind" == replay ]]; then
     resources="--account=d_research_serving --partition=preemptable --time=01:30:00 --job-name=chonk-kda-replay"
@@ -13,6 +13,8 @@ elif [[ "$pair_kind" == admission ]]; then
     resources="--account=d_research_serving --partition=preemptable --time=01:10:00 --job-name=chonk-admission"
 elif [[ "$pair_kind" == fixed-admitted ]]; then
     resources="--account=d_research_serving --partition=preemptable --time=00:55:00 --job-name=chonk-fixed-batch"
+elif [[ "$pair_kind" == depth ]]; then
+    resources="--account=d_research_serving --partition=preemptable --time=01:30:00 --job-name=chonk-static-depth"
 fi
 [[ "$edf" =~ ^/[a-zA-Z0-9_.:/-]+$ && "$dependency" =~ ^[0-9]+(:[0-9]+)*$ ]]
 [[ -z "$retry_job" || "$retry_job" =~ ^[0-9]+$ ]]
@@ -21,12 +23,13 @@ branch=$(git branch --show-current)
 [[ "$branch" =~ ^[a-zA-Z0-9_./-]+$ ]]
 paths=(experiments/chonk-rollout/masked experiments/chonk-rollout/masked_round.py
        experiments/chonk-rollout/import-vllm028.sh)
-if [[ "$pair_kind" == replay || "$pair_kind" == fixed-admitted ]]; then
+if [[ "$pair_kind" == replay || "$pair_kind" == fixed-admitted || "$pair_kind" == depth ]]; then
     paths+=(experiments/chonk-rollout/compact-v028 experiments/chonk-rollout/scheduler_samples.py)
 elif [[ "$pair_kind" == admission ]]; then
     paths+=(experiments/chonk-rollout/admission_window.py experiments/chonk-rollout/scheduler_samples.py)
 fi
 if [[ "$pair_kind" == fixed-admitted ]]; then paths+=(experiments/chonk-rollout/fixed_admitted.py); fi
+if [[ "$pair_kind" == depth ]]; then paths+=(experiments/chonk-rollout/adaptive-v028); fi
 git diff --quiet HEAD -- "${paths[@]}"
 git archive "$sha" "${paths[@]}" | ssh clariden1 "
 set -eu

@@ -43,6 +43,11 @@ if [[ "${CHONK_PAIR:-mask}" == fixed-admitted ]]; then
     cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
     cp "$source"/experiments/chonk-rollout/{scheduler_samples.py,fixed_admitted.py} "$run/launch/"
 fi
+if [[ "${CHONK_PAIR:-mask}" == depth ]]; then
+    arms=(depth-k2 depth-k1 depth-k3)
+    cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
+    cp "$source/experiments/chonk-rollout/scheduler_samples.py" "$source/experiments/chonk-rollout/adaptive-v028/verify_depth.py" "$run/launch/"
+fi
 find launch -type f -print0 | sort -z | xargs -0 sha256sum > launch.sha256
 sha256sum launch.sha256 prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
 find overlay_vllm0.28.0_apertus2 -type f -print0 | sort -z | xargs -0 sha256sum > applied-overlay.sha256
@@ -70,7 +75,7 @@ for arm in "${arms[@]}"; do
     echo "$arm $code" >> "$run/arm-status.txt"
     if ((code)); then
         status=1
-        [[ "${CHONK_PAIR:-mask}" != replay ]] || break
+        case "${CHONK_PAIR:-mask}" in replay|depth) break ;; esac
     fi
 done
 if [[ -n "${hashpid:-}" ]]; then wait "$hashpid"; fi

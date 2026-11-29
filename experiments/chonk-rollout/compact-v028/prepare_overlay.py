@@ -38,7 +38,7 @@ def build(package, swiss, output):
                 verified_copy(src, root / path, digest)
         for path, digest in sources["chonk_inputs"].items():
             verified_copy(swiss / path, root / path, digest)
-        for patch in ("upstream-recoverssm.patch", "chonk-kda.patch"):
+        for patch in ("upstream-recoverssm.patch", "chonk-kda.patch", "depth-observability.patch"):
             # Never allow an enclosing Git worktree to redirect the patch paths.
             subprocess.run(
                 ["patch", "--batch", "--fuzz=0", "-p1", "-i", assets / patch],

@@ -19,3 +19,31 @@ python3 experiments/chonk-rollout/adaptive-v028/eligibility.py \
 ```
 
 The recorded result includes the native exception, capability flags, actual source digests, model configuration hashes and checkpoint tensor shapes. The archived copy omits machine-specific source path prefixes. [Recorded eligibility](native-eligibility.json)
+
+## Fixed-depth fallback
+
+The fallback compares three static deployments at k = 2, 1 and 3, in that order, on one four-GH200 allocation. Each uses the same compact backend, full-set drafter, DP4/EP4 layout, fixed 16 GiB per-rank cache pool and 16,384-position model limit. Each passes a 16-prompt greedy smoke before two 256-offer masked round-6 samples with equal request seeds. All three deployments explicitly disable adaptive verification. This measures the dependence of throughput, capacity and tail latency on static depth. The held-out round stays outside this sweep.
+
+```bash
+CHONK_PAIR=depth bash experiments/chonk-rollout/masked/submit.sh "$PINNED_EDF" "$IMAGE_STAGE_JOB"
+```
+
+The overlay exports the scheduler's existing per-position counts of offered draft tokens after invalid-slot removal. The client records those counters separately from accepted-prefix counts and requires both sums to agree with the existing vLLM totals. Each greedy smoke and measured cell preserves `depth.json` with the observed depth histograms, including zero-depth events when reported by the scheduler. With static verification, these scheduler slots correspond to target verification positions. The confidence policy is inactive and produces no profiling curves in this sweep.
+
+### Development-round results
+
+Allocation 4065785 completed all six cells on one node. Every cell used the same 256 request identities, token caps and seeds. All 1,536 measured requests completed, returned server timing and emitted zero forbidden token IDs. Each cell passed its positive mask control. [Aggregate and source hashes](static-depth-4065785.json)
+
+| Fixed draft depth | Advertised token capacity per rank | Output tokens/s, repeats 1 and 2 | Round seconds, repeats 1 and 2 | Request p99 seconds, repeats 1 and 2 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 418,273 | 7,408 / 7,495 | 320.60 / 319.35 | 319.95 / 319.00 |
+| 2 | 406,467 | 7,968 / 8,111 | 300.52 / 295.42 | 297.97 / 292.69 |
+| 3 | 395,384 | 8,417 / 8,680 | 278.24 / 277.03 | 269.71 / 275.19 |
+
+Pooling each depth's output tokens and elapsed seconds across its two repeats gives 7,451, 8,039 and 8,548 tokens/s at depths one, two and three. Depth three produced 6.3% more output tokens per second than depth two and 14.7% more than depth one on this development round. The per-cell p99 scheduler queue time was below 0.1 ms for all six cells. The counts below the configured depth were 0 of 2,767,054 verification events at k=1, 59 of 2,149,490 at k=2 and 113 of 1,857,012 at k=3. Sampled output lengths varied across deployments. Two repeats on a single development round constrain the scope of these observations.
+
+The restricted run directory contains the request streams, Prometheus snapshots and deployment provenance. Transfer-node job 4066083 regenerated the aggregate using Python 3.12.11. The archived aggregate's SHA-256 is `81717b2345736a2ce63152a558680930a8515cd0d408f2bd4e9a57361dea8fed`.
+
+```bash
+python3 experiments/chonk-rollout/adaptive-v028/reduce_static.py "$RUN" "$NEW_AGGREGATE"
+```
