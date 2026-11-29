@@ -25,10 +25,14 @@ cp -r "$handover/overlay_vllm0.28.0_apertus2" "$run/"
 cp "$target/staged.sha256" target.sha256
 cp "$drafter/staged.sha256" drafter.sha256
 arms=(plain dspark-k3)
-if [[ "${CHONK_PAIR:-mask}" == replay ]]; then
+if [[ "${CHONK_PAIR:-mask}" == replay || "${CHONK_PAIR:-mask}" == depth ]]; then
     arms=(plain-smoke snapshot recover)
     cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
     cp "$source/experiments/chonk-rollout/scheduler_samples.py" "$run/launch/"
+fi
+if [[ "${CHONK_PAIR:-mask}" == depth ]]; then
+    arms=(depth-k2 depth-k1 depth-k3)
+    cp "$source/experiments/chonk-rollout/adaptive-v028/verify_depth.py" "$run/launch/"
 fi
 find launch -type f -print0 | sort -z | xargs -0 sha256sum > launch.sha256
 sha256sum launch.sha256 prompts.json environment.toml target.sha256 drafter.sha256 overlay.tar.gz > inputs.sha256
@@ -55,7 +59,10 @@ for arm in "${arms[@]}"; do
     code=0
     srun --export=ALL --kill-on-bad-exit=1 --environment="$run/environment.toml" -n 1 bash "$run/launch/serve-arm.sh" "$run" "$arm" || code=$?
     echo "$arm $code" >> "$run/arm-status.txt"
-    if ((code)); then status=1; fi
+    if ((code)); then
+        status=1
+        [[ "${CHONK_PAIR:-mask}" != depth ]] || break
+    fi
 done
 if [[ -n "${hashpid:-}" ]]; then wait "$hashpid"; fi
 if ((status)); then exit "$status"; fi

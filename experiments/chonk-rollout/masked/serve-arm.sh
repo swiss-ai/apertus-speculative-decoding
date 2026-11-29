@@ -5,7 +5,14 @@ umask 077
 ulimit -c 0
 run=$(realpath "$1")
 arm=$2
-case "$arm" in plain|dspark-k3|plain-smoke|snapshot|recover) ;; *) exit 2 ;; esac
+depth=3
+matched=0
+case "$arm" in
+    plain|dspark-k3|plain-smoke) ;;
+    snapshot|recover) matched=1 ;;
+    depth-k[123]) depth=${arm#depth-k}; matched=1 ;;
+    *) exit 2 ;;
+esac
 out="$run/$arm"
 mkdir "$out"
 root=/iopsstor/scratch/cscs/$USER/chonk-v02-masked
@@ -23,10 +30,10 @@ export CUDA_CACHE_PATH="$cache/cuda" PIP_CACHE_DIR="$cache/pip"
 mkdir -p "$FLASHINFER_WORKSPACE_BASE/.cache/flashinfer" "$VLLM_CACHE_ROOT" "$TRITON_CACHE_DIR" \
     "$TORCHINDUCTOR_CACHE_DIR" "$TORCH_EXTENSIONS_DIR" "$CUDA_CACHE_PATH"
 unset NCCL_NET
-export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800
+export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800 VLLM_NO_USAGE_STATS=1
 export PYTHONUNBUFFERED=1
 python3 -c 'import vllm; assert vllm.__version__.split("+")[0] == "0.28.0", vllm.__version__'
-if [[ "$arm" == snapshot || "$arm" == recover ]]; then
+if ((matched)); then
     base=$(python3 -c 'from pathlib import Path; import vllm; print(Path(vllm.__file__).parent)')
     python3 "$run/launch/compact-v028/prepare_overlay.py" "$base" "$OV" "$out/patched-overlay"
     export OV="$out/patched-overlay" SPEC="$out/runtime-overlay" VLLM_USE_V2_MODEL_RUNNER=1
@@ -54,14 +61,14 @@ vllm serve --help=all > "$out/serve-help.txt" 2>&1
 if grep -q -- '--enable-per-request-metrics' "$out/serve-help.txt"; then
     cmd+=(--enable-per-request-metrics)
 fi
-if [[ "$arm" == dspark-k3 || "$arm" == snapshot || "$arm" == recover ]]; then
-    cmd+=(--speculative-config "{\"method\":\"dspark\",\"model\":\"$drafter\",\"num_speculative_tokens\":3}")
+if [[ "$arm" == dspark-k3 || "$matched" == 1 ]]; then
+    cmd+=(--speculative-config "{\"method\":\"dspark\",\"model\":\"$drafter\",\"num_speculative_tokens\":$depth,\"enable_adaptive_verification\":false}")
 fi
-if [[ "$arm" == snapshot || "$arm" == recover ]]; then
+if ((matched)); then
     cmd+=(--additional-config '{"chonk_kda_matched_core":true}' --mamba-backend triton
           --kv-cache-memory-bytes 17179869184)
     [[ "$arm" == snapshot ]] || cmd+=(--use-replayssm)
-    python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" > "$out/layout.json"
+    python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" --depth "$depth" > "$out/layout.json"
 fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
@@ -82,12 +89,14 @@ curl -fsS --max-time 5 http://127.0.0.1:8000/health >/dev/null
 curl -fsS http://127.0.0.1:8000/v1/models > "$out/served-models.json"
 date -u --iso-8601=seconds > "$out/ready-time.txt"
 cells=(1-on 2-off 3-on)
-if [[ "$arm" == snapshot || "$arm" == recover || "$arm" == plain-smoke ]]; then
+if [[ "$matched" == 1 || "$arm" == plain-smoke ]]; then
     label=$arm
     [[ "$arm" != plain-smoke ]] || label=plain
+    [[ "$arm" != depth-k* ]] || label=recover
     tools="$run/launch/compact-v028"
     python3 "$tools/greedy_smoke.py" capture --base-url http://127.0.0.1:8000 --model chonk \
-        --target "$target" --prompts "$run/prompts.json" --round 6 --arm "$label" --output "$out/greedy"
+        --target "$target" --prompts "$run/prompts.json" --round 6 --depth "$depth" --arm "$label" --output "$out/greedy"
+    if [[ "$arm" == depth-k* ]]; then python3 "$run/launch/verify_depth.py" "$out/greedy" --depth "$depth"; fi
     if [[ "$arm" == plain-smoke ]]; then
         date -u --iso-8601=seconds > "$out/complete-time.txt"
         exit 0
@@ -113,6 +122,7 @@ for cell in "${cells[@]}"; do
     date -u --iso-8601=seconds
     echo "Running $arm $cell"
     "${args[@]}" > "$out/$cell-client.log" 2>&1
+    if [[ "$arm" == depth-k* ]]; then python3 "$run/launch/verify_depth.py" "$out/$cell" --depth "$depth"; fi
     echo "Finished $arm $cell"
 done
 date -u --iso-8601=seconds > "$out/complete-time.txt"

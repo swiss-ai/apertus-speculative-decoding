@@ -19,3 +19,13 @@ python3 experiments/chonk-rollout/adaptive-v028/eligibility.py \
 ```
 
 The recorded result includes the native exception, capability flags, actual source digests, model configuration hashes and checkpoint tensor shapes. The archived copy omits machine-specific source path prefixes. [Recorded eligibility](native-eligibility.json)
+
+## Fixed-depth fallback
+
+The fallback compares three static deployments at k = 2, 1 and 3, in that order, on one four-GH200 allocation. Each uses the same compact backend, full-set drafter, DP4/EP4 layout, fixed 16 GiB per-rank cache pool and 16,384-position model limit. Each passes a 16-prompt greedy smoke before two 256-offer masked round-6 samples with equal request seeds. All three deployments explicitly disable adaptive verification. This measures the dependence of throughput, capacity and tail latency on static depth. The held-out round stays outside this sweep.
+
+```bash
+CHONK_PAIR=depth bash experiments/chonk-rollout/masked/submit.sh "$PINNED_EDF" "$IMAGE_STAGE_JOB"
+```
+
+The overlay exports the scheduler's existing per-position counts of offered draft tokens after invalid-slot removal. The client records those counters separately from accepted-prefix counts and requires both sums to agree with the existing vLLM totals. Each greedy smoke and measured cell preserves `depth.json` with the observed depth histograms, including zero-depth events when reported by the scheduler. With static verification, these scheduler slots correspond to target verification positions. The confidence policy is inactive and produces no profiling curves in this sweep.
