@@ -52,5 +52,17 @@ fi
 cp '$edf' \"\$pair.toml\"
 export CHONK_PAIR='$pair_kind' CHONK_EDF=\$pair.toml CHONK_SOURCE='$sha' CHONK_BRANCH='$branch'
 cd \"\$dest\"
-sbatch $resources --parsable --dependency=afterok:$dependency --kill-on-invalid-dep=yes --export=ALL --output=\"\$root/paired-%j.log\" experiments/chonk-rollout/masked/paired.sbatch > \"\$pair.id\"
+# Slurm drops completed jobs from the active controller after MinJobAge.
+# Preserve their accounting status and only attach live dependencies.
+remaining=''
+for dep in \$(echo '$dependency' | tr : ' '); do
+    status=\$(sacct -Xnj \"\$dep\" -o State -P | head -1)
+    printf '%s %s\\n' \"\$dep\" \"\$status\" >> \"\$pair.dependencies\"
+    if [[ \"\$status\" != COMPLETED ]]; then
+        remaining=\${remaining:+\$remaining:}\$dep
+    fi
+done
+dep_args=()
+if [[ -n \$remaining ]]; then dep_args=(--dependency=afterok:\$remaining --kill-on-invalid-dep=yes); fi
+sbatch $resources --parsable \"\${dep_args[@]}\" --export=ALL --output=\"\$root/paired-%j.log\" experiments/chonk-rollout/masked/paired.sbatch > \"\$pair.id\"
 cat \"\$pair.id\""
