@@ -1,0 +1,92 @@
+{
+  "recipe": "envs/dapo-math-sft.yaml",
+  "ordered_configs": [
+    {
+      "file": "nemo-rl/examples/configs/grpo_math_1B.yaml",
+      "sha256": "20fb77727ec67c04c6daa91a550ed1bb116ba53d882d3111bb6dd79b0330310a"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-gsm8k-9n-dtensor-vllm-ep4.yaml",
+      "sha256": "cca8e71d55e9f2f9c1d962ff607ee7bc32ff476cd1225d39573fe9a92e74bdd5"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-gsm8k-9n-megatron-vllm-ep4.yaml",
+      "sha256": "6c4ec0fcf29d14aa4fb492abdcddf0d6ce4ae8095e0d82c0e223161c727bfc95"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-gsm8k-9n-megatron-128x16.yaml",
+      "sha256": "eb72acb99b5b1646040c50a15b07a8a936c7eba8ff2108a19686c9cff828ddbb"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-gsm8k-9n-megatron-128x16-async.yaml",
+      "sha256": "31e74a8917c11d83d5d892eaedbf833adc44eed37c3715c6042da31e2c6cdf99"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-gsm8k-12n-megatron-128x16-2k-async.yaml",
+      "sha256": "f59b698134df9d1a6f6ea0405f59374c25b097662b7eb48f4d97e9765943e86e"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-dapo-12n-megatron-128x16-16k-async-pp2.yaml",
+      "sha256": "893292a16841bfb6cbbea7f3e0b3017ed41b587a6ec5984627791f867a2ad877"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-dapo-12n-megatron-128x16-16k-async-pp2-dedup.yaml",
+      "sha256": "abb517d0c7c475cf97269565c4f85d60f9b13a771f8fcb8b7ddb70797c8a9b6b"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-dapo-16n-megatron-128x16-16k-async-pp2-dedup.yaml",
+      "sha256": "64b1fdf35eea0cb5e5cec5c514daad0cb629adb71ff06eee625b041172cff19a"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/generation-vllm-fp8.yaml",
+      "sha256": "a03199e1b1b175e598d3972b7ad25ed0f59adc7b69214a6313116685dec4fe58"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-dapo-16n-megatron-128x16-16k-async-pp2-dedup-fp8.yaml",
+      "sha256": "70d31ad41ca788354a30f3bf56b5c30e371d0e18253289c4495dfec3ad7c005f"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/grpo-skip-zero-adv-truncated-zero.yaml",
+      "sha256": "7cae0acf1a460b2a386133b5296011f2fd404302af69a28cb8d43f6b1799cd48"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/chonk-dapo-16n-megatron-128x16-16k-async-pp2-dedup-fp8-skip-trunc0.yaml",
+      "sha256": "655a28237a112dab5608d261055c7825f999cd6e1edbb90aff8628f7f15f4058"
+    },
+    {
+      "file": "rl-infra/recipes/apertus2-chonk-vllm-adamw-dapo.yaml",
+      "sha256": "70b9a615f830b2fda77fc0669141810d8bd715efdb0c4661f0bc51b09dbfdc46"
+    },
+    {
+      "file": "rl-infra/experiments/grpo-chonk/apertus2-format.yaml",
+      "sha256": "357ec4477effa6bd5a2ebb430e542f30ac8d3106b726d50462517280cff3f6ec"
+    },
+    {
+      "file": "rl-infra/recipes/apertus2-chonk-sft-vllm-adamw-dapo.yaml",
+      "sha256": "ac9172743ffb3e23e902176b8115587a38deca7b36237573d56d536edef1e55e"
+    },
+    {
+      "file": "rl-infra/envs/dapo-math-sft.yaml",
+      "sha256": "69ba6dffd8038113a6567e49153e25100d8e9a27ea6eabb88a29b97013655f08"
+    }
+  ],
+  "rl_infra": "ba9c0f0c59ec4d63c1b40259151c2fc6112630ba",
+  "nemo_rl": "f196ef0a1ccb54d6ce71cd63277fb6a0e01168db",
+  "apertus_common": "494c2be79080aa8fbcd46409b96560f72707cd69",
+  "reward_frame": "claim",
+  "math_verify_impl": "hf_math_verify",
+  "math_verify_version": "0.9.0",
+  "stop_token_ids": [
+    12
+  ],
+  "reward_shaping_enabled": true,
+  "stop_properly_penalty_coef": 0.0,
+  "overlong_buffer_length": null,
+  "overlong_buffer_penalty": null,
+  "source_files": {
+    "apertus2_format.py": "b936e1507ae26e4e0646cb671cd77d22734ef00ef02f7eaac7fb1efd902ab6c7",
+    "math_environment.py": "68144f4cd4b2a462207b970a37c05d3abe8e914934389e0c662812fdb4251955",
+    "reward_functions.py": "3cc1372d59cdfcdf300545363233cbfb20b28df228dec2bdc2475b21e946a902"
+  },
+  "runtime_sha256": "6eed27ff7086906626c81aa7cf374c1ff1198808f5ddb9d05b358067033ea4a7"
+}
