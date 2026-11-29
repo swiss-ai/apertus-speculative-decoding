@@ -1,0 +1,152 @@
+diff --git a/vllm/config/vllm.py b/vllm/config/vllm.py
+index 19b6844..ec084fd 100644
+--- a/vllm/config/vllm.py
++++ b/vllm/config/vllm.py
+@@ -2566,12 +2566,19 @@ class VllmConfig:
+                 "--use-replayssm is not supported for architecture "
+                 f"{self.model_config.architecture!r}"
+             )
++        if (
++            self.model_config is not None
++            and self.model_config.architecture == "Apertus2KDAForCausalLM"
++            and (not self.cache_config.use_kda_recoverssm or self.num_speculative_tokens != 3)
++        ):
++            raise ValueError("The Chonk replay experiment requires three draft tokens")
+         if self.cache_config.use_kda_recoverssm:
+             if self.model_config is not None and self.model_config.architecture not in (
++                "Apertus2KDAForCausalLM",
+                 "KimiLinearForCausalLM",
+                 "KimiK3ForConditionalGeneration",
+             ):
+-                raise ValueError("RecoverSSM is only supported for Kimi-K3 KDA")
++                raise ValueError("This architecture has no speculative RecoverSSM implementation")
+             if self.mamba_config.enable_stochastic_rounding:
+                 raise ValueError(
+                     "RecoverSSM supports bfloat16/float32 "
+diff --git a/vllm/model_executor/models/apertus2.py b/vllm/model_executor/models/apertus2.py
+index 3320dc0..8a429f8 100644
+--- a/vllm/model_executor/models/apertus2.py
++++ b/vllm/model_executor/models/apertus2.py
+@@ -554,6 +554,41 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
+         vllm_config: VllmConfig,
+         prefix: str = "",
+     ) -> None:
++        # Use the same KDA core and Triton prefill for both matched experiment arms.
++        # The native Chonk constructor below retains all trained low-rank projections.
++        opts = vllm_config.additional_config or {}
++        self.chonk_comparison_core = bool(opts.get("chonk_kda_matched_core", False))
++        self.use_recoverssm = vllm_config.cache_config.use_kda_recoverssm
++        if self.use_recoverssm and not self.chonk_comparison_core:
++            raise ValueError("Chonk compact replay requires chonk_kda_matched_core=true")
++        if self.chonk_comparison_core:
++            if (
++                not current_platform.is_cuda()
++                or not vllm_config.use_v2_model_runner
++                or vllm_config.num_speculative_tokens != 3
++                or vllm_config.cache_config.enable_prefix_caching
++                or vllm_config.cache_config.mamba_cache_mode != "none"
++                or vllm_config.parallel_config.tensor_parallel_size != 1
++                or vllm_config.parallel_config.pipeline_parallel_size != 1
++                or vllm_config.model_config.dtype != torch.bfloat16
++                or kda_geometry(config) != (28, 128, 4)
++                or getattr(config, "linear_attn_a_log_per_channel", False)
++                or getattr(config, "gate_lower_bound", None) != -5.0
++            ):
++                raise ValueError(
++                    "Chonk matched KDA requires v0.2 head-wise bounded BF16 inputs, "
++                    "TP1/PP1 NVIDIA V2 runner, fixed k=3, cache mode none, prefix off"
++                )
++            self.spec_query_len = 1 + vllm_config.num_speculative_tokens
++            self.kda_prefill_backend = "triton"
++            self._flashkda_buffer_specs = None
++            # Avoid the Kimi-only fused decode that assumes its parameter layout.
++            self.decode_conv1d_weight = None
++            self.decode_norm_weight = None
++            logger.info_once(
++                "Chonk matched KDA: %s, query window=%d, Triton prefill, head-wise A_log",
++                "recover" if self.use_recoverssm else "snapshot", self.spec_query_len,
++            )
+         num_heads, head_dim, conv_kernel_size = kda_geometry(config)
+         gate_lower_bound = getattr(config, "gate_lower_bound", None)
+         kimi_view = SimpleNamespace(
+@@ -623,6 +658,34 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
+         delattr(self.conv1d.weight, "weight_loader")
+         set_weight_attrs(self.conv1d.weight, {"weight_loader": conv1d_weight_loader})
+ 
++    def get_attn_backend(self):
++        if self.chonk_comparison_core:
++            from vllm.models.kimi_k3.nvidia.kda_metadata import KimiK3KDAAttentionBackend
++
++            return KimiK3KDAAttentionBackend
++        return super().get_attn_backend()
++
++    def get_state_shape(self):
++        if self.chonk_comparison_core:
++            from vllm.models.kimi_k3.nvidia.kda import KimiK3DeltaAttention
++
++            return KimiK3DeltaAttention.get_state_shape(self)
++        return super().get_state_shape()
++
++    def get_state_dtype(self):
++        if self.chonk_comparison_core:
++            from vllm.models.kimi_k3.nvidia.kda import KimiK3DeltaAttention
++
++            return KimiK3DeltaAttention.get_state_dtype(self)
++        return super().get_state_dtype()
++
++    def _forward(self, **kwargs):
++        if self.chonk_comparison_core:
++            from vllm.models.kimi_k3.nvidia.kda import KimiK3DeltaAttention
++
++            return KimiK3DeltaAttention._forward(self, **kwargs)
++        return super()._forward(**kwargs)
++
+     def forward(  # type: ignore[override]
+         self,
+         positions: torch.Tensor,
+@@ -1122,14 +1185,21 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
+             bool(getattr(config, "linear_attn_output_gate_bias", True)),
+         )
+ 
++    supports_replayssm = True
++
+     @classmethod
+     def get_mamba_state_dtype_from_config(
+         cls,
+         vllm_config: VllmConfig,
+-    ) -> tuple[torch.dtype, torch.dtype]:
+-        return MambaStateDtypeCalculator.kda_state_dtype(
++    ) -> tuple[torch.dtype, ...]:
++        dtypes = MambaStateDtypeCalculator.kda_state_dtype(
+             vllm_config.model_config.dtype, vllm_config.cache_config.mamba_cache_dtype
+         )
++        if vllm_config.cache_config.use_kda_recoverssm:
++            return MambaStateDtypeCalculator.append_kda_recoverssm_record(
++                dtypes, vllm_config.model_config.dtype
++            )
++        return dtypes
+ 
+     @classmethod
+     def get_mamba_state_shape_from_config(
+@@ -1144,13 +1214,20 @@ class Apertus2KDAForCausalLM(Apertus2ForCausalLM, HasInnerState, IsHybrid):
+             if vllm_config.speculative_config
+             else 0
+         )
+-        return MambaStateShapeCalculator.kda_state_shape(
++        shapes = MambaStateShapeCalculator.kda_state_shape(
+             vllm_config.parallel_config.tensor_parallel_size,
+             num_heads,
+             head_dim,
+             conv_kernel_size=conv_kernel_size,
+             num_spec=num_spec,
+         )
++        if vllm_config.cache_config.use_kda_recoverssm:
++            return MambaStateShapeCalculator.append_kda_recoverssm_record(
++                shapes, num_heads, head_dim,
++                tp_world_size=vllm_config.parallel_config.tensor_parallel_size,
++                spec_query_len=1 + num_spec,
++            )
++        return shapes
+ 
+     @classmethod
+     def get_mamba_state_copy_func(
