@@ -8,7 +8,7 @@ pair_kind=${CHONK_PAIR:-mask}
 case "$pair_kind" in mask|replay) ;; *) exit 2 ;; esac
 resources=""
 if [[ "$pair_kind" == replay ]]; then
-    resources="--partition=normal --time=02:00:00 --job-name=chonk-kda-replay"
+    resources="--account=d_research_serving --partition=preemptable --time=01:30:00 --job-name=chonk-kda-replay"
 fi
 [[ "$edf" =~ ^/[a-zA-Z0-9_.:/-]+$ && "$dependency" =~ ^[0-9]+(:[0-9]+)*$ ]]
 [[ -z "$retry_job" || "$retry_job" =~ ^[0-9]+$ ]]
