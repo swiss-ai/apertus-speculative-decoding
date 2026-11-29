@@ -226,3 +226,21 @@ def test_greedy_compares_each_backend_to_itself_and_to_every_other_repeat(tmp_pa
         "left_top_two_logp_gap"
     ] == pytest.approx(0.03)
     assert '"X"' not in json.dumps(result)
+
+    reference = tmp_path / "plain-smoke" / "greedy"
+    new_run = tmp_path / "recover-run"
+    new_run.mkdir()
+    archived_reference = Path("/scratch/run-17/plain-smoke/greedy")
+    (new_run / "plain-reference.txt").write_text(str(archived_reference))
+    (new_run / "plain-reference.sha256").write_text(
+        "".join(
+            f"{REDUCE['digest'](f)}  {archived_reference / f.name}\n"
+            for f in reference.glob("*.json")
+        )
+    )
+    relocated = REDUCE["greedy_pairs"](new_run, reference)
+    assert relocated["external_plain_reference_run"] == "run-17"
+    assert relocated["within_backend"]["plain"] == result["within_backend"]["plain"]
+    (reference / "capture.json").write_text("{}")
+    with pytest.raises(ValueError, match="pinned manifest"):
+        REDUCE["greedy_pairs"](new_run, reference)

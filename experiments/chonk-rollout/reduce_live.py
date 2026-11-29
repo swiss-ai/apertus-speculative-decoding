@@ -377,16 +377,39 @@ def repeated_effect(pairs):
     }
 
 
-def greedy_pairs(root):
+def greedy_pairs(root, plain_reference=None):
     """Compare matched short generations with each backend's own repeat as a control."""
     arms, signatures, source_hashes = {}, set(), {}
+    reference_sha = root / "plain-reference.sha256"
+    ref_job = None
+    required = ("capture.json", "repeat-0.json", "repeat-1.json")
+    if reference_sha.exists():
+        original = Path((root / "plain-reference.txt").read_text().strip())
+        if original.name != "greedy" or original.parent.name != "plain-smoke":
+            raise ValueError("unrecognized external plain reference")
+        ref_job = original.parents[1].name
+        plain_reference = plain_reference or original
+        hashes = {name: digest(plain_reference / name) for name in required}
+        manifest = [line.split(maxsplit=1) for line in reference_sha.read_text().splitlines()]
+        if len(manifest) != 3 or {name: sha for sha, name in manifest} != {
+            str(original / name): sha for name, sha in hashes.items()
+        }:
+            raise ValueError("external plain capture differs from its pinned manifest")
+    elif plain_reference is not None:
+        raise ValueError("external plain capture has no pinned manifest")
     for label, dirname in (
         ("plain", "plain-smoke"),
         ("snapshot", "snapshot"),
         ("recover", "recover"),
     ):
-        d = root / dirname / "greedy"
-        if not (d / "capture.json").is_file():
+        d = (
+            plain_reference
+            if plain_reference is not None and label == "plain"
+            else root / dirname / "greedy"
+        )
+        files = [d / name for name in required]
+        source_hashes[label] = {p.name: digest(p) for p in files if p.is_file()}
+        if len(source_hashes[label]) != len(files):
             continue
         meta = read(d / "capture.json")
         signatures.add(
@@ -404,8 +427,6 @@ def greedy_pairs(root):
                 sort_keys=True,
             )
         )
-        files = [d / f for f in ("capture.json", "repeat-0.json", "repeat-1.json")]
-        source_hashes[label] = {p.name: digest(p) for p in files}
         arms[label] = [read(p) for p in files[1:]]
     if len(signatures) > 1:
         raise ValueError("unmatched greedy targets, sampling or prompts")
@@ -444,7 +465,12 @@ def greedy_pairs(root):
                 for i in range(2)
                 for j in range(2)
             }
-    return dict(source_files=source_hashes, within_backend=within, across_backends=across)
+    return dict(
+        external_plain_reference_run=ref_job,
+        source_files=source_hashes,
+        within_backend=within,
+        across_backends=across,
+    )
 
 
 def main():
@@ -452,6 +478,9 @@ def main():
     parser.add_argument("run", type=Path)
     parser.add_argument("new_output", type=Path)
     parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument(
+        "--plain-reference", type=Path, help="alternate copy of the pinned plain capture"
+    )
     args = parser.parse_args()
     arms = MODES[args.mode]
     deployments, commands, signatures = {}, {}, {}
@@ -465,6 +494,7 @@ def main():
         "inputs.sha256",
         "launch.sha256",
         "arm-status.txt",
+        "plain-reference.sha256",
     )
     result = dict(
         mode=args.mode,
@@ -546,7 +576,7 @@ def main():
             }
             data["masked_bracket_range"] = repeated_effect(data["masked_vs_unmasked"])
     if args.mode == "replay":
-        result["greedy_pairwise"] = greedy_pairs(args.run)
+        result["greedy_pairwise"] = greedy_pairs(args.run, args.plain_reference)
         result["matched_commands_and_bytes"] = bool(
             set(commands) == set(arms)
             and "--use-replayssm" in commands["recover"]

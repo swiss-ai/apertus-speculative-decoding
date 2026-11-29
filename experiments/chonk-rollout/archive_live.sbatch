@@ -41,6 +41,13 @@ for pair in "$@"; do
         tar cf - -- "${inputs[@]}" | gzip -1 > "$stage/raw.tar.gz"
         gzip -t "$stage/raw.tar.gz"
     fi
+    if [[ -s run-$id/plain-reference.sha256 ]]; then
+        reference=$(cat "run-$id/plain-reference.txt")
+        [[ $reference == "$source_root"/run-*/plain-smoke/greedy ]]
+        sha256sum -c --status "run-$id/plain-reference.sha256"
+        tar -C "$reference" -czf "$stage/referenced-plain.tar.gz" capture.json repeat-0.json repeat-1.json
+        gzip -t "$stage/referenced-plain.tar.gz"
+    fi
     cp "$work/reduce_live.py" "$work/archive_live.sbatch" "$stage/"
     /usr/bin/python3 "$stage/reduce_live.py" "$source_root/run-$id" "$stage/results.json" --mode "$mode"
     printf 'mode=%s\njob=%s\narchive_job=%s\nreducer_git=%s\n' "$mode" "$id" "$SLURM_JOB_ID" "${work##*/}" > "$stage/source.txt"
