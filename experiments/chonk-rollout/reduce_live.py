@@ -93,12 +93,20 @@ def drain_timing(samples, start, end):
         return None
     max_interval = 3.0  # The sampler sleeps one second and gives HTTP two seconds.
     covered = one = four = 0.0
+    active_coverage = 0.0
+    engine_seconds = Counter()
     suffix_start = last_nonempty = None
     previous = None
-    for t, active, queued in samples:
-        if active is None:
+    for t, counts, queued in samples:
+        if counts is None:
             previous = suffix_start = None
             continue
+        active = sum(counts)
+        per_engine = {"any_engine_one_to_four_running_s": any(1 <= v <= 4 for v in counts)}
+        for limit in (4, 8, 16):
+            per_engine[f"all_nonidle_engines_le_{limit}_with_no_waiting_s"] = (
+                queued == 0 and 0 < max(counts) <= limit
+            )
         if previous is not None:
             dt = t - previous[0]
             if dt <= 0:
@@ -107,6 +115,10 @@ def drain_timing(samples, start, end):
                 covered += dt
                 one += dt * (int(previous[1] <= 1) + int(active <= 1)) / 2
                 four += dt * (int(previous[1] <= 4) + int(active <= 4)) / 2
+                if previous[1] > 0 and active > 0:
+                    active_coverage += dt
+                    for name, state in per_engine.items():
+                        engine_seconds[name] += dt * (int(previous[2][name]) + int(state)) / 2
             else:
                 suffix_start = None
         if queued:
@@ -114,7 +126,7 @@ def drain_timing(samples, start, end):
             last_nonempty = t
         elif suffix_start is None:
             suffix_start = t
-        previous = t, active
+        previous = t, active, per_engine
     return dict(
         complete_four_engine_samples=len(complete),
         first_sample_s=complete[0][0] - start,
@@ -130,6 +142,8 @@ def drain_timing(samples, start, end):
         ),
         running_at_most_one_s=one,
         running_at_most_four_s=four,
+        per_engine_active_interval_s=active_coverage,
+        per_engine_occupancy_s=dict(engine_seconds),
     )
 
 
@@ -168,7 +182,9 @@ def scheduler(path, start, end, first_end):
                     waiting[engine] = value
             t = (sample["start"] + sample["end"]) / 2
             if running.keys() == waiting.keys() == all_engines:
-                timeline.append((t, sum(running.values()), sum(waiting.values())))
+                timeline.append(
+                    (t, tuple(running[str(i)] for i in range(4)), sum(waiting.values()))
+                )
             else:
                 timeline.append((t, None, None))
             if sample["end"] <= first_end and running:

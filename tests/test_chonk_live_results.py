@@ -123,15 +123,28 @@ def test_drain_timing_starts_the_empty_streak_after_last_queue_reappearance(tmp_
     assert result["running_at_most_one_s"] == pytest.approx(1.5)
     assert result["running_at_most_four_s"] == pytest.approx(3.5)
     assert result["covered_interval_s"] == pytest.approx(4.0)
+    assert result["per_engine_active_interval_s"] == pytest.approx(3.0)
+    occupancy = result["per_engine_occupancy_s"]
+    assert occupancy["any_engine_one_to_four_running_s"] == pytest.approx(2.5)
+    assert occupancy["all_nonidle_engines_le_4_with_no_waiting_s"] == pytest.approx(1.5)
+    assert occupancy["all_nonidle_engines_le_8_with_no_waiting_s"] == pytest.approx(2.0)
 
 
 def test_missing_scrapes_do_not_contribute_to_duration_or_empty_streak():
-    samples = [(1, 1, 0), (2, None, None), (3, 1, 0), (4, 1, 0), (10, 1, 0)]
+    active = (1, 0, 0, 0)
+    samples = [(1, active, 0), (2, None, None), (3, active, 0), (4, active, 0), (10, active, 0)]
     result = REDUCE["drain_timing"](samples, 0, 12)
     assert result["covered_interval_s"] == result["running_at_most_one_s"] == 1
     assert result["first_sample_of_final_queue_empty_streak_s"] == 10
     result = REDUCE["drain_timing"](samples + [(11, None, None)], 0, 12)
     assert result["first_sample_of_final_queue_empty_streak_s"] is None
+
+
+def test_per_engine_counts_distinguish_a_partly_empty_replica_from_a_drained_node():
+    result = REDUCE["drain_timing"]([(1, (4, 4, 3, 4), 0), (2, (20, 4, 0, 0), 0)], 0, 3)
+    assert result["running_at_most_four_s"] == 0
+    assert result["per_engine_occupancy_s"]["any_engine_one_to_four_running_s"] == 1
+    assert result["per_engine_occupancy_s"]["all_nonidle_engines_le_4_with_no_waiting_s"] == 0.5
 
 
 def test_incomplete_and_mismatched_cells_cannot_support_comparison(tmp_path):
