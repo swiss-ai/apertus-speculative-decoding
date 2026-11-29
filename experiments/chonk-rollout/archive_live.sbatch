@@ -19,7 +19,11 @@ cd "$source_root"
 for pair in "$@"; do
     id=${pair%:*}
     mode=${pair#*:}
-    [[ $id =~ ^[0-9]+$ && ($mode = baseline || $mode = replay || $mode = runner-control) ]]
+    [[ $id =~ ^[0-9]+$ ]]
+    case "$mode" in
+        baseline|replay|runner-control|raw-only) ;;
+        *) exit 2 ;;
+    esac
     destination="$archive/job-$id"
     if [[ -d $destination ]]; then
         (cd "$destination" && sha256sum -c --status SHA256SUMS)
@@ -48,8 +52,11 @@ for pair in "$@"; do
         tar -C "$reference" -czf "$stage/referenced-plain.tar.gz" capture.json repeat-0.json repeat-1.json
         gzip -t "$stage/referenced-plain.tar.gz"
     fi
-    cp "$work/reduce_live.py" "$work/archive_live.sbatch" "$stage/"
-    /usr/bin/python3 "$stage/reduce_live.py" "$source_root/run-$id" "$stage/results.json" --mode "$mode"
+    cp "$work/archive_live.sbatch" "$stage/"
+    if [[ $mode != raw-only ]]; then
+        cp "$work/reduce_live.py" "$stage/"
+        /usr/bin/python3 "$stage/reduce_live.py" "$source_root/run-$id" "$stage/results.json" --mode "$mode"
+    fi
     printf 'mode=%s\njob=%s\narchive_job=%s\nreducer_git=%s\n' "$mode" "$id" "$SLURM_JOB_ID" "${work##*/}" > "$stage/source.txt"
     (cd "$stage"; find . -maxdepth 1 -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$stage.manifest"
     mv -- "$stage.manifest" "$stage/SHA256SUMS"
