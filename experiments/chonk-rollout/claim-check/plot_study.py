@@ -37,10 +37,9 @@ def main():
         s, c = row["snapshot_s"], row["compact_s"]
         labels.append(row["label"])
         upper.plot([s, c], [y, y], color="#b4c3c4", zorder=1, lw=2)
-        for x, color, marker, offset, align in (
-            (c, compact, "o", -8, "right"),
-            (s, snap, "s", 8, "left"),
-        ):
+        points = sorted(((c, compact, "o"), (s, snap, "s")))
+        for idx, (x, color, marker) in enumerate(points):
+            offset, align = (-8, "right") if idx == 0 else (8, "left")
             upper.scatter(x, y, c=color, marker=marker, s=48, zorder=2)
             upper.annotate(
                 f"{x:.1f}",
