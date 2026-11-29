@@ -128,3 +128,18 @@ def test_deployment_gauge_excludes_idle_and_keeps_capacity_separate(tmp_path):
         "peak_waiting": 29,
         "first_multi_request_sample": {"running": 35, "waiting": 29},
     }
+
+
+def test_seeded_sequence_agreement_is_reported_as_counts():
+    one = dict(
+        passed=True, input_identity="same", group_s=12, generated_tokens=3, tokens_per_s=0.25
+    )
+    two = dict(
+        passed=True, input_identity="same", group_s=10, generated_tokens=3, tokens_per_s=0.30
+    )
+    comparison = REDUCE["ratios"](
+        one, two, {1: (1, b"a"), 2: (2, b"x")}, {1: (1, b"a"), 2: (2, b"y")}
+    )
+    assert comparison["same_seed_identical_outputs"] == 1
+    assert comparison["same_seed_equal_lengths"] == 2
+    assert comparison["wall_delta_s"] == -2

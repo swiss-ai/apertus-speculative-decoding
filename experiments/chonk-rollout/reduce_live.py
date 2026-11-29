@@ -151,7 +151,7 @@ def serving_log(path):
     return records
 
 
-def load_cell(directory):
+def load_cell(directory, signatures=None):
     fields = (
         "metadata.json",
         "probes.json",
@@ -178,6 +178,9 @@ def load_cell(directory):
         for line in stream:
             r = json.loads(line)
             ids = r.pop("output_ids")
+            if signatures is not None:
+                payload = json.dumps(ids, separators=(",", ":")).encode("ascii")
+                signatures[r["seed"]] = len(ids), hashlib.sha256(payload).digest()
             hits = sum(i in allow for i in ids)
             if hits != r["forbidden_count"] or len(ids) != r["completion_tokens"]:
                 raise ValueError("raw token/forbidden count mismatch")
@@ -278,17 +281,23 @@ def load_cell(directory):
     return result
 
 
-def ratios(first, second):
+def ratios(first, second, left=None, right=None):
     if not all(r.get("passed") for r in (first, second)):
         return None
     if first["input_identity"] != second["input_identity"]:
         raise ValueError("workload, tokenizer or sampling contract differs between compared cells")
-    return dict(
+    contrast = dict(
         wall_delta_s=second["group_s"] - first["group_s"],
         wall_ratio=second["group_s"] / first["group_s"],
         throughput_ratio=second["tokens_per_s"] / first["tokens_per_s"],
         output_tokens_ratio=second["generated_tokens"] / first["generated_tokens"],
     )
+    if left is not None and right is not None:
+        if left.keys() != right.keys():
+            raise ValueError("paired cells use different seeds")
+        contrast["same_seed_equal_lengths"] = sum(left[k][0] == right[k][0] for k in left)
+        contrast["same_seed_identical_outputs"] = sum(left[k][1] == right[k][1] for k in left)
+    return contrast
 
 
 def repeated_effect(pairs):
@@ -307,7 +316,7 @@ def main():
     parser.add_argument("--mode", choices=["baseline", "replay"], required=True)
     args = parser.parse_args()
     arms = BASELINE if args.mode == "baseline" else REPLAY
-    deployments, commands = {}, {}
+    deployments, commands, signatures = {}, {}, {}
     run_files = (
         "image.sha256",
         "target.sha256",
@@ -326,7 +335,8 @@ def main():
     )
     for arm, names in arms.items():
         directory = args.run / arm
-        cells = {name: load_cell(directory / name) for name in names}
+        signatures[arm] = {name: {} for name in names}
+        cells = {name: load_cell(directory / name, signatures[arm][name]) for name in names}
         arm_files = (
             "serve-command.sh",
             "serve.log",
@@ -347,9 +357,17 @@ def main():
             data["explicit_kv_cache_memory_bytes"] = (
                 int(cmd[cmd.index(flag) + 1]) if flag in cmd else None
             )
+        masked = [name for name in names if name.endswith("-on")]
+        first, second = masked
+        data["same_mode_repeat"] = ratios(
+            cells[first], cells[second], signatures[arm][first], signatures[arm][second]
+        )
         if args.mode == "baseline":
             data["masked_vs_unmasked"] = {
-                name: ratios(cells["2-off"], cells[name]) for name in ("1-on", "3-on")
+                name: ratios(
+                    cells["2-off"], cells[name], signatures[arm]["2-off"], signatures[arm][name]
+                )
+                for name in ("1-on", "3-on")
             }
             data["masked_bracket_range"] = repeated_effect(data["masked_vs_unmasked"])
     if args.mode == "replay":
@@ -363,11 +381,17 @@ def main():
         )
         if result["matched_commands_and_bytes"]:
             base, alt = (deployments[a]["cells"] for a in ("snapshot", "recover"))
-            result["compact_vs_snapshot"] = {k: ratios(base[k], alt[k]) for k in arms["snapshot"]}
+            result["compact_vs_snapshot"] = {
+                k: ratios(base[k], alt[k], signatures["snapshot"][k], signatures["recover"][k])
+                for k in arms["snapshot"]
+            }
             result["compact_vs_snapshot_range"] = repeated_effect(result["compact_vs_snapshot"])
     else:
         plain, spec = (deployments[a]["cells"] for a in ("plain", "dspark-k3"))
-        result["snapshot_vs_plain"] = {k: ratios(plain[k], spec[k]) for k in arms["plain"]}
+        result["snapshot_vs_plain"] = {
+            k: ratios(plain[k], spec[k], signatures["plain"][k], signatures["dspark-k3"][k])
+            for k in arms["plain"]
+        }
     args.new_output.parent.mkdir(parents=True, exist_ok=True)
     with args.new_output.open("x") as f:
         json.dump(result, f, indent=2, sort_keys=True, allow_nan=False)
