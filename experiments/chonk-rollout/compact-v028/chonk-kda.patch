@@ -152,7 +152,16 @@ index 94fa7ec..b6c384d 100644
      def get_mamba_state_copy_func(
 --- a/vllm/models/kimi_k3/nvidia/kda_metadata.py
 +++ b/vllm/models/kimi_k3/nvidia/kda_metadata.py
-@@ -372,8 +372,12 @@
+@@ -304,6 +304,8 @@
+         device: torch.device,
+     ) -> None:
+         super().__init__(kv_cache_spec, layer_names, vllm_config, device)
++        # The v0.28 GDN builder consumes layer_names without retaining it.
++        self.layer_names = tuple(layer_names)
+         self.use_recoverssm = vllm_config.cache_config.use_kda_recoverssm
+         self.spec_state_slots = 1 if self.use_recoverssm else self.num_spec + 1
+         self.recoverssm_num_accepted_tokens: torch.Tensor | None = None
+@@ -372,8 +374,12 @@
              if self.use_recoverssm:
                  assert m.is_prefilling is not None
                  assert m.is_prefilling.device.type == "cpu"
