@@ -5,7 +5,7 @@ umask 077
 ulimit -c 0
 run=$(realpath "$1")
 arm=$2
-case "$arm" in plain|dspark-k3|plain-smoke|snapshot|recover) ;; *) exit 2 ;; esac
+case "$arm" in plain|dspark-k3|plain-smoke|snapshot|recover|admission-plain|admission-k[3457]) ;; *) exit 2 ;; esac
 out="$run/$arm"
 mkdir "$out"
 root=/iopsstor/scratch/cscs/$USER/chonk-v02-masked
@@ -54,8 +54,10 @@ vllm serve --help=all > "$out/serve-help.txt" 2>&1
 if grep -q -- '--enable-per-request-metrics' "$out/serve-help.txt"; then
     cmd+=(--enable-per-request-metrics)
 fi
-if [[ "$arm" == dspark-k3 || "$arm" == snapshot || "$arm" == recover ]]; then
-    cmd+=(--speculative-config "{\"method\":\"dspark\",\"model\":\"$drafter\",\"num_speculative_tokens\":3}")
+if [[ "$arm" == dspark-k3 || "$arm" == snapshot || "$arm" == recover || "$arm" == admission-k* ]]; then
+    depth=3
+    if [[ "$arm" == admission-k* ]]; then depth=${arm#admission-k}; fi
+    cmd+=(--speculative-config "{\"method\":\"dspark\",\"model\":\"$drafter\",\"num_speculative_tokens\":$depth}")
 fi
 if [[ "$arm" == snapshot || "$arm" == recover ]]; then
     cmd+=(--additional-config '{"chonk_kda_matched_core":true}' --mamba-backend triton
@@ -63,6 +65,7 @@ if [[ "$arm" == snapshot || "$arm" == recover ]]; then
     [[ "$arm" == snapshot ]] || cmd+=(--use-replayssm)
     python3 "$run/launch/compact-v028/check_layout.py" "$target/config.json" > "$out/layout.json"
 fi
+if [[ "$arm" == admission-* ]]; then cmd+=(--kv-cache-memory-bytes 17179869184); fi
 printf '%q ' "${cmd[@]}" > "$out/serve-command.sh"
 printf '\n' >> "$out/serve-command.sh"
 env | grep -E '^(NCCL_NET_PLUGIN|VLLM_CACHE_ROOT|VLLM_ENGINE_READY_TIMEOUT_S|PYTHONPATH|HF_HUB_OFFLINE|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|TORCH_EXTENSIONS_DIR|TORCH_HOME|CUDA_CACHE_PATH|PIP_CACHE_DIR)=' > "$out/serve-environment.txt"
@@ -81,6 +84,11 @@ done
 curl -fsS --max-time 5 http://127.0.0.1:8000/health >/dev/null
 curl -fsS http://127.0.0.1:8000/v1/models > "$out/served-models.json"
 date -u --iso-8601=seconds > "$out/ready-time.txt"
+if [[ "$arm" == admission-* ]]; then
+    python3 "$run/launch/admission_window.py" --target "$target" --prompts "$run/prompts.json" --output "$out/window"
+    date -u --iso-8601=seconds > "$out/complete-time.txt"
+    exit 0
+fi
 cells=(1-on 2-off 3-on)
 if [[ "$arm" == snapshot || "$arm" == recover || "$arm" == plain-smoke ]]; then
     label=$arm
