@@ -16,7 +16,7 @@ wheel=$(find "$SCORE_DIR" -maxdepth 1 -name "tokenizers*manylinux2014_${arch}.wh
 test -f "$wheel"
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
-/usr/bin/python3 -m zipfile -e "$wheel" "$tmp"
+/usr/bin/python3.11 -m zipfile -e "$wheel" "$tmp"
 export PYTHONPATH="$tmp" TOKENIZERS_PARALLELISM=false
 tokenizer="$root/checkpoints/chonk-lc-16k-v0.2-iter_0018315/tokenizer.json"
 printf 'commit=%s\njob=%s\nnode=%s\n' "$SCORE_SHA" "$SLURM_JOB_ID" "$(hostname)" > "$out/deployment.txt"
@@ -31,7 +31,7 @@ for id in "$@"; do
         cell=${summary%/summary.json}
         arm_dir=${cell%/*}
         name=${arm_dir##*/}-${cell##*/}
-        /usr/bin/python3 "$SCORE_DIR/score.py" cell "$cell" "$run/prompts.json" "$tokenizer" "$out/$id/$name.json"
+        /usr/bin/python3.11 "$SCORE_DIR/score.py" cell "$cell" "$run/prompts.json" "$tokenizer" "$out/$id/$name.json"
         count=$((count+1))
     done
     printf '%s %d\n' "$id" "$count" >> "$out/scored.txt"
