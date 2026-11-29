@@ -69,20 +69,41 @@ def main() -> None:
     parser.add_argument("--controlled", type=Path, required=True)
     parser.add_argument("--nov5", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--slices", nargs="*", help="the measured subset; controlled groups use the same slices"
+    )
     args = parser.parse_args()
     suite = task_speed.load_suite(args.live / "suite.yaml")
+    if args.slices:
+        suite["slices"] = [s for s in suite["slices"] if s["label"] in set(args.slices)]
+        assert len(suite["slices"]) == len(set(args.slices)), "unknown slice"
     found = windows(args.live)
     plain = args.live / found["P"]["name"]
     controlled = json.loads((args.controlled / "k-grid-results.json").read_text())
-    c_groups = {(g["group"], g["concurrency"]): g["k"] for g in controlled["groups"]}
+    measured = {s["label"] for s in suite["slices"]}
     c_rows = {
         int(k): {(r["slice"], r["concurrency"]): r for r in v["rows"]}
         for k, v in controlled["per_k"].items()
     }
-    result = {"suite": suite["name"], "windows": found, "per_k": {}, "groups": []}
-    groups = {}
+    result = {
+        "suite": suite["name"],
+        "slices": sorted(measured),
+        "windows": found,
+        "per_k": {},
+        "groups": [],
+    }
+    groups, c_groups = {}, {}
     for k in KS:
         name = f"K{k}"
+        # Controlled reference over exactly the measured slices (equal weight, as live).
+        c_groups[k] = group_rows([
+            {**r, "pairs": [{"plain_tokens_s": 1.0, "dspark_tokens_s": 1.0}]}
+            for r in controlled["per_k"][str(k)]["rows"] if r["slice"] in measured
+        ])  # fmt: skip
+        if name not in found:  # window skipped (time cap)
+            groups[k] = {}
+            result["per_k"][str(k)] = {"rows": [], "missing": [], "rejected": [], "skipped": True}
+            continue
         cells = task_speed.cell_rows(
             suite, {"live": {"plain": plain, "dspark": args.live / found[name]["name"]}},
             MATCH, guarded=True,
@@ -102,7 +123,7 @@ def main() -> None:
             entry = {"group": group, "concurrency": c, "k": {}}
             for k in KS:
                 live = groups[k].get((group, c))
-                ref = c_groups[(group, c)][str(k)]
+                ref = c_groups[k][(group, c)]
                 entry["k"][str(k)] = {
                     **(live or {}),
                     "controlled_speedup": ref["speedup"],
@@ -117,6 +138,7 @@ def main() -> None:
             result["groups"].append(entry)
     # Anchors: K3 and the plain window against the 2026-11-05 live campaign (gateway route).
     nov5 = json.loads((args.nov5 / "paired-results.json").read_text())["live"]["rows"]
+    nov5 = [r for r in nov5 if r["slice"] in measured]
     nov5_rows = {(r["slice"], r["concurrency"]): r for r in nov5}
     nov5_groups = group_rows(nov5)
     anchors = []
