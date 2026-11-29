@@ -22,8 +22,9 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def rates(text):
-    pos = [0] * 3
+def rates(text, depth=3):
+    offered = [0] * depth
+    taken = [0] * depth
     n_drafts = attempted = accepted = 0
     for line in text.splitlines():
         name = line.split("{", 1)[0]
@@ -33,10 +34,52 @@ def rates(text):
             attempted += int(float(line.rsplit(" ", 1)[1]))
         elif name == "vllm:spec_decode_num_accepted_tokens_total":
             accepted += int(float(line.rsplit(" ", 1)[1]))
-        elif name == "vllm:spec_decode_num_accepted_tokens_per_pos_total":
+        elif name in (
+            "vllm:spec_decode_num_draft_tokens_per_pos_total",
+            "vllm:spec_decode_num_accepted_tokens_per_pos_total",
+        ):
             index = int(re.search(r'position="([0-9]+)"', line)[1])
-            pos[index] += int(float(line.rsplit(" ", 1)[1]))
-    return [n_drafts, attempted, accepted, *pos]
+            if index >= depth:
+                raise ValueError(f"Draft counter position {index} exceeds configured depth {depth}")
+            counts = taken if "accepted" in name else offered
+            counts[index] += int(float(line.rsplit(" ", 1)[1]))
+    return [n_drafts, attempted, accepted, *offered, *taken]
+
+
+def draft_statistics(before, after, depth, *, plain=False):
+    drafts, attempted, accepted, *positions = [
+        b - a for a, b in zip(rates(before, depth), rates(after, depth), strict=True)
+    ]
+    offered, taken = positions[:depth], positions[depth:]
+
+    def histogram(cumulative):
+        counts = [drafts, *cumulative, 0]
+        return [a - b for a, b in zip(counts[:-1], counts[1:], strict=True)]
+
+    verified_hist = histogram(offered)
+    accepted_hist = histogram(taken)
+    if not plain:
+        if drafts <= 0 or offered[-1] <= 0:
+            raise ValueError("No observed verification at the configured depth")
+        if (
+            attempted != sum(offered)
+            or accepted != sum(taken)
+            or min(min(verified_hist), min(accepted_hist)) < 0
+            or any(a > b for a, b in zip(taken, offered, strict=True))
+        ):
+            raise ValueError("Inconsistent draft and acceptance counters")
+
+    return dict(
+        configured_depth=depth,
+        draft_steps=drafts,
+        draft_tokens=attempted,
+        accepted_tokens=accepted,
+        verified_depth_histogram=verified_hist,
+        accepted_prefix_hist=accepted_hist,
+        shortened_draft_steps=drafts - offered[-1],
+        all_drafts_configured_depth=verified_hist[-1] == drafts if drafts else None,
+        all_drafts_three_tokens=depth >= 3 and verified_hist[3] == drafts if drafts else None,
+    )
 
 
 def capture(args):
@@ -101,27 +144,15 @@ def capture(args):
     time.sleep(12)
     after = get(args.base_url + "/metrics").decode()
     (args.output / "after.prom").write_text(after)
-    n, attempted, accepted, a1, a2, a3 = [
-        b - a for a, b in zip(rates(before), rates(after), strict=True)
-    ]
-    if args.arm != "plain" and not (n >= a1 >= a2 >= a3 and n > 0 and accepted == a1 + a2 + a3):
-        raise ValueError("Missing or inconsistent draft counters")
-    if args.arm != "plain" and (attempted > args.depth * n or any([a1, a2, a3][args.depth :])):
-        raise ValueError("Observed proposals outside the configured fixed depth")
     meta = dict(
         arm=args.arm,
         round=args.round,
-        configured_depth=args.depth,
-        all_drafts_configured_depth=attempted == args.depth * n if n else None,
         prompts_sha256=sha(args.prompts),
         target_config_sha256=sha(args.target / "config.json"),
         tokenizer_sha256=sha(tok_path),
         sampling=body_params,
         repeats=len(rows),
-        draft_steps=n,
-        draft_tokens=attempted,
-        accepted_prefix_hist=[n - a1, a1 - a2, a2 - a3, a3],
-        all_drafts_three_tokens=attempted == 3 * n if n else None,
+        **draft_statistics(before, after, args.depth, plain=args.arm == "plain"),
     )
     (args.output / "capture.json").write_text(json.dumps(meta, indent=2) + "\n")
 
@@ -144,6 +175,8 @@ def compare(args):
     for k in fields:
         if any(meta[k] != captures[0][0][k] for meta, _ in captures):
             raise ValueError(f"Unmatched capture field {k}")
+    if len({meta.get("configured_depth", 3) for meta, _ in captures if meta["arm"] != "plain"}) > 1:
+        raise ValueError("Unmatched speculative depth between snapshot and replay")
     reference = captures[0][1][0]
     report = {
         "scope": "two greedy repeats on 16 common prompts, up to 64 tokens",
@@ -188,6 +221,17 @@ def compare(args):
             draft_tokens=meta["draft_tokens"],
             accepted_prefix_hist=meta["accepted_prefix_hist"],
             all_drafts_three_tokens=meta["all_drafts_three_tokens"],
+            **{
+                key: meta.get(key)
+                for key in (
+                    "configured_depth",
+                    "draft_steps",
+                    "accepted_tokens",
+                    "verified_depth_histogram",
+                    "shortened_draft_steps",
+                    "all_drafts_configured_depth",
+                )
+            },
         )
     report["greedy_passed"] = all(
         not value["first_divergences"] for value in report["arms"].values()
@@ -209,7 +253,7 @@ if __name__ == "__main__":
     cli.add_argument("--target", type=Path, required=True)
     cli.add_argument("--prompts", type=Path, required=True)
     cli.add_argument("--round", type=int, default=6)
-    cli.add_argument("--depth", type=int, default=3, choices=(1, 2, 3))
+    cli.add_argument("--depth", type=int, default=3, choices=(1, 2, 3, 5, 7))
     cli.add_argument("--arm", choices=("plain", "snapshot", "recover"), required=True)
     cli.add_argument("--output", type=Path, required=True)
     cli = actions.add_parser("compare")

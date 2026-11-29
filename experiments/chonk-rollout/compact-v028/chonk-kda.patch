@@ -1,5 +1,5 @@
 diff --git a/vllm/config/vllm.py b/vllm/config/vllm.py
-index 19b6844..ec084fd 100644
+index 19b6844..9f10c2e 100644
 --- a/vllm/config/vllm.py
 +++ b/vllm/config/vllm.py
 @@ -2566,12 +2566,19 @@ class VllmConfig:
@@ -9,9 +9,9 @@ index 19b6844..ec084fd 100644
 +        if (
 +            self.model_config is not None
 +            and self.model_config.architecture == "Apertus2KDAForCausalLM"
-+            and (not self.cache_config.use_kda_recoverssm or self.num_speculative_tokens not in (1, 2, 3))
++            and self.num_speculative_tokens not in (1, 2, 3, 5, 7)
 +        ):
-+            raise ValueError("The Chonk replay experiment requires fixed k in {1, 2, 3}")
++            raise ValueError("The Chonk replay experiment requires fixed k in {1, 2, 3, 5, 7}")
          if self.cache_config.use_kda_recoverssm:
              if self.model_config is not None and self.model_config.architecture not in (
 +                "Apertus2KDAForCausalLM",
@@ -24,7 +24,7 @@ index 19b6844..ec084fd 100644
                  raise ValueError(
                      "RecoverSSM supports bfloat16/float32 "
 diff --git a/vllm/model_executor/models/apertus2.py b/vllm/model_executor/models/apertus2.py
-index 94fa7ec..b6c384d 100644
+index 94fa7ec..7812cc6 100644
 --- a/vllm/model_executor/models/apertus2.py
 +++ b/vllm/model_executor/models/apertus2.py
 @@ -561,6 +561,41 @@ class Apertus2KDAAttention(KimiGatedDeltaNetAttention):
@@ -42,7 +42,7 @@ index 94fa7ec..b6c384d 100644
 +            if (
 +                not current_platform.is_cuda()
 +                or not vllm_config.use_v2_model_runner
-+                or vllm_config.num_speculative_tokens not in (1, 2, 3)
++                or vllm_config.num_speculative_tokens not in (1, 2, 3, 5, 7)
 +                or vllm_config.cache_config.enable_prefix_caching
 +                or vllm_config.cache_config.mamba_cache_mode != "none"
 +                or vllm_config.parallel_config.tensor_parallel_size != 1
@@ -54,7 +54,7 @@ index 94fa7ec..b6c384d 100644
 +            ):
 +                raise ValueError(
 +                    "Chonk matched KDA requires v0.2 head-wise bounded BF16 inputs, "
-+                    "TP1/PP1 NVIDIA V2 runner, fixed k in {1, 2, 3}, cache mode none, prefix off"
++                    "TP1/PP1 NVIDIA V2 runner, fixed k in {1, 2, 3, 5, 7}, cache mode none, prefix off"
 +                )
 +            self.spec_query_len = 1 + vllm_config.num_speculative_tokens
 +            self.kda_prefill_backend = "triton"

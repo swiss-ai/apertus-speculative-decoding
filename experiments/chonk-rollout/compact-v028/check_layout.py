@@ -64,7 +64,7 @@ def check(config, compact, depth=3):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_config", type=Path)
-    parser.add_argument("--depth", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument("--depth", type=int, choices=(1, 2, 3, 5, 7), default=3)
     args = parser.parse_args()
     cfg = json.loads(args.model_config.read_text())
     print(

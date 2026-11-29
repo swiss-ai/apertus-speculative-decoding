@@ -13,7 +13,7 @@ from vllm.model_executor.models.apertus2 import Apertus2KDAAttention, Apertus2KD
 from vllm.models.kimi_k3.nvidia.ops.recoverssm import KDARecoverSSMCommitContext
 
 
-def check(root):
+def check(root, depth=3):
     hf = SimpleNamespace(**json.loads((root / "config.json").read_text()))
     cache = SimpleNamespace(
         use_kda_recoverssm=True,
@@ -26,9 +26,9 @@ def check(root):
     cfg = SimpleNamespace(
         model_config=model,
         cache_config=cache,
-        speculative_config=SimpleNamespace(num_speculative_tokens=3),
+        speculative_config=SimpleNamespace(num_speculative_tokens=depth),
         parallel_config=SimpleNamespace(tensor_parallel_size=1),
-        num_speculative_tokens=3,
+        num_speculative_tokens=depth,
     )
     shapes = Apertus2KDAForCausalLM.get_mamba_state_shape_from_config(cfg)
     dtypes = Apertus2KDAForCausalLM.get_mamba_state_dtype_from_config(cfg)
@@ -54,8 +54,9 @@ def check(root):
             torch.empty((2, *shape), dtype=dt) for shape, dt in zip(shapes, dtypes, strict=True)
         )
         layers.append(layer)
-    ctx = KDARecoverSSMCommitContext.create(layers, spec_query_len=4, max_num_reqs=256)
+    ctx = KDARecoverSSMCommitContext.create(layers, spec_query_len=depth + 1, max_num_reqs=256)
     assert ctx.conv_history_len == 3 and ctx.lower_bound == -5.0
+    assert ctx.spec_query_len == depth + 1
     assert ctx.A_log.shape == (31, 28) and ctx.dt_bias.shape == (31, 28, 128)
     for i, layer in enumerate(layers):
         assert ctx.state_base_addrs[i].item() == layer.kv_cache[1].data_ptr()
@@ -79,5 +80,6 @@ def check(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path)
+    parser.add_argument("--depth", type=int, choices=(1, 2, 3, 5, 7), default=3)
     args = parser.parse_args()
-    print(json.dumps(check(args.target), indent=2))
+    print(json.dumps(check(args.target, args.depth), indent=2))

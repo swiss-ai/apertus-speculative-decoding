@@ -20,14 +20,45 @@ def test_counter_aggregation_preserves_dp_replica_and_draft_position():
             f'vllm:spec_decode_num_draft_tokens_total{{engine="{rank}"}} 27.0\n'
             f'vllm:spec_decode_num_accepted_tokens_total{{engine="{rank}"}} 13.0\n'
             + "\n".join(
-                f"vllm:spec_decode_num_accepted_tokens_per_pos_total"
+                f"vllm:spec_decode_num_{kind}_tokens_per_pos_total"
                 f'{{engine="{rank}",position="{i}"}} {v}.0'
-                for i, v in enumerate([7, 5, 1])
+                for kind, counts in (("draft", [9, 9, 9]), ("accepted", [7, 5, 1]))
+                for i, v in enumerate(counts)
             )
             for rank in range(4)
         ]
     )
-    assert smoke.rates(metrics) == [36, 108, 52, 28, 20, 4]
+    assert smoke.rates(metrics) == [36, 108, 52, 36, 36, 36, 28, 20, 4]
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3, 5, 7])
+def test_fixed_depth_histogram_includes_shortened_events(depth):
+    metrics = "\n".join(
+        [
+            'vllm:spec_decode_num_drafts_total{engine="0"} 3',
+            f'vllm:spec_decode_num_draft_tokens_total{{engine="0"}} {2 * depth - 1}',
+            f'vllm:spec_decode_num_accepted_tokens_total{{engine="0"}} {depth}',
+        ]
+        + [
+            f'vllm:spec_decode_num_{kind}_tokens_per_pos_total{{position="{i}"}} {value}'
+            for i in range(depth)
+            for kind, value in (("draft", 1 if i == depth - 1 else 2), ("accepted", 1))
+        ]
+    )
+    report = smoke.draft_statistics("", metrics, depth)
+    assert report["draft_steps"] == 3
+    assert report["shortened_draft_steps"] == 2
+    assert report["accepted_prefix_hist"] == [2, *([0] * (depth - 1)), 1]
+    assert report["verified_depth_histogram"][-2:] == ([2, 1] if depth == 1 else [1, 1])
+    assert report["all_drafts_configured_depth"] is False
+    with pytest.raises(ValueError, match="exceeds configured depth"):
+        smoke.rates(metrics, depth - 1)
+    impossible = metrics.replace(
+        f'accepted_tokens_per_pos_total{{position="{depth - 1}"}} 1',
+        f'accepted_tokens_per_pos_total{{position="{depth - 1}"}} 2',
+    )
+    with pytest.raises(ValueError, match="Inconsistent"):
+        smoke.draft_statistics("", impossible, depth)
 
 
 @pytest.mark.parametrize("modified", [False, True])
