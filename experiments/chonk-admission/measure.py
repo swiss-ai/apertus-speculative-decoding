@@ -144,6 +144,17 @@ def plot(data, dest):
                     color=color,
                     label=f"Engine {rank}" if i == 0 else None,
                 )
+        medians = [v.get("running_median") for v in arm["ranks"].values()]
+        if medians[0] is not None and len(set(medians)) == 1:
+            ax.annotate(
+                f"{medians[0]:g}",
+                (i, medians[0]),
+                xytext=(0, 7),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=9,
+            )
     ax.axhline(64, color="#555555", ls="--", lw=1, label="64 offered")
     ax.set(
         xticks=range(len(DEPTHS)),
