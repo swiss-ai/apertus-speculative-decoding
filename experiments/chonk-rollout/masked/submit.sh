@@ -9,7 +9,8 @@ retry_job=${3:-}
 sha=$(git rev-parse HEAD)
 branch=$(git branch --show-current)
 [[ "$branch" =~ ^[a-zA-Z0-9_./-]+$ ]]
-paths=(experiments/chonk-rollout/masked experiments/chonk-rollout/masked_round.py)
+paths=(experiments/chonk-rollout/masked experiments/chonk-rollout/masked_round.py
+       experiments/chonk-rollout/import-vllm028.sh)
 git diff --quiet HEAD -- "${paths[@]}"
 git archive "$sha" "${paths[@]}" | ssh clariden1 "
 set -eu

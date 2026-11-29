@@ -16,7 +16,7 @@ mkdir "$run" "$run/launch"
 cd "$run"
 printf 'branch=%s\ncommit=%s\njob=%s\nnode=%s\n' "$CHONK_BRANCH" "$CHONK_SOURCE" "$SLURM_JOB_ID" "$(hostname)" > launch.txt
 cp "$source"/experiments/chonk-rollout/masked/{serve-arm.sh,paired.sbatch,stage.sbatch,submit.sh} "$run/launch/"
-cp "$source/experiments/chonk-rollout/masked_round.py" "$handover/launcher/apertus2_overlay.sh" "$run/launch/"
+cp "$source/experiments/chonk-rollout/import-vllm028.sh" "$source/experiments/chonk-rollout/masked_round.py" "$handover/launcher/apertus2_overlay.sh" "$run/launch/"
 cp "$CHONK_EDF" "$run/environment.toml"
 cp "$handover/prompts/dapo_round_prompts_high.json" "$run/prompts.json"
 cp "$handover"/overlay*.tar.gz "$run/overlay.tar.gz"
@@ -29,6 +29,11 @@ find overlay_vllm0.28.0_apertus2 -type f -print0 | sort -z | xargs -0 sha256sum 
 scontrol show job "$SLURM_JOB_ID" > slurm.txt
 nvidia-smi -q > gpus.txt
 image=$(awk -F'"' '/^[[:space:]]*image[[:space:]]*=/ {print $2; exit}' environment.toml)
+if [[ "$image" = /* && ! -f "$image" ]]; then
+    echo "Materializing the pinned vLLM base on $(hostname) at $(date -u --iso-8601=seconds)"
+    bash "$run/launch/import-vllm028.sh" "/iopsstor/scratch/cscs/$USER/chonk-v02-images" > "$run/import.log" 2>&1
+    echo "Container ready at $(date -u --iso-8601=seconds)"
+fi
 if [[ -f "$image" ]]; then
     sha256sum "$image" > image.sha256 &
     hashpid=$!
