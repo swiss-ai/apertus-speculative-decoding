@@ -1,0 +1,37 @@
+{
+  "study": "Chonk SFT v0.2 historical TTFT sensitivity",
+  "git_branch": "analysis/chonk-v02-critical-path",
+  "base_commit": "aa192099d1e62185568d50fcced9c040885ec534",
+  "analysis_commit": "59f32eec4db1dbd8357ac9dc1b0359a6fadd0134",
+  "analysis_sha256": "6398fe2f2be485b7655b884932a036af7e93d939f32e34bf4a547d0bae5eee17",
+  "handover": "/capstor/store/cscs/swissai/infra01/speculative-decoding/Chonk_DAPO_rollout_traces_2026-11",
+  "system": "CSCS Clariden",
+  "partition": "xfer",
+  "jobs": [
+    {
+      "id": 4065377,
+      "node": "nid001154",
+      "state": "FAILED",
+      "seconds": 1,
+      "cause": "AArch64 Python selected on x86 transfer node; result directory was never created."
+    },
+    {
+      "id": 4065386,
+      "node": "nid001306",
+      "state": "COMPLETED",
+      "seconds": 40,
+      "cpus": 1,
+      "python": "/usr/bin/python3 3.6.15"
+    }
+  ],
+  "gpu_hours": 0,
+  "command": "/usr/bin/python3 trace_headroom.py \"$HANDOVER\" \"run-$SLURM_JOB_ID\"",
+  "control": "All arms high-thinking; same target v0.2 iteration 18,315, FP8 KV, prefix caching off; original request timing and continuation per arm. Historical masked plain and unmasked speculative on different deployments.",
+  "figure": {
+    "script": "experiments/chonk-rollout/plot_trace_headroom.py",
+    "sha256": "9b46094ee0dba95e2862a50ce7c04cd4e0b501f6628444e26647106f95ca1ef8",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.2",
+    "python": "3.13.5"
+  }
+}
