@@ -23,7 +23,7 @@ export CUDA_CACHE_PATH="$cache/cuda" PIP_CACHE_DIR="$cache/pip"
 mkdir -p "$FLASHINFER_WORKSPACE_BASE/.cache/flashinfer" "$VLLM_CACHE_ROOT" "$TRITON_CACHE_DIR" \
     "$TORCHINDUCTOR_CACHE_DIR" "$TORCH_EXTENSIONS_DIR" "$CUDA_CACHE_PATH"
 unset NCCL_NET
-export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800
+export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800 VLLM_NO_USAGE_STATS=1
 export PYTHONUNBUFFERED=1
 python3 -c 'import vllm; assert vllm.__version__.split("+")[0] == "0.28.0", vllm.__version__'
 if [[ "$arm" == snapshot || "$arm" == recover ]]; then
@@ -92,10 +92,10 @@ if [[ "$arm" == snapshot || "$arm" == recover || "$arm" == plain-smoke ]]; then
         date -u --iso-8601=seconds > "$out/complete-time.txt"
         exit 0
     fi
-    if [[ "$arm" == recover ]]; then
+    if [[ "$arm" == snapshot ]]; then
         gate=0
-        python3 "$tools/greedy_smoke.py" compare --plain "$run/plain-smoke/greedy" \
-            --snapshot "$run/snapshot/greedy" --recover "$out/greedy" --output "$run/greedy-comparison" || gate=$?
+        python3 "$tools/greedy_smoke.py" compare --plain "$(cat "$run/plain-reference.txt")" \
+            --snapshot "$out/greedy" --recover "$run/recover/greedy" --output "$run/greedy-comparison" || gate=$?
         printf '%s\n' "$gate" > "$run/greedy-exitcode.txt"
         # Keep timing observations diagnostic if the cross-model greedy check fails.
     fi

@@ -26,7 +26,11 @@ cp "$target/staged.sha256" target.sha256
 cp "$drafter/staged.sha256" drafter.sha256
 arms=(plain dspark-k3)
 if [[ "${CHONK_PAIR:-mask}" == replay ]]; then
-    arms=(plain-smoke snapshot recover)
+    arms=(recover snapshot)
+    plain_reference="$root/run-4065528/plain-smoke/greedy"
+    test -s "$plain_reference/capture.json"
+    printf '%s\n' "$plain_reference" > "$run/plain-reference.txt"
+    sha256sum "$plain_reference"/{capture,repeat-0,repeat-1}.json > "$run/plain-reference.sha256"
     cp -r "$source/experiments/chonk-rollout/compact-v028" "$run/launch/"
     cp "$source/experiments/chonk-rollout/scheduler_samples.py" "$run/launch/"
 fi
@@ -55,7 +59,10 @@ for arm in "${arms[@]}"; do
     code=0
     srun --export=ALL --kill-on-bad-exit=1 --environment="$run/environment.toml" -n 1 bash "$run/launch/serve-arm.sh" "$run" "$arm" || code=$?
     echo "$arm $code" >> "$run/arm-status.txt"
-    if ((code)); then status=1; fi
+    if ((code)); then
+        status=1
+        [[ "${CHONK_PAIR:-mask}" != replay ]] || break
+    fi
 done
 if [[ -n "${hashpid:-}" ]]; then wait "$hashpid"; fi
 if ((status)); then exit "$status"; fi
