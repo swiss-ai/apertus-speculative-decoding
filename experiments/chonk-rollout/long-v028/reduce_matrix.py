@@ -605,7 +605,9 @@ def reduce(smoke, roots, grades=None, serial_run=None):
         verdict[arm] = {
             "timing_gate": timing_pass,
             "quality_gate": quality_pass,
-            "recommend_promotion": (timing_pass and quality_pass) if quality else None,
+            "recommend_promotion": (
+                timing_pass and quality_pass if quality and serial_run is not None else None
+            ),
         }
     return {
         "study": "Chonk v0.2 fixed draft-length development matrix",

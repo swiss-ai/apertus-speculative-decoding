@@ -15,7 +15,7 @@ def table(out, titles, rows):
 
 def decision(row):
     if row["recommend_promotion"] is None:
-        return "Pending grading"
+        return "Pending grading or serial validation"
     return "Passes both promotion gates" if row["recommend_promotion"] else "Keep compact k=3"
 
 
