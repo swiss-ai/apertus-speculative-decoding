@@ -27,11 +27,21 @@ elif [[ "$pair_kind" == long ]]; then
             wall=02:00:00 ;;
         *) echo "Unknown long-study block: $long_block" >&2; exit 2 ;;
     esac
-    resources="--account=d_research_serving --partition=preemptable --time=$wall --job-name=chonk-long-$long_block"
+    partition=${CHONK_LONG_PARTITION:-preemptable}
+    case "$partition" in
+        preemptable|normal) ;;
+        *) echo "Unknown long-study partition: $partition" >&2; exit 2 ;;
+    esac
+    resources="--account=d_research_serving --partition=$partition --time=$wall --job-name=chonk-long-$long_block"
 fi
 [[ "$edf" =~ ^/[a-zA-Z0-9_.:/-]+$ && "$dependency" =~ ^[0-9]+(:[0-9]+)*$ ]]
 [[ -z "$retry_job" || "$retry_job" =~ ^[0-9]+$ ]]
 sha=$(git rev-parse HEAD)
+if [[ "$pair_kind" == long && -n "${CHONK_LONG_SOURCE:-}" ]]; then
+    [[ "$CHONK_LONG_SOURCE" =~ ^[0-9a-f]{40}$ && -n "$retry_job" ]]
+    git merge-base --is-ancestor "$CHONK_LONG_SOURCE" "$sha"
+    sha=$CHONK_LONG_SOURCE
+fi
 branch=$(git branch --show-current)
 [[ "$branch" =~ ^[a-zA-Z0-9_./-]+$ ]]
 paths=(experiments/chonk-rollout/masked experiments/chonk-rollout/masked_round.py
@@ -70,12 +80,12 @@ tag=\$(sha256sum '$edf' | cut -d' ' -f1)
 pair=\$root/submissions/$sha-\$tag-$pair_kind${long_block:+-$long_block}
 exec 9>\"\$pair.lock\"
 flock 9
+prev=''
 if test -s \"\$pair.id\"; then
     prev=\$(cat \"\$pair.id\")
     if test -z '$retry_job' || test \"\$prev\" != '$retry_job'; then echo \"\$prev\"; exit 0; fi
     state=\$(sacct -Xnj \"\$prev\" -o State -P | head -1)
     case \"\$state\" in FAILED*|CANCELLED*|TIMEOUT*|NODE_FAIL*|OUT_OF_MEMORY*|PREEMPTED*) ;; *) echo \"Job \$prev has state \$state\" >&2; exit 1 ;; esac
-    mv \"\$pair.id\" \"\$pair.\$prev.id\"
 fi
 cp '$edf' \"\$pair.toml\"
 export CHONK_PAIR='$pair_kind' CHONK_EDF=\$pair.toml CHONK_SOURCE='$sha' CHONK_BRANCH='$branch'
@@ -97,5 +107,9 @@ for dep in \$(echo '$dependency' | tr : ' '); do
 done
 dep_args=()
 if [[ -n \$remaining ]]; then dep_args=(--dependency=afterok:\$remaining --kill-on-invalid-dep=yes); fi
-sbatch $resources --parsable \"\${dep_args[@]}\" --export=ALL --output=\"\$root/paired-%j.log\" experiments/chonk-rollout/masked/paired.sbatch > \"\$pair.id\"
-cat \"\$pair.id\""
+new_job=\$(sbatch $resources --parsable \"\${dep_args[@]}\" --export=ALL --output=\"\$root/paired-%j.log\" experiments/chonk-rollout/masked/paired.sbatch)
+if test -n \"\$prev\"; then cp \"\$pair.id\" \"\$pair.\$prev.id\"; fi
+record=\$(mktemp \"\$pair.id.XXXXXXXX\")
+printf '%s\\n' \"\$new_job\" > \"\$record\"
+mv -T \"\$record\" \"\$pair.id\"
+printf '%s\\n' \"\$new_job\""

@@ -45,6 +45,13 @@ bash "$runner" "$EDF" round-4-r0 "$SMOKE_JOB"
 
 Both phases use `d_research_serving` / `preemptable`. A duplicate invocation prints the recorded job ID. For a known terminal failure, give its ID as the optional fourth argument to request a fresh allocation with a new run directory.
 
+After preemption, retry the entire matched block on `normal` to keep all arm timings on one node. If the controller has moved on, pin the retry to the original source revision so it can reuse the existing smoke result. Give the terminal job ID for that block as the fourth argument.
+
+```bash
+CHONK_LONG_PARTITION=normal CHONK_LONG_SOURCE="$SERVING_SHA" \
+    bash "$runner" "$EDF" round-6-r0 "$SMOKE_JOB" "$PREEMPTED_JOB"
+```
+
 ## Raw records
 
 Each allocation writes `/iopsstor/scratch/cscs/$USER/chonk-v02-masked/run-$JOB/`, including the exact staged launcher and overlays, prompt and checkpoint digests, image hash, Slurm and GPU receipts, and arm order and status. Deployment metadata identifies the command and its inputs. Each full cell is under `<arm>/<block>`. The client flushes completed request records as they arrive for interrupted runs, and saves a canonical request file in prompt-major order on completion. The measured wall interval excludes the counter flush. The smoke fixed cells are under `<arm>/fixed/timing-r<repeat>-n<load>`, and forced admission is under `<arm>/window`.
