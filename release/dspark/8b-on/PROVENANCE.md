@@ -15,6 +15,8 @@ script and the corpus audit preserve the target, template, data revisions and
 mask contract. [Regeneration script](https://github.com/swiss-ai/apertus-speculative-decoding/blob/3700066c10c4e1d2e33691a6904a8b8bda4d76e3/methods/dspark/jobs/apertus_opb_regen_think.sh)
 · [Target contract](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/targets/8b/contract.json)
 
+The regenerated corpus SHA-256 is `a2444eaed8ec05930b3b3f3ff11981ef5fe043e456f1f9bb2b368db36f0d4227`. The audit preserves the frozen Open-PerfectBlend revision, target template and tokenizer hashes, and the assistant-token mask counts. [Corpus audit and counts](https://github.com/swiss-ai/apertus-speculative-decoding/blob/145a8fc295bb856f8202f115b08553ff06f03520/docs/release/dspark-template-audit.md)
+
 ## Historical benchmark records
 
 - The October 11 math/code probe ran job 3640469 with TP1 and k=7, the pinned
