@@ -1,0 +1,27 @@
+# Apertus 1.5 DSpark release review
+
+Yu Zhu trained two separate 8B epoch-10 heads. Thinking is a setting of the target chat template. A drafter proposes tokens and the target verifies them. Either 8B head can make proposals in either mode, but their acceptance differs. Use the October 4 head with thinking off and the October 10 head with thinking on. Faruk Zahiragić trained the 70B thinking-off head and ran the serving evaluations.
+
+| Card | Pinned target | Historical measurements |
+|---|---|---|
+| [8B thinking off](../../../release/dspark/8b-off/README.md) | Apertus-v1.5-8B `a411d838`, TP1 | Across 28 slices, 2.01× at C=1/k=7. At C=128/k=3, 1.03× overall and 0.84× on non-English tasks. k=3 is the deployed compromise. |
+| [8B thinking on](../../../release/dspark/8b-on/README.md) | Apertus-v1.5-8B `a411d838`, TP1 | 5.74 tokens per step, 4,716 vs 1,213 output tokens/s (3.89×) on the 64-prompt math/code probe, C=8/k=7, cap 1,024, one deployment per arm. |
+| [70B thinking off](../../../release/dspark/70b-off/README.md) | Apertus-v1.5-70B `aeba489e`, TP4 | Benchmark complete. Across 28 slices, 2.13× at C=1/k=7 and 1.47× at C=32/k=3. Eight prompts per slice and one deployment per arm. |
+
+## Meeting handoff
+
+- The [one-page runtime guide](runtime-guide.md) lists the pinned vLLM recipe, SGLang, the experimental local port, Transformers, LM Studio and native MLX. Each card contains its matching request and operating limits.
+- The [template audit](../dspark-template-audit.md) follows original single- and multi-turn records through target regeneration and loss masking. It includes aggregate counts and a synthetic example. Original assistant answers were replaced during target regeneration.
+- The specific ten-epoch Beverin run consumed **24,191 allocated GPU-hours**, including interruptions and resumes. The ledger reconciles 46 deployment IDs. Teammates with CSCS `infra01` access can read the verified epoch-10 export from the project store. [46-job ledger](../dspark-70b-training-accounting.csv) · [Scope, method and project path](../dspark-70b-provenance.md)
+- At k=7, 70B serving acceptance length was **3.05 tokens per step**, pooled over the two loads within slices. The trainer’s **5.13** was held-out expected acceptance length at the final checkpoint. [Benchmark and definitions](https://github.com/swiss-ai/apertus-speculative-decoding/blob/75657ba6d18a23c052b1713b208f8fff5561642a/results/70b/task-speed/report-20261201/REPORT.md)
+- The [frozen manifest](../../../release/dspark/checkpoints.json) identifies each target, tensor-parallel setting, config SHA-256, weight SHA-256 and serving checkpoint digest. The [private Hub procedure](hub.md) covers independent downloads, card-command validation and recording each published revision.
+
+## Same-prompt comparison
+
+![C=1 and k=7 throughput across workload classes for 8B and 70B](matched-throughput.png)
+
+This figure uses the same eight prompts per slice at both scales. The matched overall speedup was 1.97× for 8B and 2.13× for 70B, relative to each model’s own plain baseline. The 2.01× figure on the 8B card uses its larger controlled sweep. The 70B result has one deployment per arm. These data support a discussion with Yu and Martin about a joint publication on how acceptance and speedup vary with model size and workload. [Matched per-slice values](https://github.com/swiss-ai/apertus-speculative-decoding/blob/5620595510bd2c9398c391bdd491ef8a05a1dd31/results/70b/task-speed/report-20261201/70b-vs-8b-same-prompts.json) · [Comparison protocol](https://github.com/swiss-ai/apertus-speculative-decoding/blob/5620595510bd2c9398c391bdd491ef8a05a1dd31/results/70b/task-speed/report-20261201/70b-vs-8b-same-prompts.md)
+
+## Hub status
+
+As of December 1, `faruk-zahiragic` received HTTP 403 when creating the private `swiss-ai/Apertus-v1.5-8B-DSpark-thinking-off` repository. No new organization upload or public Hub revision is recorded for any candidate. The data team cleared this release. The terms bundled with the three heads match both pinned targets. Reader-account downloads and their card-command receipts depend on staging the private repositories.

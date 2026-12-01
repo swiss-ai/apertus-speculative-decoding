@@ -1,5 +1,7 @@
 # Hugging Face release checklist: Apertus 1.5 8B drafters
 
+For the December 1 release of the three DSpark heads, use the [three-head release handoff](dspark/README.md) and the [current staging procedure](dspark/hub.md). This November checklist records the earlier 8B DSpark and EAGLE proposal.
+
 Status 2026-11-22: **prepared, not released. Blocked on the licence audit and on
 leads approval.** Nothing in this checklist has been uploaded or made public.
 
