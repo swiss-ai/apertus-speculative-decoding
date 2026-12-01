@@ -192,6 +192,36 @@ async def run_repeats(spec: dict, output: Path, stage: str, *, card_smoke: bool)
     return all(arm["status"] == "ok" for arm in outcomes)
 
 
+async def restart_plain(reference: Path, output: Path) -> None:
+    source = reference / "spec.json"
+    spec = json.loads(source.read_text())
+    plain = [arm for arm in spec["arms"] if arm["method"] == "baseline"]
+    if spec["stage"] != "70b" or len(plain) != 1:
+        raise ValueError("expected a 70B qualification manifest with one plain arm")
+    smoke = Path(spec["captures"]["workloads_file"])
+    identities = json.loads((reference / "identities.json").read_text())
+    smoke_sha = file_sha256(smoke)
+    if smoke_sha != identities["corpora_sha256"][str(smoke)]:
+        raise ValueError(f"greedy workload digest changed: {smoke}")
+    spec["name"] += "-plain-restart"
+    spec["arms"] = plain
+    plan = replace(build_plan(spec), loadtests=[])
+    spec["loadtests"] = []
+    write_json(output / "spec.json", spec)
+    write_json(
+        output / "reference.json",
+        {
+            "spec": str(source),
+            "spec_sha256": file_sha256(source),
+            "smoke_sha256": smoke_sha,
+            "identities_sha256": file_sha256(reference / "identities.json"),
+        },
+    )
+    outcomes = await run_plan(plan, output / "b")
+    if len(outcomes) != 1 or outcomes[0]["status"] != "ok":
+        raise SystemExit("restarted 70B plain serving arm failed")
+
+
 def summarize_acceptance(output: Path, spec: dict) -> bool:
     rows = []
     for arm in spec["arms"]:
@@ -294,21 +324,35 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("8b", "70b"))
     parser.add_argument("output", type=Path)
-    parser.add_argument("--target-root", type=Path, required=True)
-    parser.add_argument("--workloads", type=Path, required=True)
-    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--target-root", type=Path)
+    parser.add_argument("--workloads", type=Path)
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--large-head", type=Path)
-    parser.add_argument("--large-probe", type=Path, required=True)
+    parser.add_argument("--large-probe", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--card-smoke", action="store_true", help="smoke both 8B card commands")
     mode.add_argument(
         "--thinking-on-k3", action="store_true", help="qualify the 8B thinking-on fallback"
     )
+    mode.add_argument(
+        "--plain-restart-from",
+        type=Path,
+        help="repeat only the prior 70B plain greedy capture with its recorded recipe",
+    )
     args = parser.parse_args()
     if args.stage != "8b" and (args.card_smoke or args.thinking_on_k3):
         parser.error("--card-smoke and --thinking-on-k3 are only for 8B")
+    if args.plain_restart_from and args.stage != "70b":
+        parser.error("--plain-restart-from is only for 70B")
+    if not args.plain_restart_from:
+        for option in ("target_root", "workloads", "manifest", "large_probe"):
+            if getattr(args, option) is None:
+                parser.error(f"--{option.replace('_', '-')} is required for a fresh qualification")
     os.umask(0o077)
     args.output.mkdir(exist_ok=False)
+    if args.plain_restart_from:
+        asyncio.run(restart_plain(args.plain_restart_from, args.output))
+        return
     spec, modes = make_plan(args)
     operational_success = asyncio.run(
         run_repeats(spec, args.output, args.stage, card_smoke=args.card_smoke)
