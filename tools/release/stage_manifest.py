@@ -29,6 +29,15 @@ def copy_source(source, dest):
     shutil.copyfile(path, dest)
 
 
+def file_sha256(path):
+    # Cluster stagers also run on Python 3.10.
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(16 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def stage(manifest, output):
     if output.exists():
         raise FileExistsError(f"release directory already exists: {output}")
@@ -46,12 +55,7 @@ def stage(manifest, output):
             copy_source(entry["source"], dest)
             if entry.get("bytes") is not None and dest.stat().st_size != entry["bytes"]:
                 raise ValueError(f"size mismatch for {name}")
-            # Cluster stagers also run on Python 3.10.
-            digest = hashlib.sha256()
-            with dest.open("rb") as handle:
-                for block in iter(lambda: handle.read(16 << 20), b""):
-                    digest.update(block)
-            actual = digest.hexdigest()
+            actual = file_sha256(dest)
             if entry["sha256"] is not None and actual != entry["sha256"]:
                 raise ValueError(f"{name}: {actual} differs from {entry['sha256']}")
             sums[name] = actual
