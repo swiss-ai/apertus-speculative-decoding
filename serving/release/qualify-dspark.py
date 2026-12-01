@@ -64,6 +64,9 @@ def make_plan(args: argparse.Namespace) -> tuple[dict, dict[str, set[str]]]:
     arms = [{**arm_base, "name": "plain", "method": "baseline"}]
     identities = {}
     arms_to_test = (("off", 3), ("off", 7), ("on", 7)) if stage == "8b" else (("off", 3),)
+    if args.card_smoke:
+        arms = []
+        arms_to_test = (("off", 3), ("on", 7))
     for mode, k in arms_to_test:
         release = manifest[f"{stage}-{mode}"]
         head = Path(release["checkpoint_dir"])
@@ -160,23 +163,68 @@ def make_plan(args: argparse.Namespace) -> tuple[dict, dict[str, set[str]]]:
     return spec, modes
 
 
-async def run_repeats(spec: dict, output: Path, stage: str) -> bool:
+async def run_repeats(spec: dict, output: Path, stage: str, *, card_smoke: bool) -> bool:
     first = build_plan(spec)
-    second = copy.deepcopy(first)
-    first.name += "-a"
-    second.name += "-b"
-    # Keep TP4 rank order fixed. Counterbalance 8B devices like the earlier recovery.
-    if stage == "8b":
-        second.gpu_order = [3, 2, 1, 0]
+    serve = Path(__file__).with_name("serve-dspark.sh").resolve()
+    for raw, arm in zip(spec["arms"], first.arms, strict=True):
+        if raw["method"] == "dspark":
+            mode = arm.name.rsplit("-k", 1)[0]
+            arm.serve_argv = [str(serve), f"{stage}-{mode}", spec["target_model"], raw["drafter"]]
+            arm.served_model = "apertus-dspark"
+            if arm.name == "off-k7":
+                arm.env = {**arm.env, "DSPARK_NUM_SPECULATIVE_TOKENS": "7"}
 
     write_json(output / "spec.json", spec)
-    outcomes = []
-    for name, plan in (("a", first), ("b", second)):
+    first.name += "-a"
+    if card_smoke:
+        first = replace(first, correctness_captures=None)
+        outcomes = await run_plan(first, output / "a")
+    else:
         # Both restarts capture the workload. Only the first runs acceptance probes.
-        if name == "b":
-            plan = replace(plan, loadtests=[])
-        outcomes.extend(await run_plan(plan, output / name))
+        second = replace(copy.deepcopy(first), name=f"{spec['name']}-b", loadtests=[])
+        if stage == "8b":
+            second.gpu_order = [3, 2, 1, 0]
+        outcomes = await run_plan(first, output / "a")
+        outcomes.extend(await run_plan(second, output / "b"))
     return all(arm["status"] == "ok" for arm in outcomes)
+
+
+def summarize_acceptance(output: Path, spec: dict) -> bool:
+    rows = []
+    for arm in spec["arms"]:
+        if arm["method"] != "dspark":
+            continue
+        mode = arm["name"].rsplit("-k", 1)[0]
+        for test in spec["loadtests"]:
+            if not test["label"].startswith(f"{mode}-"):
+                continue
+            summary = (
+                output
+                / "a"
+                / arm["name"]
+                / test["label"]
+                / test["workload"]
+                / "c8"
+                / "summary.json"
+            )
+            payload = json.loads(summary.read_text()) if summary.exists() else {}
+            metrics = payload.get("speculative_decoding", {})
+            requests = payload.get("requests", {})
+            rows.append(
+                {
+                    "arm": arm["name"],
+                    "probe": test["label"],
+                    "requests": requests,
+                    "metrics": metrics,
+                    "passed": (
+                        requests.get("success_rate") == 1
+                        and metrics.get("drafts", 0) > 0
+                        and metrics.get("accepted_tokens", 0) > 0
+                    ),
+                }
+            )
+    write_json(output / "acceptance-summary.json", rows)
+    return bool(rows) and all(row["passed"] for row in rows)
 
 
 def summarize(output: Path, modes: dict[str, set[str]], spec: dict) -> None:
@@ -248,14 +296,21 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--large-head", type=Path)
     parser.add_argument("--large-probe", type=Path, required=True)
+    parser.add_argument("--card-smoke", action="store_true", help="smoke both 8B card commands")
     args = parser.parse_args()
+    if args.card_smoke and args.stage != "8b":
+        parser.error("--card-smoke is only for 8B")
     os.umask(0o077)
     args.output.mkdir(exist_ok=False)
     spec, modes = make_plan(args)
-    operational_success = asyncio.run(run_repeats(spec, args.output, args.stage))
-    summarize(args.output, modes, spec)
-    if not operational_success:
-        raise SystemExit("one or more serving arms failed")
+    operational_success = asyncio.run(
+        run_repeats(spec, args.output, args.stage, card_smoke=args.card_smoke)
+    )
+    if not args.card_smoke:
+        summarize(args.output, modes, spec)
+    acceptance_success = summarize_acceptance(args.output, spec)
+    if not operational_success or not acceptance_success:
+        raise SystemExit("one or more serving arms or matching acceptance probes failed")
 
 
 if __name__ == "__main__":
