@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "$UPSTREAM_LLAMA_CPP/convert_hf_to_gguf.py", line 342, in <module>
+    main()
+  File "$UPSTREAM_LLAMA_CPP/convert_hf_to_gguf.py", line 336, in main
+    model_instance.write()
+  File "$UPSTREAM_LLAMA_CPP/conversion/base.py", line 1803, in write
+    self.prepare_tensors()
+  File "$UPSTREAM_LLAMA_CPP/conversion/qwen.py", line 1196, in prepare_tensors
+    raise ValueError(f"draft_vocab_size {self._n_vocab_draft} < vocab_size {n_vocab} but no d2t table found")
+ValueError: draft_vocab_size 131072 < vocab_size 266752 but no d2t table found

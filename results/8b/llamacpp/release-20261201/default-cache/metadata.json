@@ -1,0 +1,42 @@
+{
+  "status": "incomplete",
+  "expected_requests": 18,
+  "completed_requests": 13,
+  "arm_order": [
+    "plain-a",
+    "plain-b",
+    "dspark-k3"
+  ],
+  "context": 2048,
+  "load_mode": "auto",
+  "server_flags": [
+    "--no-warmup"
+  ],
+  "launches": {
+    "plain-a": {
+      "start": "2026-12-01T18:48:20+01:00",
+      "sha256": "55eed1d3ba0c09fa4cb084de10dbb1397b5cd90f4af46aed8cebaeb978acb6e6",
+      "port": 40647
+    },
+    "plain-b": {
+      "start": "2026-12-01T18:50:42+01:00",
+      "sha256": "8d7e0d54f2b881c8d7c00f123f161901391c309cc9102f1767aa1e96796fcf37",
+      "port": 52863
+    },
+    "dspark-k3": {
+      "start": "2026-12-01T18:53:59+01:00",
+      "sha256": "912d9a1c6181f5b595ef4669931bd74b0a9ccfe561f23358e231e03642bdf8f3",
+      "port": 60895
+    }
+  },
+  "failure": {
+    "arm": "dspark-k3",
+    "prompt": 2,
+    "error": "RemoteDisconnected",
+    "client_exit_code": 1,
+    "server_exit_code": null,
+    "detail": "Server log ends after the second dispatch. The completed first response and both plain controls are preserved."
+  },
+  "original_driver_sha256": "0d1fe213289c7b4e576ea49ce50b460fcf0f6a5da23b6a6965691439f060e847",
+  "original_results_json_sha256": "54130507cc5760b371ad88ec6e395be544f331601ad7db91dfe6ae6eb069dcaa"
+}

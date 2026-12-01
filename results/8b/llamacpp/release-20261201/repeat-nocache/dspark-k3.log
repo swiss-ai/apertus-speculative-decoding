@@ -1,0 +1,35 @@
+Draft: $RUN_DIR/apertus-v1.5-8b-dspark-e10-Q4_0.gguf (draft-dspark, k=3)
+Web UI:     http://127.0.0.1:58681/
+OpenAI API: http://127.0.0.1:58681/v1  (any API key)
+Runtime:    cpu; 4 threads; context 2048; thinking 0; GPU layers 0
+Build:      $WORKSHOP_DIR/vendor/llama.cpp/build
+Load mode:  auto
+Image/audio: disabled (text-only)
+warning: no usable GPU found, --gpu-layers option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+warning: no usable GPU found, --gpu-layers-draft option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+0.00.012.532 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.
+0.00.013.080 I srv  llama_server: initializing ...
+0.00.013.125 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.015.724 W srv  llama_server: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.022.301 I srv    load_model: loading model '$WORKSHOP_DIR/models/apertus-v1.5-8b-Q4_0.gguf'
+0.03.409.220 E llama_init_from_model: failed to initialize the context: dflash requires ctx_other to be set (this warning is normal during memory fitting)
+0.03.634.881 W operator(): failed to measure the memory of the extra model, fitting without it: failed to create llama_context from model
+0.04.799.883 W load: special_eot_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.04.799.894 W load: special_eom_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.25.323.114 I cmn          init: llama threadpool init, n_threads = 4
+0.25.327.366 I common_speculative_init_result: loading draft model '$RUN_DIR/apertus-v1.5-8b-dspark-e10-Q4_0.gguf'
+0.27.034.437 W load: special_eot_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.27.034.454 W load: special_eom_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.38.037.288 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 2048, kv_unified = 'false'
+0.38.037.880 I common_speculative_impl_draft_dflash: adding speculative implementation 'draft-dspark'
+0.38.037.887 I common_speculative_impl_draft_dflash: - n_max=3, n_min=0, p_min=0.00
+0.38.037.889 I common_speculative_impl_draft_dflash: - block_size=8, mask_token_id=266440, n_extract=5, sample_from_anchor=true
+0.38.478.904 W srv          init: --cache-idle-slots requires --cache-ram, disabling
+0.38.506.691 I srv  llama_server: model loaded
+0.38.506.864 I srv  llama_server: listening on http://127.0.0.1:58681
+0.38.933.838 I slot get_availabl: id  0 | task -1 | selected slot by LRU, t_last = -1
+0.38.939.489 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0

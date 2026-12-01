@@ -1,0 +1,41 @@
+{
+  "status": "partial_receipt",
+  "run_started": "2026-12-01T19:07:53+01:00",
+  "last_checked": "2026-12-01T19:14:25+01:00",
+  "expected_requests": 18,
+  "completed_requests_at_last_check": 8,
+  "archived_request_rows": 1,
+  "arm_order": ["dspark-k3", "plain-a", "plain-b"],
+  "context": 512,
+  "load_mode": "mmap",
+  "server_flags": [
+    "--no-warmup",
+    "--no-cache-prompt",
+    "--cache-ram",
+    "0",
+    "-b",
+    "128",
+    "-ub",
+    "128",
+    "--no-repack",
+    "--fit",
+    "off",
+    "--ctx-checkpoints",
+    "0"
+  ],
+  "original_driver_sha256": "76c16f07defaceda9cd79cf24aca509de2b355ff5187e0b963e00603a5d94a63",
+  "dspark": {
+    "responses": 6,
+    "tokens": 333,
+    "proposed": 351,
+    "accepted": 207
+  },
+  "plain_a": {
+    "responses_at_last_check": 2,
+    "prompts_matching_dspark_text_sha256_and_token_count": [1, 2]
+  },
+  "plain_b": {
+    "responses_at_last_check": 0
+  },
+  "receipt_source": "Observed command output captured in the experiment session before restart. The host restart removed the temporary directory containing the original request file and server logs."
+}
