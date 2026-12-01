@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "harness_version": "0.1.0",
+  "harness_git_revision": "ac12cc5642b2cbd633ec4f77dc2741215da14169",
+  "python": "3.12.3",
+  "started_at": "2026-12-01T18:26:24.386186+00:00",
+  "ended_at": "2026-12-01T18:26:25.689333+00:00",
+  "base_url": "http://127.0.0.1:8101",
+  "metrics_url": "http://127.0.0.1:8101/metrics",
+  "model": "apertus-dspark",
+  "variant": {
+    "name": "off-k3",
+    "method": "dspark",
+    "num_speculative_tokens": 3,
+    "draft_tensor_parallel_size": null,
+    "prompt_lookup_max": null,
+    "algorithm": null,
+    "parallel_drafting": false
+  },
+  "cell": {
+    "workload": "probe-humaneval",
+    "concurrency": 8,
+    "requests": 8,
+    "warmup_requests": 8,
+    "repeat": 1,
+    "generation": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "top_k": null,
+      "seed": 1,
+      "max_tokens": 384,
+      "ignore_eos": false
+    }
+  },
+  "workload_file": "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-task-speed/inputs/corpus-8/corpus.jsonl",
+  "workload_file_sha256": "4ae355cea0e11184927ccf70c6742a342f01c5ff88ff52817d90ac7a402d3e3b",
+  "prompt_ids": [
+    "probe-humaneval-18",
+    "probe-humaneval-14",
+    "probe-humaneval-22",
+    "probe-humaneval-28",
+    "probe-humaneval-20",
+    "probe-humaneval-11",
+    "probe-humaneval-12",
+    "probe-humaneval-08"
+  ],
+  "extra": {
+    "deployment_id": "release-dspark-70b-a-4083439-off-k3",
+    "sweep_arm": "off-k3",
+    "max_num_batched_tokens": "16384",
+    "max_num_seqs": "256",
+    "speculative_config": "{\"method\": \"dspark\", \"model\": \"/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10\", \"num_speculative_tokens\": 3}",
+    "engine": "{\"enable_prefix_caching\": false, \"gpu_memory_utilization\": 0.8, \"max_model_len\": 131072, \"max_num_batched_tokens\": 16384, \"max_num_seqs\": 256}",
+    "extra_vllm_args": "--dtype bfloat16",
+    "load_generator": "replica node (same container step)",
+    "dspark_checkpoint": "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10",
+    "target_model": "swiss-ai/Apertus-v1.5-70B",
+    "target_revision": "aeba489e0809b4d72f8fc69701af66cd545f7ec3",
+    "target_tensor_parallel_size": "4",
+    "checkpoint_sha256": "b3107c84eb21490e4435bac198dedce545ae026b9738da6238dede9652c7a297"
+  }
+}

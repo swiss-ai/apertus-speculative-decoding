@@ -95,8 +95,19 @@ not establish identical greedy output. Cluster qualification compares two
 restarted deployments per arm and retains the prefix, edit-distance, and
 token-count results. [Earlier gate results](https://github.com/swiss-ai/apertus-speculative-decoding/tree/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/results/8b/small-drafter/recovery-20261031)
 
-The 8B card launcher completed both matching probes on the pinned Clariden
-engine and the frozen model files. The 8B thinking-off k=3 profile passed
-the six-case calibrated greedy test. The thinking-on k=7 launcher produced
-accepted proposals and diverged from plain greedy outputs in that test.
-[Card launcher smoke](../../results/release/dspark/vllm/card-8b-4083463/README.md) · [Greedy results and control settings](../../results/release/dspark/vllm/reference-8b-4083376/README.md)
+The 8B thinking-off k=3 profile passed the six-case calibrated greedy test.
+The 8B thinking-on k=7 card command produced accepted proposals and matched
+plain greedy output on one of six cases. Reducing thinking-on to k=3 still
+matched one of six cases. In a trace of 8B thinking-off k=7, the two servers
+picked from the same top two tokens at each of the first four divergent
+positions, with an exact tie on one server each time.
+[8B card launcher](../../results/release/dspark/vllm/card-8b-4083463/README.md) ·
+[Greedy calibration](../../results/release/dspark/vllm/reference-8b-4083376/README.md) ·
+[Thinking-on k=3](../../results/release/dspark/vllm/on-k3-8b-4083538/README.md) ·
+[Thinking-off k=7 trace](../../results/release/dspark/vllm/trace-8b-4083543/README.md)
+
+The 70B thinking-off TP4 k=3 card command completed both matching probes and
+accepted 2,660 proposals. Each paired greedy run matched the plain target on
+three of six cases. The plain target repeated its outputs within the same
+deployment. The planned restart control timed out during initialization.
+[70B card launcher and comparisons](../../results/release/dspark/vllm/card-70b-4083439/README.md)

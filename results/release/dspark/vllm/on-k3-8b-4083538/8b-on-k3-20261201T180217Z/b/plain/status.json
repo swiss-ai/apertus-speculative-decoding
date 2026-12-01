@@ -1,0 +1,52 @@
+{
+  "arm": "plain",
+  "correctness_captures": 2,
+  "deployment_id": "release-dspark-8b-b-4083538-plain",
+  "env": {
+    "FLASHINFER_WORKSPACE_BASE": "{arm_dir}/flashinfer",
+    "HF_HUB_OFFLINE": "1",
+    "VLLM_CONFIG_ROOT": "{arm_dir}/config-cache",
+    "VLLM_NO_USAGE_STATS": "1",
+    "XDG_CACHE_HOME": "{arm_dir}/xdg"
+  },
+  "finished": "2026-12-01T19:18:39+0100",
+  "gpus": [
+    3
+  ],
+  "port": 8100,
+  "ready_seconds": 205.3,
+  "serve_argv": [
+    "vllm",
+    "serve",
+    "--model",
+    "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+    "--served-model-name",
+    "swiss-ai/Apertus-v1.5-8B-plain",
+    "--host",
+    "127.0.0.1",
+    "--chat-template-content-format",
+    "string",
+    "--tensor-parallel-size",
+    "1",
+    "--enable-auto-tool-choice",
+    "--tool-call-parser",
+    "apertus",
+    "--compilation-config.pass_config.fuse_allreduce_rms",
+    "false",
+    "--gpu-memory-utilization",
+    "0.8",
+    "--no-enable-prefix-caching",
+    "--max-model-len",
+    "32768",
+    "--max-num-batched-tokens",
+    "16384",
+    "--max-num-seqs",
+    "256",
+    "--dtype",
+    "bfloat16"
+  ],
+  "servers": [],
+  "started": "2026-12-01T19:14:27+0100",
+  "status": "ok",
+  "tests": {}
+}
