@@ -98,9 +98,9 @@ token-count results. [Earlier gate results](https://github.com/swiss-ai/apertus-
 The 8B thinking-off k=3 profile passed the six-case calibrated greedy test.
 The 8B thinking-on k=7 card command produced accepted proposals and matched
 plain greedy output on one of six cases. Reducing thinking-on to k=3 still
-matched one of six cases. In a trace of 8B thinking-off k=7, the two servers
-picked from the same top two tokens at each of the first four divergent
-positions, with an exact tie on one server each time.
+matched one of six cases. A separate trace of 8B thinking-off k=7 found
+four divergent cases. At the first difference in each case, both servers
+ranked the same two tokens highest, and one server reported an exact tie.
 [8B card launcher](../../results/release/dspark/vllm/card-8b-4083463/README.md) ·
 [Greedy calibration](../../results/release/dspark/vllm/reference-8b-4083376/README.md) ·
 [Thinking-on k=3](../../results/release/dspark/vllm/on-k3-8b-4083538/README.md) ·
