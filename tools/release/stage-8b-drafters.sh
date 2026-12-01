@@ -25,51 +25,8 @@ fi
 mkdir -p "${OUT_DIR}"
 
 for head in dspark-e10-thinking-off eagle31-e10-thinking-off; do
-  "${PYTHON}" - "${REPO_ROOT}" "${RELEASE_DIR}/${head}" "${OUT_DIR}/${head}" <<'PY'
-import hashlib
-import json
-import shutil
-import sys
-from pathlib import Path
-
-repo, src, out = (Path(p) for p in sys.argv[1:4])
-manifest = json.loads((src / "MANIFEST.json").read_text())
-out.mkdir(parents=True)
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 24), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-lines = []
-for entry in manifest["files"]:
-    rel, source = entry["path"], entry["source"]
-    dest = out / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if source.startswith("repo:"):
-        shutil.copyfile(repo / source[5:].split(" ")[0], dest)
-    elif source.startswith("clariden:"):
-        shutil.copyfile(source[9:].split(" ")[0], dest)
-    elif source.startswith("hf-private:"):
-        from huggingface_hub import hf_hub_download  # read-only download
-
-        repo_rev, _, file_name = source[11:].split(" ")[0].rpartition("/")
-        repo_id, _, revision = repo_rev.partition("@")
-        cached = hf_hub_download(repo_id, file_name, revision=revision)
-        shutil.copyfile(cached, dest)
-    else:
-        sys.exit(f"unknown source for {rel}: {source}")
-    actual = sha256(dest)
-    if entry["sha256"] is not None and actual != entry["sha256"]:
-        sys.exit(f"{rel}: sha256 {actual} != manifest {entry['sha256']}")
-    lines.append(f"{actual}  {rel}")
-    print(f"ok {out.name}/{rel}")
-(out / "SHA256SUMS").write_text("\n".join(sorted(lines, key=lambda s: s.split("  ")[1])) + "\n")
-PY
+  "${PYTHON}" "${REPO_ROOT}/tools/release/stage_manifest.py" \
+    --manifest "${RELEASE_DIR}/${head}/MANIFEST.json" "${OUT_DIR}/${head}"
 done
 
 echo "staged in ${OUT_DIR}; nothing was uploaded"
