@@ -31,11 +31,15 @@ declared package range. A focused dependency check is
 The November 30 nightly at `94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1`
 allows Transformers v5.24.1. Use arm64 image digest
 `sha256:2ddc8e63cf5702e9d991c1e7f672d09eab99e667be19a0647f2b04586049d83a`.
-The [overlay preparer](prepare-nightly-overlay.sh) adds the PR #22 module
-and registry entry, then applies the two DSpark changes without replacing
-the nightly's compiled kernels. Its output is one Pyxis mount per line.
-The [nightly submitter](qualify-nightly.sbatch) checks the dependency import
-and runs the 8B thinking-off k=3 regression in the resolved environment.
+The [image reconstruction job](pack-nightly.sbatch) verifies the OCI
+manifest, config and arm64 architecture, then produces the squashfs
+and its checksum. The [overlay preparer](prepare-nightly-overlay.sh)
+adds the PR #22 module and registry entry to both arms, and applies the
+DSpark loader patch only to the treatment. Both arms use the same
+compiled kernels. The [nightly submitter](qualify-nightly.sbatch)
+verifies the frozen assets, checks the dependency import and tests
+8B thinking-off k=3 with each overlay. It writes the image receipt,
+source hashes, environment, logs and exit status for each arm.
 [Nightly requirements](https://github.com/vllm-project/vllm/blob/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/requirements/common.txt) · [PR module](https://github.com/swiss-ai/vllm/blob/92dfc94c3177d6866634fe18581c704569e50f84/vllm/model_executor/models/apertus_mm.py)
 
 | Contract | Current source | Remaining check |
