@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-A fresh pinned-engine probe on the frozen source checkpoint verified drafting. At TP1, C=8 and the card's draft length, mean acceptance was 3.76 tokens per step on 64 math and code prompts with a 384-token cap. A smoke test after a fresh Hugging Face download remains pending. [Repeated greedy comparisons and acceptance probes](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
+The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 384-token cap. The engine accepted 13,706 draft tokens, averaging 3.752 tokens per step including the target token. A smoke test after a fresh Hugging Face download remains pending. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
 
 ## Evaluation
 
