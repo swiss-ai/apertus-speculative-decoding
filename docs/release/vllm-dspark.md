@@ -89,6 +89,8 @@ PR and its follow-on Swiss AI PR are open. Keep the Swiss AI recipe for these
 cards while the model and DSpark loader changes are being qualified.
 [vLLM v0.34.0 registry](https://github.com/vllm-project/vllm/blob/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca/vllm/model_executor/models/registry.py) · [Apertus PR](https://github.com/vllm-project/vllm/pull/50496) · [Swiss AI follow-on PR](https://github.com/swiss-ai/vllm/pull/22)
 
+A separate October build combined vLLM v0.31.0 with the Swiss Apertus 1.5 port and DSpark loader patches. It ran the same frozen 8B thinking-off head. At C=8/k=3 on the held-out Open-PerfectBlend workload, one deployment accepted 42,936 draft tokens and averaged 3.279 tokens per step. The recipe targeted v0.31.0 APIs and used that release’s compiled kernels. [Versioned build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/c26c27985/serving/images/vllm-apertus15-upstream) · [8B probe](https://github.com/swiss-ai/apertus-speculative-decoding/blob/451b6e92d81be80792342cad0451e8000864e174/results/8b/sweeps/upstream-av-a-20261015T231232Z/dspark-e10-k3/opb/opb/c8/summary.json)
+
 The earlier calibrated 8B thinking-off k=7 check failed on two of six prompts
 with exact repeated plain controls. Measured speed and accepted proposals do
 not establish identical greedy output. Cluster qualification compares two
