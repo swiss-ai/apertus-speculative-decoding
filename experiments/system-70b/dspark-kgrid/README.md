@@ -37,8 +37,8 @@ global step 81,795; head `apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-al
   `status.json` (exact serve argv, engine start), per-cell `metadata.json` /
   `summary.json` / `requests.jsonl` / metrics snapshots, `runtime-recheck.json` (image,
   target and drafter rehashed after timing against `preflight.json`) and
-  `artifact-manifest.json`; the launch directory keeps `job.sh`, `launch.txt`, `job.out`
-  and `gpu.csv`.
+  `artifact-manifest.json`; `launch/block-N/` keeps `job.sh`, `launch.txt`, `slurm.txt`,
+  `job.out` and `gpu.csv`.
 
 ## Steps (Clariden login node, from a clean checkout on /iopsstor)
 

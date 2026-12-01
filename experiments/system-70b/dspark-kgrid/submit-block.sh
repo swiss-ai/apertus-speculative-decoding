@@ -49,7 +49,9 @@ RUNNER="${CODE}/experiments/system-70b/dspark-kgrid/run-block.py"
 ENVIRONMENT="${CAMPAIGN}/environment.toml"
 CACHE="${CACHE_BASE}/$(basename "${CAMPAIGN}")/block-${BLOCK}"
 
-LAUNCH="${CAMPAIGN}/block-${BLOCK}.launch"
+# Outside the block-* names: report-k-headline.py reads every block-* entry as a block.
+LAUNCH="${CAMPAIGN}/launch/block-${BLOCK}"
+mkdir -p "${CAMPAIGN}/launch"
 mkdir "${LAUNCH}"
 cat > "${LAUNCH}/job.sh" <<JOB
 #!/bin/bash

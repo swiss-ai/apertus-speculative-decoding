@@ -38,6 +38,16 @@ def read_json(path: Path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def blocks(runs: list[Path]) -> dict[str, Path]:
+    """report-k-headline.blocks, skipping non-block entries (e.g. a smoke's block-1.launch)."""
+    found = {}
+    for run in runs:
+        dirs = [p for p in run.glob("block-*") if p.is_dir() and p.name[6:].isdigit()]
+        for block in sorted(dirs, key=lambda p: int(p.name[6:])):
+            found[f"{run.name}/{block.name}"] = block
+    return found
+
+
 def run_checks(found: dict[str, Path]) -> list[dict]:
     """Per block: job, node, arm order, arm status and engine start, runtime recheck."""
     checks = []
@@ -294,7 +304,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     suite = task_speed.load_suite(args.suite)
-    found = khead.blocks(args.run)
+    found = blocks(args.run)
     result = khead.analyse(suite, found)
     checks = run_checks(found)
     reference = read_json(args.reference)
