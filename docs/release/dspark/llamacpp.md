@@ -4,22 +4,26 @@ Use the Apertus workshop port for **8B thinking off, text only**. Its pinned lla
 
 ## Run the workshop build
 
-Use the [workshop checkout](https://github.com/FarukZahiragic/apertus-local/tree/4f77e81f02a104af94359ddccdd913e8ff0d6170) on a supported host. Its setup script owns its vendor directory, so start in a fresh checkout. The target conversion uses revision `0be762a6a58dad2a3b3f71b2e0f46d34339fa836`. Hub object IDs match the training target at `a411d838600baf0e3635a3daf66fb7c55fc97bb6` for all six safetensors, model index, configs, tokenizer and chat template. The frozen DSpark weights hash starts with `002d1167be0c`. [Workshop input and output hashes](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/IO.md)
+Use a fresh workshop checkout so the setup script can reset its vendor directory. The source build needs Git, CMake, a C/C++ compiler and Node.js 24 with npm. Use a machine with about 38 GB of free disk space for the target download and conversion, then copy the two Q4_0 files to the laptop for inference. Export `HF_TOKEN` from an account with access to the gated target and set `HEAD_DIR` to the path of the verified 8B thinking-off safetensors snapshot. The target conversion uses revision `0be762a6a58dad2a3b3f71b2e0f46d34339fa836`. Hub object IDs match the training target at `a411d838600baf0e3635a3daf66fb7c55fc97bb6` for all six safetensors, model index, configs, tokenizer and chat template. [Workshop input and output hashes](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/IO.md) · [Frozen drafter file hashes](../../../release/dspark/checkpoints.json)
 
 ```bash
 git clone https://github.com/FarukZahiragic/apertus-local.git
 cd apertus-local
 git checkout --detach 4f77e81f02a104af94359ddccdd913e8ff0d6170
 scripts/setup_llamacpp.sh
-scripts/convert_quantize.sh
+scripts/convert_quantize.sh Q4_0
 # HEAD_DIR is the verified 8B thinking-off safetensors snapshot.
 scripts/convert_draft.sh --head dspark --hf-dir "$HEAD_DIR" Q4_0
 MODEL="$PWD/models/apertus-v1.5-8b-Q4_0.gguf" \
 DRAFT="$PWD/models/apertus-v1.5-8b-dspark-e10-Q4_0.gguf" \
-SPEC_TYPE=draft-dspark BACKEND=cpu THREADS=4 THINKING=0 K=3 scripts/serve_spec.sh
+SPEC_TYPE=draft-dspark BACKEND=cpu THREADS=4 THINKING=0 MULTIMODAL=0 K=3 CTX=512 LOAD_MODE=mmap \
+scripts/serve_spec.sh -- --no-warmup --no-cache-prompt --cache-ram 0 -b 128 -ub 128 \
+  --no-repack --fit off --ctx-checkpoints 0
 ```
 
-The server binds to localhost and exposes the OpenAI-compatible chat API. The workshop's F16 conversion matched the reference top three tokens on all eight slots for the first draft. Its four-vCPU VM measured about 1.2×, depending on the quantization and workload. Text generation, first-draft numerical agreement and end-to-end greedy comparisons are separate measurements. [Reference checks](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/ARCHITECTURE.md#speculative-decoding-dspark-and-eagle-31-experimental) · [Benchmark runs](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/benchmarks/results.md)
+The server binds to localhost and exposes the OpenAI-compatible chat API. In the workshop's F16 check, the first draft matched the reference top three tokens on each of eight slots. The historical four-vCPU VM benchmark measured 5.81 to 7.11 generated tokens/s (1.22×) at k=3 with a Q4_K_M target and a Q4_0 draft. [Reference checks](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/ARCHITECTURE.md#speculative-decoding-dspark-and-eagle-31-experimental) · [Benchmark runs](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/benchmarks/results.md)
+
+At a 512-token context on the four-core i5 laptop, the Q4_0 DSpark arm generated six responses and accepted 207 of 351 proposals (59.0%). The two inspected responses from the first plain control matched their DSpark counterparts in text hash and token count. The host restarted before a complete matched comparison could be recorded. [December 1 laptop archive](../../../results/8b/llamacpp/release-20261201)
 
 ## December 1 conversion check
 
@@ -33,7 +37,7 @@ The workshop converter reproduced both published output hashes from the frozen 8
 
 ### Upstream patch status
 
-I ran unmodified upstream llama.cpp `e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35` on the same frozen drafter and target metadata. Its converter read the weights and exited in `DSparkModel.prepare_tensors` with `draft_vocab_size 131072 < vocab_size 266752 but no d2t table found`. This checkpoint's draft IDs map directly onto the target’s output vocabulary. The workshop handles that identity map. To reproduce, run the following in a checkout of that upstream revision with the converter dependencies installed. [Upstream DSpark converter](https://github.com/ggml-org/llama.cpp/blob/e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35/conversion/qwen.py#L1195-L1196)
+Unmodified upstream llama.cpp `e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35` read the frozen drafter and target metadata and exited in `DSparkModel.prepare_tensors` with `draft_vocab_size 131072 < vocab_size 266752 but no d2t table found`. This checkpoint's draft IDs map directly onto the target’s output vocabulary. The workshop handles that identity map. To reproduce, run the following in a checkout of that upstream revision with the converter dependencies installed. [Upstream DSpark converter](https://github.com/ggml-org/llama.cpp/blob/e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35/conversion/qwen.py#L1195-L1196)
 
 ```bash
 python3 convert_hf_to_gguf.py "$HEAD_DIR" --target-model-dir "$TARGET_DIR" \

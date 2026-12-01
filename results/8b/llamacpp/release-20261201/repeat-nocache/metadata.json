@@ -1,0 +1,51 @@
+{
+  "status": "incomplete",
+  "expected_requests": 18,
+  "completed_requests": 12,
+  "arm_order": [
+    "plain-a",
+    "plain-b",
+    "dspark-k3"
+  ],
+  "context": 2048,
+  "load_mode": "auto",
+  "server_flags": [
+    "--no-warmup",
+    "--no-cache-prompt",
+    "--cache-ram",
+    "0",
+    "-b",
+    "128",
+    "-ub",
+    "128"
+  ],
+  "launches": {
+    "plain-a": {
+      "start": "2026-12-01T18:57:57+01:00",
+      "sha256": "6fd53f16678a11d340dd67ff92dd9135cd1f05780b631675a7c935dde71e2cc7",
+      "port": 33077
+    },
+    "plain-b": {
+      "start": "2026-12-01T19:01:37+01:00",
+      "sha256": "b81f6312bdf942fdd72fb76b1211889c01711280931226e14087dd0c893ccf85",
+      "port": 49637
+    },
+    "dspark-k3": {
+      "start": "2026-12-01T19:05:24+01:00",
+      "sha256": "aeaed40492483b88bb8ba32f27c2c99b707c80e3716fc2c5a83c66da8bd4f0c4",
+      "port": 58681
+    }
+  },
+  "failure": {
+    "arm": "dspark-k3",
+    "prompt": 1,
+    "error": "RemoteDisconnected",
+    "client_exit_code": 1,
+    "server_exit_code": -9,
+    "memory_events_oom_kill_before": 1,
+    "memory_events_oom_kill_after": 2,
+    "detail": "The server received SIGKILL. Its cgroup recorded an additional OOM kill during the same window. No draft response returned."
+  },
+  "original_driver_sha256": "e9217f115d2b7a18068c21d531ac11330ae49b18b6595d1087df7ea1e138cc76",
+  "original_results_json_sha256": "dc738c35adbed331ef57548a86287068a3858db033f132a20c234242d63e6870"
+}

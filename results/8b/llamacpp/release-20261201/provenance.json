@@ -1,0 +1,123 @@
+{
+  "date": "2026-12-01",
+  "release_branch": "release/dspark-three-llamacpp",
+  "launch_release_commit": "3bd8055dda03358814b3dd198f20be25743a28ec",
+  "checkpoint_manifest_commit": "9524ac7e584ced203a540b8c5dd4f0970721fe2b",
+  "checkpoint_manifest_key": "8b-off",
+  "source": "Drafter safetensors and target metadata transferred from the Swiss AI project store. Target Q4_0 GGUF came from the existing workshop checkout and matched its reference digest.",
+  "target": {
+    "model": "swiss-ai/Apertus-v1.5-8B",
+    "training_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+    "workshop_conversion_revision": "0be762a6a58dad2a3b3f71b2e0f46d34339fa836",
+    "conversion_metadata_sha256": {
+      "chat_template.jinja": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
+      "config.json": "391963f8b992c8445f68123306c8fb4aff1df62ddb5477989efd5cd2d491b686",
+      "generation_config.json": "9131f56adebe0d591ba8ddc2d18d18edaf762a1ebce6750b24319c86b1d7d6d5",
+      "model.safetensors.index.json": "d7277f7abd8d669b6711987f41c90acffadf3a36e8589d7b9172275220836818",
+      "processor_config.json": "6ac8e5d4654417f54c73ae7d5949371d1269785e34e11ec424682bb652367711",
+      "special_tokens_map.json": "358c249e2fb29060c6b73157d428853b0c48710deffc8ee670ab1013880946c9",
+      "tokenizer.json": "1f2f6198ea5789e5a90ec7c5ec5cf0d5242cf5b8de007105537c91d777581582",
+      "tokenizer_config.json": "43cdc9d1f25c45ae88cd4ee6509ec63a8088a19af1dc7300d13b874a626de871"
+    }
+  },
+  "drafter": {
+    "epoch": 10,
+    "enable_thinking": false,
+    "checkpoint_sha256": "6b11d196606b1fad792247a2bcd9fe0255ea8bed2bb5463fd88a09092a394315",
+    "sha256": {
+      "config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+      "model.safetensors": "002d1167be0cd49f0e3ecb04bb0978552936f04567d0ab7c7f5f2180b03eb56a"
+    }
+  },
+  "gguf_sha256": {
+    "apertus-v1.5-8b-Q4_0.gguf": "a1f9585e5e60294eea62d5540dc4b2dd15da6faa20a620e42aa1becb46fc5882",
+    "apertus-v1.5-8b-dspark-e10-F16.gguf": "4023e2278a0de0fea57ecd72b668ae20a6bde46bf6e4bd00cefaa099821ed696",
+    "apertus-v1.5-8b-dspark-e10-Q4_0.gguf": "a0025139277aaa3a02eebab2183d2876d10498a2e43bb9a0ccb60151c26a4318"
+  },
+  "host": {
+    "cpu": "11th Gen Intel Core i5-1135G7",
+    "physical_cores": 4,
+    "logical_cores": 8,
+    "memory_gib_approx": 15,
+    "swap_gib_approx": 4,
+    "os": "Ubuntu 24.04.3 LTS",
+    "kernel": "Linux 7.0.0-44-generic x86_64",
+    "accelerators_used": 0,
+    "gpu_hours": 0
+  },
+  "workshop": {
+    "repository": "https://github.com/FarukZahiragic/apertus-local",
+    "launcher_revision": "4f77e81f02a104af94359ddccdd913e8ff0d6170",
+    "observed_checkout_head": "9d54095b76da80122e011f68040457b1f390f020",
+    "launcher_verification": "platform.sh, serve.sh, serve_spec.sh and bench_spec.sh match the pinned workshop revision.",
+    "llama_cpp_repository": "https://github.com/MichelRosselli/llama.cpp",
+    "llama_cpp_revision": "442b0444168a0f72788b40a16c8289bd1eb217f5",
+    "llama_cpp_version": "0.5.0-dev build 11360",
+    "observed_vendor_source_diff_sha256": "d418f629afa58d3b19478c0ea3848e7ea83c75d2b343be4b9ed30911eb8aa2f3",
+    "observed_vendor_patches_sha256": {
+      "0001-apertus-expose-layer-inputs.patch": "3ac93cc60978aa566b47c22a13f5d10d43ec3ff8e1e8c537d7922eded0559026",
+      "0002-dspark-convert-apertus-drafts.patch": "9c35336a91e5a8a432562dd7a026b073044cbcda9f77e8f9f790a60b20025cbe",
+      "0003-eagle3-1-apertus.patch": "4fb2ab8772d5d0aecbc7ff2a1cba569454c3c301d32672618237f7a9d139d0a4",
+      "0005-apertus-image-token-budget.patch": "983c5173937454d99a150d04e52f2f3c0590aca8b13168e62995406c7b1926ff"
+    },
+    "build": {
+      "compiler": "GNU 13.3.0",
+      "cmake": "3.28.3",
+      "cmake_settings": {
+        "BUILD_SHARED_LIBS": "ON",
+        "CMAKE_BUILD_TYPE": "Release",
+        "GGML_BACKEND_DL": "OFF",
+        "GGML_BLAS": "OFF",
+        "GGML_CPU_REPACK": "ON",
+        "GGML_CUDA": "OFF",
+        "GGML_METAL": "OFF",
+        "GGML_NATIVE": "ON",
+        "GGML_OPENMP": "ON",
+        "GGML_VULKAN": "OFF",
+        "LLAMA_BUILD_TESTS": "OFF",
+        "LLAMA_BUILD_UI": "OFF",
+        "LLAMA_OPENSSL": "ON"
+      },
+      "build_bin_sha256": {
+        "llama-server": "016b98a333499af13b74c5c707effa5316da79d48e501154367918d79a7bed36",
+        "llama-quantize": "29962dfd636fe944e9fc5108080dae8b066942e133ecb14ec5393f8c047b252e",
+        "libllama-server-impl.so": "3ad8ff51ab947aa341612540a153275c14165de35490d1f906a349f4a3adfe61",
+        "libllama-quantize-impl.so": "2aca2906ddfab37846a8b594598df09f7263637d78333809bb8af7a715639bc4",
+        "libllama-common.so.0.5.0": "a08cda0261993e674d046e0b901a873f57c5e871ea431291288071546c3e9694",
+        "libllama.so.0.5.0": "eeb0c15ba1dedb6977487bfcb04c9b3b95162e09d4a6dfbcba946b93ef0c02de",
+        "libggml.so.0.25.3": "e29d4efe90bf45c24e9b5b02affdb4068198bd67e566779508f5948e87bffc91",
+        "libggml-base.so.0.25.3": "c5d3718102e094158bc00e9e95a5f8272a2765c7e2b94e882e03691e61a0d3f9",
+        "libggml-cpu.so.0.25.3": "87379037aa6c878425d3c0e0c2f36e43ca12186498d36dddba3a2d766c5e2a7a",
+        "libmtmd.so.0.5.0": "3f32e7bba8f64efc4c632c66db8b032427ce85b832374e8d4e53aa0cc34815c2"
+      }
+    }
+  },
+  "conversion": {
+    "python": "3.12.3",
+    "packages": {
+      "huggingface_hub": "0.36.2",
+      "numpy": "2.2.6",
+      "protobuf": "4.25.9",
+      "safetensors": "0.8.0",
+      "sentencepiece": "0.2.3",
+      "tokenizers": "0.22.2",
+      "torch": "2.11.0+cpu",
+      "transformers": "4.57.6"
+    },
+    "upstream_revision": "e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35"
+  },
+  "request": {
+    "endpoint": "/v1/chat/completions",
+    "concurrency": 1,
+    "temperature": 0,
+    "top_k": 1,
+    "seed": 1,
+    "max_tokens": 64,
+    "draft_length": 3,
+    "threads": 4,
+    "thinking": false,
+    "prompt_count": 6,
+    "prompt_origin": "PROMPTS in scripts/bench_spec.sh at the pinned workshop revision. SHA-256 over compact UTF-8 JSON array in request order.",
+    "prompt_sha256": "408335070398ada43582bba33e86d69c28dc185bb0d236449ed2b53ef52e9e58"
+  }
+}
