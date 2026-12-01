@@ -82,7 +82,7 @@ The trainer used prompts from the pinned Open-PerfectBlend dataset. The target r
 
 The 8B head was trained by Yu Zhu. Four trainer ranks and four hidden-state extraction workers ran on two GH200 nodes. The trainer packed 16,384 tokens per rank with up to 1,024 anchors per packed sequence. Muon used a learning rate of 3e-4, with AdamW for non-matrix parameters. The October 4 epoch-10 checkpoint is global step 249,408. The trainer's held-out expected acceptance length was 5.94. [Training command](train_command.txt) · [Training config](run.yaml) · [Held-out metrics](val_metrics.json) · [Release provenance](PROVENANCE.md)
 
-The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 8, 15, 22, 29, a rank-256 Markov head, and a confidence head. The block size is eight, with one anchor and up to seven proposed tokens. The input vocabulary has 266,752 entries and the draft output vocabulary has 131,072. Training used Speculators at `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00`, plus the recorded patch.
+The 1.72B-parameter BF16 drafter uses the target's token embedding and output head. It has a five-layer Qwen3-style backbone, verifier layers 1, 8, 15, 22, 29, a rank-256 Markov head, and a confidence head. The block size is eight, with one anchor and up to seven proposed tokens. The input vocabulary has 266,752 entries and the draft output vocabulary has 131,072. Training used Speculators at `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00`, plus the recorded patch.
 
 ## Limitations
 
