@@ -45,3 +45,11 @@ results/8b/tree-drafters/screen-20261024/raw/*/candidates/*.jsonl.gz
 # Greedy captures declared in a sweep spec keep full output text; on SFT-mix or
 # finepdfs prompts that is restricted, so they stay on the cluster.
 results/8b/sweeps/*/*/capture-*.json
+
+# 70B platform k-grid: raw cell files go into the archive tarball (sha256 committed);
+# the prompt corpus never leaves the client pod and Clariden.
+results/70b/platform-kgrid/**/requests.jsonl
+results/70b/platform-kgrid/**/metrics_before.prom
+results/70b/platform-kgrid/**/metrics_after.prom
+results/70b/platform-kgrid/**/metrics_timeseries.jsonl
+results/70b/platform-kgrid/**/corpus.jsonl
