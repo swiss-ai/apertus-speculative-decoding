@@ -1,0 +1,34 @@
+{
+  "arm": "on-k7",
+  "deployment_id": "release-dspark-8b-a-4083463-on-k7",
+  "env": {
+    "FLASHINFER_WORKSPACE_BASE": "{arm_dir}/flashinfer",
+    "HF_HUB_OFFLINE": "1",
+    "VLLM_CONFIG_ROOT": "{arm_dir}/config-cache",
+    "VLLM_NO_USAGE_STATS": "1",
+    "XDG_CACHE_HOME": "{arm_dir}/xdg"
+  },
+  "finished": "2026-12-01T19:00:16+0100",
+  "gpus": [
+    1
+  ],
+  "port": 8101,
+  "ready_seconds": 260.3,
+  "serve_argv": [
+    "/iopsstor/scratch/cscs/faruk_zahiragic/dsr-vllm-2b85e5e0/repocard/serving/release/serve-dspark.sh",
+    "8b-on",
+    "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+    "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final"
+  ],
+  "servers": [],
+  "started": "2026-12-01T18:55:37+0100",
+  "status": "ok",
+  "tests": {
+    "off-probe": {
+      "exit_code": 0
+    },
+    "on-probe": {
+      "exit_code": 0
+    }
+  }
+}

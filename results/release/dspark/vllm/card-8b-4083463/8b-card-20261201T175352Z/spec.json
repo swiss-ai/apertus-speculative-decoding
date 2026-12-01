@@ -1,0 +1,98 @@
+{
+  "name": "release-dspark-8b",
+  "stage": "8b",
+  "target_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+  "engine": {
+    "max_num_batched_tokens": 16384,
+    "max_num_seqs": 256
+  },
+  "captures": {
+    "workloads_file": "/iopsstor/scratch/cscs/faruk_zahiragic/dsr-vllm-2b85e5e0/8b-card-20261201T175352Z/smoke.jsonl",
+    "repeats": 2,
+    "max_tokens": 384
+  },
+  "loadtests": [
+    {
+      "label": "off-probe",
+      "workload": "probe",
+      "workloads_file": "/users/faruk_zahiragic/apertus-spec-decoding/workloads/8b/probe-speculator-benchmarks.jsonl",
+      "concurrencies": [
+        8
+      ],
+      "min_requests": 64,
+      "requests_per_slot": 1,
+      "max_tokens": 384,
+      "generation": {
+        "temperature": 0,
+        "top_p": 1,
+        "seed": 1
+      }
+    },
+    {
+      "label": "on-probe",
+      "workload": "probe",
+      "workloads_file": "/users/faruk_zahiragic/apertus-spec-decoding/workloads/8b/probe-speculator-benchmarks-thinking.jsonl",
+      "concurrencies": [
+        8
+      ],
+      "min_requests": 64,
+      "requests_per_slot": 1,
+      "max_tokens": 1024,
+      "generation": {
+        "temperature": 0,
+        "top_p": 1,
+        "seed": 1
+      }
+    }
+  ],
+  "arms": [
+    {
+      "tensor_parallel_size": 1,
+      "env": {
+        "FLASHINFER_WORKSPACE_BASE": "{arm_dir}/flashinfer",
+        "XDG_CACHE_HOME": "{arm_dir}/xdg",
+        "VLLM_CONFIG_ROOT": "{arm_dir}/config-cache",
+        "VLLM_NO_USAGE_STATS": "1",
+        "HF_HUB_OFFLINE": "1"
+      },
+      "metadata": {
+        "target_model": "swiss-ai/Apertus-v1.5-8B",
+        "target_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+        "target_tensor_parallel_size": "1",
+        "checkpoint_sha256": "6b11d196606b1fad792247a2bcd9fe0255ea8bed2bb5463fd88a09092a394315"
+      },
+      "vllm_args": [
+        "--dtype",
+        "bfloat16"
+      ],
+      "name": "off-k3",
+      "method": "dspark",
+      "drafter": "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final",
+      "k": 3
+    },
+    {
+      "tensor_parallel_size": 1,
+      "env": {
+        "FLASHINFER_WORKSPACE_BASE": "{arm_dir}/flashinfer",
+        "XDG_CACHE_HOME": "{arm_dir}/xdg",
+        "VLLM_CONFIG_ROOT": "{arm_dir}/config-cache",
+        "VLLM_NO_USAGE_STATS": "1",
+        "HF_HUB_OFFLINE": "1"
+      },
+      "metadata": {
+        "target_model": "swiss-ai/Apertus-v1.5-8B",
+        "target_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+        "target_tensor_parallel_size": "1",
+        "checkpoint_sha256": "1391857cf538f831693f31853b11ef42ac8c4248f7325f3ee251377aad6c4572"
+      },
+      "vllm_args": [
+        "--dtype",
+        "bfloat16"
+      ],
+      "name": "on-k7",
+      "method": "dspark",
+      "drafter": "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final",
+      "k": 7
+    }
+  ]
+}
