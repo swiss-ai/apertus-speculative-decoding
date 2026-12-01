@@ -38,4 +38,6 @@ This figure uses the same eight prompts per slice at both scales. The matched ov
 
 ## Hub status
 
+Clariden job 4083977 staged the upload payloads from commit `f3dea9cfa7b3de273b8424249bb162cd1a676960` and re-read every file with `sha256sum --check --strict`. Both 8B heads passed 22 file checks each. The 70B head passed all 53. The three verified inventories can be compared with the reader-account download once organization access is available. [Staged directories, digests and receipts](../../../results/release/dspark/stage-4083977)
+
 As of December 1, `faruk-zahiragic` received HTTP 403 when creating the private `swiss-ai/Apertus-v1.5-8B-DSpark-thinking-off` repository. Authenticated metadata checks subsequently returned HTTP 404 for all three proposed repository IDs. A private upload SHA and a public Hub SHA remain outstanding for each head. The data team cleared this release. The terms bundled with the three heads match both pinned targets. Reader-account downloads and their card-command receipts depend on staging the private repositories.
