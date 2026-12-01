@@ -1,0 +1,56 @@
+nid007651
+aarch64
+podman version 5.8.9
+NVIDIA GH200 120GB, 595.91.07
+NVIDIA GH200 120GB, 595.91.07
+NVIDIA GH200 120GB, 595.91.07
+NVIDIA GH200 120GB, 595.91.07
+f855c1983de0c7f9d51312e066fbefa07fc5383617d97ff0afe106779e1d90e7  /iopsstor/scratch/cscs/faruk_zahiragic/dspark-release-20261201/stage-53355b4b5afee015e913be4a6bed210a2f75b0f0/8b-off/.dockerignore
+f3d16b49e88b5de6d494d24afe78d615e36d366dd03f9a6d59ce56faf91bdb58  /iopsstor/scratch/cscs/faruk_zahiragic/dspark-release-20261201/stage-53355b4b5afee015e913be4a6bed210a2f75b0f0/8b-off/serving/release/Dockerfile
+53d7c1aba6e7a12c7f9b037ee17a45027d61171cb138ab61134f27c1919eba2c  /iopsstor/scratch/cscs/faruk_zahiragic/dspark-release-20261201/stage-53355b4b5afee015e913be4a6bed210a2f75b0f0/8b-off/serving/release/serve-dspark.sh
+STEP 1/6: FROM ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:634973c5d8a2bd542ae9f7b95bf7a271858a842cdc873b2214671079dd9c1ea9
+Trying to pull ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:634973c5d8a2bd542ae9f7b95bf7a271858a842cdc873b2214671079dd9c1ea9...
+Getting image source signatures
+Copying blob sha256:e1332609d10c238c2f795fbf91e913a7ccab73a24336bf2a089302acec571475
+Copying blob sha256:10fb5f972ee4ea34688d9a954b88232678e0e51cbc89bd809b16165f70268fa3
+Copying blob sha256:6979afea8a4ca60366d95052a848b96fe3d0e818d5dfe10d340a6812ebbd5b2f
+Copying blob sha256:34d984f29049f98c9575460558be981e78e792d43084e9b7c101b58c6fd37527
+Copying blob sha256:423a2004849303763c9f10861d91b154c874e4971aab7ed7afa6d8193af9f0b3
+Copying blob sha256:737d2bcd032946a4840db884d6b3f11bcfb18bbec6fe210c7a34fa230cd19055
+Copying blob sha256:3d9f5e4bab2bf762b55bce2f0e31646c9c5e1ffac00bc400d109979f73259518
+Copying blob sha256:164892b3a7e39ca0ad63876d8dcf5aa98073b9445f515738f66dde9107d5cf68
+Copying blob sha256:30237acc6b79259ed4c16ef871f9df69bb0f63d6390c0f16063330c28e215699
+Copying blob sha256:018a902d4b0838a9337c474d5c16cab5c5745d32e0d2d6690790764cf2db80e1
+Copying blob sha256:91bef566634dabf265922c5b06d33dd57dc642ee7509f52b9bc59567612f7b61
+Copying blob sha256:0f6fdfdb25013b3498a14a03f583f5d90329c1981a7421bc726988c148d890db
+Copying blob sha256:119208d917afa57028a57c5415e1ce67164a9a181dc965bb312930c85a18295d
+Copying blob sha256:05d8e1ed1cbd7c70b97c175fee786c31bbb891b2b5e2d317ac0f07ee0e7ac540
+Copying blob sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1
+Copying blob sha256:b2af27605e946fba6200dbb30943da5e128b5e557d7bba0870f16c66756db6dd
+Copying blob sha256:9b7b312f059decabebfae8274798f5383069b3386bf4dd6c9d4fb98344c7d25a
+Copying blob sha256:848dcbeaa4411a7e82d049e154e539f8830f6f7dd17409b02423be73a145e099
+Copying blob sha256:2c7a72beef6956d80c3c28379cb435d95c309385771bd58cfb4714ef5dc48a47
+Copying blob sha256:6a4eb7a278cbf468a4967a70a4b43729cf306357d698826ea209f63121c42edb
+Copying blob sha256:f2ed579b871a884142766eafd1a8af967a438a9ea31bf4ed49414df6ce289990
+Copying config sha256:11db8e1fa4c35c7fc839bdee5ca8d288c578d26de09d232f1533b61b93f26af1
+Writing manifest to image destination
+STEP 2/6: COPY serving/patches/vllm-apertus-image-token.patch      serving/patches/vllm-apertus-eagle3-aux-layers.patch      serving/patches/vllm-apertus-dspark-mrv2-inner.patch      serving/patches/vllm-apertus-dspark-anchor-layout.patch /opt/apertus-dspark/patches/
+--> 2dfc60f738ed
+STEP 3/6: COPY --chmod=0755 serving/release/serve-dspark.sh /usr/local/bin/serve-dspark
+--> 80a164370e94
+STEP 4/6: RUN git -C /workspace/vllm apply -p3       /opt/apertus-dspark/patches/vllm-apertus-image-token.patch       /opt/apertus-dspark/patches/vllm-apertus-eagle3-aux-layers.patch       /opt/apertus-dspark/patches/vllm-apertus-dspark-mrv2-inner.patch       /opt/apertus-dspark/patches/vllm-apertus-dspark-anchor-layout.patch
+--> 4a512721e0d6
+STEP 5/6: ENTRYPOINT []
+--> bf0748ef8565
+STEP 6/6: CMD ["serve-dspark"]
+COMMIT localhost/apertus-dspark-vllm:release-4083959
+--> fa3879c78b52
+Successfully tagged localhost/apertus-dspark-vllm:release-4083959
+fa3879c78b5201a314958b207d9480a7821231e157415c556507dee7a7150add
+time="2026-12-01T20:16:07+01:00" level=warning msg="Failed to add pause process to systemd sandbox cgroup: dial unix /run/user/1186/bus: connect: no such file or directory"
+fa3879c78b5201a314958b207d9480a7821231e157415c556507dee7a7150add linux/arm64
+53d7c1aba6e7a12c7f9b037ee17a45027d61171cb138ab61134f27c1919eba2c  /usr/local/bin/serve-dspark
+3a8e5f9ec29db465056343328b9547dc4ef7668c6853dd8eaee5fb04220ac9d6  /opt/apertus-dspark/patches/vllm-apertus-dspark-anchor-layout.patch
+4ac3cd8c3f74207ec702fa7ddf17a6b1f958db738677f9260dbf02b4b0e64938  /opt/apertus-dspark/patches/vllm-apertus-dspark-mrv2-inner.patch
+78938e9fb90a722ad420eddfd009b7ca8992d3299bd025dacf06688b8c02c043  /opt/apertus-dspark/patches/vllm-apertus-eagle3-aux-layers.patch
+3f4e41d37cfa187836229aafcd628766671de19ed89c006369ba7ae390587bc5  /opt/apertus-dspark/patches/vllm-apertus-image-token.patch
