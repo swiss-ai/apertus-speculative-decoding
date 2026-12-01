@@ -27,7 +27,7 @@ def test_plan_refuses_placeholders_and_never_rewrites_a_started_plan(cli, tmp_pa
     filled.write_text(yaml.safe_dump(campaign_values()))
     _run(cli, monkeypatch, "--campaign-file", filled, "plan", "--campaign-dir", root)
     plan = json.loads((root / "campaign-plan.json").read_text())
-    assert len(plan["windows"]) == 16 and len(plan["toggles"]) == 16
+    assert len(plan["windows"]) == 16 and len(plan["toggles"]) == 17  # + scale-down
     # A replacement block is appended; the planned blocks stay as they were.
     _run(
         cli,
@@ -72,7 +72,7 @@ def test_status_and_next_on_an_empty_campaign(cli, tmp_path, monkeypatch, capsys
     capsys.readouterr()
     _run(cli, monkeypatch, "--campaign-file", filled, "next", "--campaign-dir", root)
     out = capsys.readouterr().out
-    assert "block 1, position 1, mode plain" in out and "set SPEC_K=0" in out
+    assert "block 1, position 1, mode plain" in out and "replicas: 1, SPEC_K=0" in out
     _run(cli, monkeypatch, "--campaign-file", filled, "status", "--campaign-dir", root, "--json")
     status = json.loads(capsys.readouterr().out)
     assert status["next"]["index"] == 1 and status["complete_blocks"] == []
@@ -87,7 +87,7 @@ def test_campaign_estimate_from_the_clariden_sweeps(cli):
     assert max(windows, key=lambda m: windows[m]["total"]) == "plain"
     assert all(3600 < w["total"] < 4 * 3600 for w in windows.values())
     assert result["pod_restarts"] == 16
-    assert result["campaign_seconds"] == pytest.approx(result["measurement_seconds"] + 16 * 900)
+    assert result["campaign_seconds"] == pytest.approx(result["measurement_seconds"] + 16 * 1800)
 
 
 def test_adopt_keeps_every_local_file_and_reject_moves_the_window(cli, tmp_path, monkeypatch):

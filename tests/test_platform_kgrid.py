@@ -27,7 +27,7 @@ from apertus_bench.platform_window import run_window
 # Plan
 
 
-def test_schedule_is_a_williams_square_ending_in_production_k3():
+def test_schedule_is_a_williams_square():
     windows = kgrid.schedule(4)
     assert len(windows) == 16
     assert [w["index"] for w in windows] == list(range(1, 17))
@@ -38,17 +38,18 @@ def test_schedule_is_a_williams_square_ending_in_production_k3():
     assert len(set(pairs)) == 12  # every mode follows every other mode exactly once
     sequence = [w["mode"] for w in windows]
     assert all(a != b for a, b in itertools.pairwise(sequence))  # also across blocks
-    assert sequence[0] == "plain" and sequence[-1] == "k3"
+    assert sequence[0] == "plain"
     assert {w["arm"] for w in windows} == {"plain", "dspark-k3", "dspark-k5", "dspark-k7"}
 
 
-def test_toggles_restart_the_pod_before_every_window():
+def test_toggles_start_a_fresh_pod_before_every_window_and_end_at_zero():
     windows = kgrid.schedule(4)
-    steps = kgrid.toggles(windows, current_mode="k3", production_mode="k3")
-    assert len(steps) == 16 and all(s["action"] == "set" for s in steps)
-    steps = kgrid.toggles(windows, current_mode="plain", production_mode="k7")
-    assert steps[0]["action"] == "restart"  # same mode: still a fresh pod
-    assert steps[-1] == {"before_window": None, "action": "set", "mode": "k7"}
+    steps = kgrid.toggles(windows)
+    assert [s["action"] for s in steps] == ["scale-up"] + ["set"] * 15 + ["scale-down"]
+    assert steps[-1] == {"before_window": None, "action": "scale-down", "mode": None}
+    assert kgrid.pod_starts(steps) == 16
+    repeated = [{**windows[0], "index": 2}, *windows[:1]]  # a mode that repeats
+    assert [s["action"] for s in kgrid.toggles(repeated)][:2] == ["scale-up", "restart"]
 
 
 def test_replacement_block_repeats_the_order_of_the_block_it_replaces():

@@ -205,7 +205,7 @@ def tiny_campaign(tmp_path: Path):
     (tmp_path / "campaign.yaml").write_text(yaml.safe_dump(values))
     root = tmp_path / "live" / "tiny-campaign"
     root.mkdir(parents=True)
-    plan = kgrid.make_plan(values, "k3")
+    plan = kgrid.make_plan(values)
     (root / "campaign-plan.json").write_text(json.dumps(plan))
     return corpus, root, plan
 

@@ -29,8 +29,6 @@ engine:
   max_num_batched_tokens: 16384
   max_num_seqs: 256
 blocks: 4
-# The mode the platform serves outside the campaign; the plan ends there.
-production_mode: k3
 # One ID for all modes (SPEC_K changes only the draft length), or a map mode -> ID.
 served_model_name: TO-CONFIRM
 platform:
@@ -50,5 +48,8 @@ window:
   max_consecutive_rejects: 6 # then the window stops (foreign traffic); resume later
   timeout_seconds: 1800
   metrics_interval: 5
-  ready_timeout_minutes: 30 # rollout wait after a SPEC_K change
-  restart_minutes: 15 # planning figure per toggle (pod restart, 70B load, checks)
+  # Rollout wait after a toggle: the pod's startup probe allows 60 min.
+  ready_timeout_minutes: 60
+  # Planning figure per pod start: rob-poc README "Expected start time" estimates
+  # 25-35 min (Argo sync, ~160 GB asset hashing, 13-16 min vLLM load); unmeasured.
+  restart_minutes: 30

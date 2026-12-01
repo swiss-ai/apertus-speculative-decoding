@@ -94,7 +94,7 @@ def main() -> None:
     (root / "corpus-manifest.json").write_text(
         json.dumps({"corpus_sha256": campaign["corpus"]["sha256"], "dry_run": True}) + "\n"
     )
-    plan = kgrid.make_plan(resolved, "k3")
+    plan = kgrid.make_plan(resolved)
     (root / "campaign-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
     shape = cli.shape_8b(cli.REFERENCE_8B)
     arms = {m: cli._arm_dir(args.sweeps / name) for m, name in cli.CLARIDEN_70B.items()}

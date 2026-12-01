@@ -36,7 +36,7 @@ PLACEHOLDER = "TO-CONFIRM"
 # every other mode exactly once, so a drift within blocks and the carry-over from
 # the preceding window are balanced over the four blocks. The consecutive windows
 # of the whole sequence (also across blocks) always differ in mode, so every window
-# starts on a pod freshly started by its own SPEC_K change, and the last window is k3.
+# starts on a pod freshly started by its own SPEC_K change.
 WILLIAMS = ((0, 1, 3, 2), (1, 2, 0, 3), (2, 3, 1, 0), (3, 0, 2, 1))
 ENGINE_KEYS = (
     "enable_prefix_caching",
@@ -76,8 +76,6 @@ def load_campaign(path: Path) -> dict[str, Any]:
             raise ValueError(f"campaign misses {key!r}")
     if sorted(campaign["engine"]) != sorted(ENGINE_KEYS):
         raise ValueError(f"engine must set exactly {ENGINE_KEYS}")
-    if campaign["production_mode"] not in MODES:
-        raise ValueError(f"production_mode must be one of {tuple(MODES)}")
     if int(campaign["target"]["tensor_parallel_size"]) < 1:
         raise ValueError("target.tensor_parallel_size must be positive")
     if len(campaign["drafter"]["checkpoint_sha256"]) != 64:
@@ -133,29 +131,35 @@ def schedule(blocks: int, replacements: dict[int, int] | None = None) -> list[di
     return windows
 
 
-def toggles(windows: list[dict[str, Any]], current_mode: str, production_mode: str) -> list[dict]:
-    """Pod restarts of the campaign: one before every window (each window measures a
-    freshly started pod) and a final restore to the production mode if needed."""
-    steps, previous = [], current_mode
+def toggles(windows: list[dict[str, Any]]) -> list[dict]:
+    """The Git changes of the campaign. The Deployment rests at zero replicas: the first
+    window scales it up (node pin, replicas 1, its SPEC_K), every further window gets a
+    freshly started pod (a SPEC_K change, or a restart if the mode repeats), and the
+    campaign ends by scaling it back to zero."""
+    steps, previous = [], None
     for window in windows:
-        action = "set" if window["mode"] != previous else "restart"
+        if previous is None:
+            action = "scale-up"
+        else:
+            action = "set" if window["mode"] != previous else "restart"
         steps.append({"before_window": window["index"], "action": action, "mode": window["mode"]})
         previous = window["mode"]
-    if previous != production_mode:
-        steps.append({"before_window": None, "action": "set", "mode": production_mode})
+    steps.append({"before_window": None, "action": "scale-down", "mode": None})
     return steps
 
 
-def make_plan(campaign: dict[str, Any], current_mode: str, replacements=None) -> dict[str, Any]:
+def pod_starts(steps: list[dict]) -> int:
+    return sum(step["action"] != "scale-down" for step in steps)
+
+
+def make_plan(campaign: dict[str, Any], replacements=None) -> dict[str, Any]:
     windows = schedule(int(campaign["blocks"]), replacements)
     return {
         "campaign": campaign["name"],
         "design": "Williams square: each mode once per position and once after each other mode",
-        "current_mode_at_plan": current_mode,
-        "production_mode": campaign["production_mode"],
         "replacements": {str(k): v for k, v in (replacements or {}).items()},
         "windows": windows,
-        "toggles": toggles(windows, current_mode, campaign["production_mode"]),
+        "toggles": toggles(windows),
     }
 
 

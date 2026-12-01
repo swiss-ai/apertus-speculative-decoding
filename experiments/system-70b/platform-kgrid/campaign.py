@@ -1,6 +1,6 @@
 """Drive the 70B platform k-grid campaign: 4 blocks x (plain, k3, k5, k7) windows.
 
-  campaign.py plan     --campaign-dir DIR [--current-mode k3] [--replace NEW=OLD]
+  campaign.py plan     --campaign-dir DIR [--replace NEW=OLD]
   campaign.py status   --campaign-dir DIR [--json]
   campaign.py next     --campaign-dir DIR
   campaign.py estimate [--json]
@@ -67,8 +67,7 @@ def cmd_plan(args) -> None:
     for item in args.replace or []:
         new, _, replaced = item.partition("=")
         replacements[int(new)] = int(replaced)
-    current = old["current_mode_at_plan"] if old else args.current_mode
-    plan = kgrid.make_plan(campaign, current, replacements)
+    plan = kgrid.make_plan(campaign, replacements)
     if old:
         if plan["windows"][: len(old["windows"])] != old["windows"]:
             sys.exit(f"{path} holds a different plan; never rewrite a started campaign")
@@ -82,25 +81,27 @@ def cmd_plan(args) -> None:
     print_plan(plan)
 
 
+def toggle_text(step: dict, spec_k: int) -> str:
+    """The Git change before a window (rob-poc, one PR each)."""
+    return {
+        "scale-up": f"window setup: pin the node, replicas: 1, SPEC_K={spec_k}",
+        "set": f"set SPEC_K={spec_k}",
+        "restart": f"restart the pod (same SPEC_K={spec_k})",
+    }[step["action"]]
+
+
 def print_plan(plan: dict) -> None:
-    print("| # | Block | Position | Mode | SPEC_K | Before it |")
+    print("| # | Block | Position | Mode | SPEC_K | Before it (Git) |")
     print("|---|---|---|---|---|---|")
     steps = {t["before_window"]: t for t in plan["toggles"]}
     for w in plan["windows"]:
-        step = steps[w["index"]]
-        before = f"set SPEC_K={w['spec_k']}" if step["action"] == "set" else "rollout restart"
         print(
             f"| {w['index']} | {w['block']} | {w['position']} | {w['mode']} | {w['spec_k']} | "
-            f"{before} |"
+            f"{toggle_text(steps[w['index']], w['spec_k'])} |"
         )
-    final = steps.get(None)
     print(
-        f"\n{len(plan['toggles'])} pod restarts"
-        + (
-            f", the last restores {final['mode']}."
-            if final
-            else f"; the last window leaves the production mode {plan['production_mode']} serving."
-        )
+        f"\n{kgrid.pod_starts(plan['toggles'])} pod starts; after the last window, "
+        "replicas: 0 (Git)."
     )
 
 
@@ -137,7 +138,7 @@ def cmd_next(args) -> None:
     status = kgrid.campaign_status(args.campaign_dir, plan, suite)
     n = status["next"]
     if n is None:
-        print("All planned windows ok. Restore the production mode if the plan says so, then:")
+        print("All planned windows ok. Scale the Deployment to replicas: 0 (Git), then:")
         print(
             f"  python3 {HERE / 'report.py'} --campaign-dir {args.campaign_dir} "
             f"--output results/70b/platform-kgrid/report-<date>"
@@ -160,12 +161,7 @@ def cmd_next(args) -> None:
             f"--block {n['block']} --mode {n['mode']} --reason '<why>'"
         )
     else:
-        what = (
-            f"set SPEC_K={n['spec_k']} (GitOps change of the ConfigMap)"
-            if step["action"] == "set"
-            else "restart the Deployment (fresh pod, same SPEC_K)"
-        )
-        print(f"1. Toggle: {what} and wait for Ready.")
+        print(f"1. Toggle: {toggle_text(step, n['spec_k'])} (rob-poc PR), wait for Ready.")
     print(f"2. Gates:  {pw} gates {n['block']} {n['mode']}")
     print(f"3. Start:  {pw} start {n['block']} {n['mode']}")
     print(f"4. Watch:  {pw} status {n['block']} {n['mode']}   (exit 0 ok, 3 incomplete, 2 stop)")
@@ -351,14 +347,15 @@ def estimate(campaign: dict, suite: dict, sweeps: Path, reference: Path) -> dict
                 {1: m[1], 8: m[1] * s[8], 32: m[32], 128: m[32] * s[128]},
             )
         windows[mode] = kgrid.window_seconds(rates, suite)
-    plan = kgrid.make_plan(campaign, campaign["production_mode"])
+    plan = kgrid.make_plan(campaign)
     restart = 60 * float(campaign["window"]["restart_minutes"])
     measure = sum(windows[w["mode"]]["total"] for w in plan["windows"])
-    restarts = len(plan["toggles"]) * restart
+    starts = kgrid.pod_starts(plan["toggles"])
+    restarts = starts * restart
     return {
         "windows": windows,
         "restart_seconds": restart,
-        "pod_restarts": len(plan["toggles"]),
+        "pod_restarts": starts,
         "measurement_seconds": measure,
         "restart_total_seconds": restarts,
         "campaign_seconds": measure + restarts,
@@ -410,12 +407,6 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("plan")
     p.add_argument("--campaign-dir", type=Path, required=True)
-    p.add_argument(
-        "--current-mode",
-        choices=list(kgrid.MODES),
-        default="k3",
-        help="the mode the pod serves when the campaign starts",
-    )
     p.add_argument("--replace", action="append", help="NEW=OLD: block NEW replaces block OLD")
     p.add_argument("--allow-placeholders", action="store_true", help="dry runs only")
     p.set_defaults(func=cmd_plan)
