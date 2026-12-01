@@ -1,0 +1,76 @@
+{
+  "status": "complete",
+  "release_commit": "266ae67c34be1ef9c4fd5fc87621168eab9f6f32",
+  "driver_sha256": "76c16f07defaceda9cd79cf24aca509de2b355ff5187e0b963e00603a5d94a63",
+  "start": "2026-12-01T20:07:53+01:00",
+  "end": "2026-12-01T20:16:02+01:00",
+  "context": 512,
+  "load_mode": "mmap",
+  "server_flags": [
+    "--no-warmup",
+    "--no-cache-prompt",
+    "--cache-ram",
+    "0",
+    "-b",
+    "128",
+    "-ub",
+    "128",
+    "--no-repack",
+    "--fit",
+    "off",
+    "--ctx-checkpoints",
+    "0"
+  ],
+  "arm_order": [
+    "dspark-k3",
+    "plain-a",
+    "plain-b"
+  ],
+  "systemd_memory_high": "6500M",
+  "systemd_memory_max": "7G",
+  "systemd_memory_swap_max": "256M",
+  "cgroup_memory_peak_bytes": 6691696640,
+  "cgroup_memory_events": {
+    "low": 0,
+    "high": 0,
+    "max": 0,
+    "oom": 0,
+    "oom_kill": 0,
+    "oom_group_kill": 0,
+    "sock_throttled": 2
+  },
+  "gguf_sha256": {
+    "apertus-v1.5-8b-Q4_0.gguf": "a1f9585e5e60294eea62d5540dc4b2dd15da6faa20a620e42aa1becb46fc5882",
+    "apertus-v1.5-8b-dspark-e10-F16.gguf": "4023e2278a0de0fea57ecd72b668ae20a6bde46bf6e4bd00cefaa099821ed696",
+    "apertus-v1.5-8b-dspark-e10-Q4_0.gguf": "a0025139277aaa3a02eebab2183d2876d10498a2e43bb9a0ccb60151c26a4318"
+  },
+  "conversion_checkpoint_directory_basename": "Apertus-v1.5-8B-DSpark-e10-thinking-off",
+  "original_receipts": {
+    "project_archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dspark-llamacpp-release-20261201/low-memory-replay.tar.gz",
+    "archive_sha256": "b91094bb5495cb39cbde93ecbc28ef3c5279725182f9a50de20ef0a544e4ffde",
+    "files_sha256": {
+      "convert.sh": "fca70af0bb1ae2f60fd4b0b148e6f1ea7b24ca5f2ca41382282fb4795718f1de",
+      "workshop-convert-directory-name.log": "941f409a36ccbd1b8c761b972dad193e9cc44ff046dbef74543a76f7c9cc555b",
+      "workshop-convert.log": "fa2b2818dc5f96b0ec9a08d4030d541f40f552bfb592e6d518c2dddd6ed74adf",
+      "workshop-quant.log": "904243dbd1aa670bfaced7bb8c116a89604f2e519a768fb99f829da14e7e2416",
+      "replay.driver.log": "2fd44eeeff5d409ecfe07090cad44393e9a6cc316c9fee981dcb60ded0bb4ca8",
+      "replay.end": "8322e6133583c06a6970ddd80c356bef2d23baa2c05059cdde010ca7d9e2d547",
+      "replay.exit-code": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replay.memory-events": "beab01bd04abd582b0e774c2f6fcc8eaeabd5183f216979331091c4c92cff87a",
+      "replay.memory-peak": "5eb767ee97b7e44c622dab1835a71796934b7a2b675b3e3658a573e862fb8ac7",
+      "replay.release-revision": "cd8856563d123c9c28a5d784a36b09fca213320c654169cc6746d8d1abae8b59",
+      "replay.sh": "f459d10e7fa50dc17fe686835be89627dc3bef9304ffe49d264e2243e7ffb764",
+      "replay.start": "a993137395c21f8127571f9bd92984d05a60c2857432fc613c81b3291511de58",
+      "low-memory-replay/dspark-k3.log": "48519d490d7615aa10a850164aa7b1655885f03f7285011d2fac97b4c62c4b2c",
+      "low-memory-replay/plain-a.log": "71eb85c7bb2d4b37feb89b3f53409d29a501bfc66b56c3145f3e9c6ca6eb0f19",
+      "low-memory-replay/plain-b.log": "eb1f2ff4a8cc05a081e73d0985b03a8cbb798b8e44ff0a7499d9c75a8e25bed9",
+      "low-memory-replay/requests.jsonl": "86809f63622c9111470ef390009f10608ff6b19eedeb581ab39396a578da4495"
+    }
+  },
+  "archived_files_sha256": {
+    "dspark-k3.log": "2c81c930aff2b5e2751b3a3b5eac8410fbd08849541b94a899415c8ffe155c89",
+    "plain-a.log": "c7d205000f19494a3b8731cdda904ded56119b16b7f9c4063a7891ce37b37a8b",
+    "plain-b.log": "34cbf83d10d944215e626ed6893c93264db1488068117dd3cfc2fa38821caae7",
+    "requests.jsonl": "86809f63622c9111470ef390009f10608ff6b19eedeb581ab39396a578da4495"
+  }
+}
