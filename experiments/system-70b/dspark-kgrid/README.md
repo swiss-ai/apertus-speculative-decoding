@@ -67,3 +67,24 @@ quarter of the 32-prompt output tokens in the 8B run), with the 8B run's per-arm
 of total arm time to its C=1 time (plain 2.07, k3 2.47, k5 2.66, k7 2.80): plain ≈ 2.6 h,
 each DSpark arm ≈ 1.8 h, a block ≈ 8.1 h plus the runtime recheck. Limit 12 h (the
 normal partition's maximum).
+
+## Runs (2026-12-01)
+
+Cluster checkouts are archives of this branch (`REVISION`, `SOURCE_MANIFEST`) under
+`/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/`.
+
+- Smoke: `code-10667c78/results/70b/k-headline/smoke-20261201T173940Z`, job 4083534
+  (debug, nid006130, 18:07-18:44 UTC): preflight passed (15 files), plain and k=3 ok,
+  6/6 valid cells each, overlays served as pinned, drafter checkpoint sha256
+  `b3107c84…a297`, runtime recheck passed; engine start 1,302 s (first, cold) and 656 s.
+- Campaign: `code-d0541178/results/70b/k-headline/controlled-20261201T185718Z`
+  (preflight from the smoke), blocks 1-4 = jobs 4083894-4083897 (normal, 12 h).
+
+Report when the four jobs have finished (Clariden login node):
+
+```bash
+cd /iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178
+PYTHONPATH=src ~/venvs/apertus-bench/bin/python experiments/system-70b/dspark-kgrid/report.py \
+  --run results/70b/k-headline/controlled-20261201T185718Z \
+  --output results/70b/k-headline/report-controlled-20261201T185718Z
+```
