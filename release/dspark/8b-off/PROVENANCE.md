@@ -15,6 +15,8 @@ script and the corpus audit preserve the target, template, data revisions and
 mask contract. [Regeneration script](https://github.com/swiss-ai/apertus-speculative-decoding/blob/3700066c10c4e1d2e33691a6904a8b8bda4d76e3/methods/dspark/jobs/apertus_opb_regen.sh)
 · [Target contract](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/targets/8b/contract.json)
 
+The regenerated corpus SHA-256 is `4646e44dba15f4898d3589ec3cb1f054e1cb0cda69f8a1c99ebaf9dc5e50a286`. The audit preserves the frozen Open-PerfectBlend revision, target template and tokenizer hashes, and the assistant-token mask counts. [Corpus audit and counts](https://github.com/swiss-ai/apertus-speculative-decoding/blob/145a8fc295bb856f8202f115b08553ff06f03520/docs/release/dspark-template-audit.md)
+
 ## Historical benchmark records
 
 - The November 22 sweep ran job 4004240 with the production image and four source overlays. The run tree contains the launch receipt, image and overlay digests, exact benchmark settings and per-cell metadata and summaries. The raw archive digest and file manifest preserve the complete cluster archive. [Run tree](https://github.com/swiss-ai/apertus-speculative-decoding/tree/8a58d3625d5e3d36070e2328d015b2c52759b24a/results/8b/k-headline/controlled-20261122T172956Z)
