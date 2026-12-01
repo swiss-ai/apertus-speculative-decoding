@@ -1,11 +1,62 @@
 # SGLang qualification for Apertus 1.5 DSpark
 
-DSpark acceleration for these checkpoints is unqualified in SGLang v0.5.23.
-Its pinned Transformers package blocks plain Apertus target configuration.
-The frozen Speculators draft configs have a separate loader failure, and the
-Apertus wrapper in PR 32979 lacks the auxiliary capture interface DSpark uses.
+The Swiss SGLang build served plain Apertus 1.5 8B at TP1 and returned
+identical greedy tokens for all four repeated prompts. Its DSpark launch with
+the frozen thinking-off head stopped in draft configuration before model
+loading. DSpark acceleration remains unverified for all three release heads.
+Stock SGLang v0.5.23 also has a target configuration blocker with its pinned
+Transformers version. The Apertus wrapper in PR 32979 still lacks the
+auxiliary capture interface DSpark uses.
 [SGLang v0.5.23](https://github.com/sgl-project/sglang/tree/297e54fd105e974cdf401e5b4d20253a22c16f90) ·
 [Apertus support PR](https://github.com/sgl-project/sglang/pull/32979)
+
+## GPU smoke and first DSpark blocker
+
+Clariden job `4083643` ran the smoke harness at commit
+`e80b3e2aedc6e0439b0a5771e0607c6172a8cc5e` with SGLang
+`0.5.17.dev416+gabedd9f0c` and its bundled Transformers `5.15.0.dev0`.
+The native server loaded `Apertus1p5ForConditionalGeneration` from the cached
+8B model. It served all eight synthetic requests with thinking off. The
+two plain passes used the same deployment, temperature zero and a 64-token
+cap. Each repeat matched the corresponding first output token for token.
+[Model launch image configuration](https://github.com/swiss-ai/model-launch/commit/c8d0ebae7713ca9023e304911974f96bfc17466a) ·
+[Run record](../../release/dspark/sglang-smoke-4083643.json)
+
+| Probe | Tokens per pass | Repeated plain match |
+| --- | ---: | --- |
+| Arithmetic | 64 | Yes |
+| Python | 64 | Yes |
+| Sequence | 55 | Yes |
+| German translation | 8 | Yes |
+
+The DSpark arm used the same launch settings and the frozen epoch-10
+thinking-off draft. The launch reached `_resolve_speculative_algorithm_alias`
+and `get_config`, then `AutoConfig.from_pretrained` raised `ValueError` with
+`Should have a model_type key in its config.json.` The arm produced no
+generation requests, so acceptance and greedy parity could not be measured.
+The job verified both head file hashes and recorded the cached target's
+config and template hashes. The frozen manifest records the target's HF
+revision. This smoke used its cluster cache and did not hash target weights.
+[Frozen checkpoint manifest](../../release/dspark/checkpoints.json)
+
+To reproduce both arms on Clariden, use the recorded checkout and image.
+For a plain-only check, prefix the submission with `SGLANG_PLAIN_ONLY=1`.
+
+```bash
+git worktree add -b reproduce/sglang-apertus-8b ../sglang-apertus-8b-repro \
+  e80b3e2aedc6e0439b0a5771e0607c6172a8cc5e
+cd ../sglang-apertus-8b-repro
+image=/capstor/store/cscs/swissai/infra01/container-images/ci/pr-190/sglang_apertus_1.5-arm64.sqsh
+printf '17d8843dc1cf6f04696d9bbacd5036053087b1411a0c51eebd12b3a92a95300d  %s\n' \
+  "$image" | sha256sum --check --strict
+sbatch -p normal --time=00:12:00 --job-name=dspark-sglang-apertus \
+  tools/release/sglang-smoke.sbatch 8b-off "$image"
+```
+
+The harness checks positive acceptance and exact greedy parity for a passing
+DSpark arm. This run ended with one working plain arm and one failed DSpark
+arm. Slurm recorded 316 seconds on `nid006752`, charging four GH200 GPUs
+(0.351 allocated GPU-hours) while the TP1 server used one GPU.
 
 ## Plain target configuration
 
@@ -84,17 +135,10 @@ corresponding settings for three proposals are `--speculative-dspark-block-size 
 and `--speculative-num-draft-tokens 4`.
 [Draft-length conversion](https://github.com/sgl-project/sglang/blob/297e54fd105e974cdf401e5b4d20253a22c16f90/python/sglang/srt/speculative/dspark_components/dspark_config.py)
 
-## GPU qualification status
+## Upstream image availability
 
-Clariden rejected the cached v0.5.20 native plain target submissions while the
-debug QOS was at its per-user limit. The normal partition forecast a
-December 2 start for a six-minute trial. The v0.5.23 ARM64 image import
-`4083396` is pending on the xfer partition. Its registry digest is
+The v0.5.23 ARM64 image import (`4083396`) failed on the Clariden xfer
+partition because `enroot` was unavailable. The registry image digest is
 `sha256:7f132b890eb6d55f6a8ded87f85e359434878d0fb7f6758582cf759ffb35b5d8`.
-
-The [smoke harness](../../tools/release/sglang-smoke.sbatch) accepts the
-patched SGLang source overlays and a compatible Transformers package.
-It compares the same four greedy requests in two plain passes before trying
-DSpark. The probe uses the frozen model pairing and counts accepted proposals
-and exact output-token matches. GPU serving and acceptance remain unverified
-for the three heads.
+The v0.5.23 configuration and PR capture results above used pinned source
+and dependencies outside that image.

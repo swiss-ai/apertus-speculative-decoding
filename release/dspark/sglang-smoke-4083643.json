@@ -1,0 +1,54 @@
+{
+  "job_id": 4083643,
+  "node": "nid006752",
+  "partition": "normal",
+  "elapsed_seconds": 316,
+  "allocated_gpus": 4,
+  "gpu_model": "NVIDIA GH200 120GB",
+  "gpu_driver": "595.91.07",
+  "source_revision": "e80b3e2aedc6e0439b0a5771e0607c6172a8cc5e",
+  "sglang_version": "0.5.17.dev416+gabedd9f0c",
+  "transformers_version": "5.15.0.dev0",
+  "image": "/capstor/store/cscs/swissai/infra01/container-images/ci/pr-190/sglang_apertus_1.5-arm64.sqsh",
+  "image_sha256": "17d8843dc1cf6f04696d9bbacd5036053087b1411a0c51eebd12b3a92a95300d",
+  "checkpoint_variant": "8b-off",
+  "target": {
+    "model": "swiss-ai/Apertus-v1.5-8B",
+    "manifest_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+    "architecture_loaded": "Apertus1p5ForConditionalGeneration",
+    "config_sha256": "391963f8b992c8445f68123306c8fb4aff1df62ddb5477989efd5cd2d491b686",
+    "chat_template_sha256": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0"
+  },
+  "draft": {
+    "config_sha256": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+    "weights_sha256": "002d1167be0cd49f0e3ecb04bb0978552936f04567d0ab7c7f5f2180b03eb56a",
+    "proposals_per_step": 3,
+    "verification_slots": 4
+  },
+  "submit_command": "sbatch -p normal --time=00:12:00 --job-name=dspark-sglang-apertus tools/release/sglang-smoke.sbatch 8b-off /capstor/store/cscs/swissai/infra01/container-images/ci/pr-190/sglang_apertus_1.5-arm64.sqsh",
+  "plain_command": "/opt/conda/bin/python3 -m sglang.launch_server --model-path /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --tp-size 1 --host 127.0.0.1 --port 18100 --trust-remote-code --model-impl sglang --context-length 8192 --attention-backend flashinfer --disable-cuda-graph --disable-radix-cache --max-running-requests 4",
+  "draft_command_suffix": "--speculative-algorithm DSPARK --speculative-draft-model-path /capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final --speculative-dspark-block-size 3 --speculative-num-draft-tokens 4",
+  "plain": {
+    "enable_thinking": false,
+    "temperature": 0,
+    "max_new_tokens": 64,
+    "passes": 2,
+    "output_token_counts": [64, 64, 55, 8],
+    "repeated_output_matches": [true, true, true, true]
+  },
+  "dspark": {
+    "server_exit_code": 1,
+    "error_type": "ValueError",
+    "error_suffix": "Should have a `model_type` key in its config.json.",
+    "completed_requests": 0
+  },
+  "archive": {
+    "path": "/iopsstor/scratch/cscs/faruk_zahiragic/dspark-release-sglang/runs/4083643",
+    "sha256": {
+      "dspark-server.log": "e5ab29959898cb2b581835de6b76ebeb7a09b9e0dc34af55e75b236c4706c012",
+      "plain-1.json": "a30ff37d24e3775cc250840f4b76cd8a8d58c84b72920499d6dbfcf9bafaaac5",
+      "plain-2.json": "a30ff37d24e3775cc250840f4b76cd8a8d58c84b72920499d6dbfcf9bafaaac5",
+      "plain-server.log": "b3dc3bb53b0a33a55654dc7e345ca89d3a3d5790315077d8567743ea4a066df1"
+    }
+  }
+}
