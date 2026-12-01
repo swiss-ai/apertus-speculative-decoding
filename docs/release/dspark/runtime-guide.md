@@ -19,7 +19,7 @@ and speed depend on the request and load.
 | llama.cpp | Experimental text-only Apertus 1.5 8B workshop build | 8B thinking-off only. The F16 conversion matched the reference top three on all eight first-draft slots. The four-vCPU VM measured about 1.2×. Laptop CPU speed is workload dependent. [Workshop setup and results](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/ARCHITECTURE.md#speculative-decoding-dspark-and-eagle-31-experimental) |
 | Transformers | Target use is documented by Apertus | DSpark acceleration unverified for this release. [Target instructions](https://huggingface.co/swiss-ai/Apertus-v1.5-8B#transformers) |
 | LM Studio | Apertus 1.5 lists compatible target GGUFs | DSpark acceleration unverified for this release. [Target quantizations](https://huggingface.co/models?other=base_model:quantized:swiss-ai/Apertus-v1.5-8B) |
-| Native MLX | Target loading unverified for this release | DSpark acceleration unverified for this release. |
+| Native MLX | Community text-only 8B conversions use `mlx-lm` | DSpark acceleration unverified for this release. [Conversion and loader](https://huggingface.co/m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit) |
 
 For a serving check, first measure repeat greedy plain controls. Then compare
 the matched DSpark pair on the same prompts and confirm that the engine records
