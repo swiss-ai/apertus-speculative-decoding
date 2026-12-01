@@ -6,7 +6,7 @@ base_image="${1:?pinned nightly squashfs}"
 wrapper="${2:?snapshot of the PR 22 aperture model module}"
 out="${3:?new overlay directory}"
 recipe_dir="$(cd "$(dirname "$0")" && pwd)"
-pkg=usr/local/lib/python3.12/dist-packages
+pkg=usr/local/lib/python3.14/dist-packages
 wrapper_sha=b50309a3b390f1358898c12f22f1bb28c055f470a2cb78652fee345dee5c233a
 printf '%s  %s\n' "${wrapper_sha}" "${wrapper}" | sha256sum -c - >&2
 mkdir "${out}"
