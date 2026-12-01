@@ -30,7 +30,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 ## Run with vLLM
 
-The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP4 and k=3. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/d8493b7d3eaeb24c689c9bd9fd8db38e12902d28/serving/release)
+The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP4 and k=3. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d/serving/release)
 
 Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 

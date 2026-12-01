@@ -30,7 +30,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 ## Run with vLLM
 
-The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=7. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/d8493b7d3eaeb24c689c9bd9fd8db38e12902d28/serving/release)
+The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=7. At this setting, the matched greedy check found output differences. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d/serving/release)
 
 Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
@@ -62,7 +62,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-Fresh Hugging Face download and smoke validation of this exact command are pending. The existing measurements used these checkpoint bytes from Swiss AI storage.
+A fresh pinned-engine probe on the frozen source checkpoint verified drafting. At TP1, C=8 and the card's draft length, mean acceptance was 5.71 tokens per step on 64 math and code prompts with a 1,024-token cap. A smoke test after a fresh Hugging Face download remains pending.
 
 ## Evaluation
 
@@ -78,6 +78,7 @@ The 1.72B-parameter BF16 drafter uses the target's token embedding and output he
 
 ## Limitations
 
+- In a fresh 6-prompt greedy check at k=7 and a 384-token output cap, DSpark matched one of six plain outputs in every restarted comparison and failed the calibrated gate. The k=7 command uses the draft length of the throughput probe.
 - The measured gain comes from math and code at C=8. Broader workloads and higher loads can have different acceptance and throughput.
 - The generation cap includes reasoning tokens. Long deliberation can consume the budget before a final answer.
 - The serving measurements cover text requests and the pinned target. Compare greedy outputs and acceptance against plain serving for your workload before relying on exact output equality.
