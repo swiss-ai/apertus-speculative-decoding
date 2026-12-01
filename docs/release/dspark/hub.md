@@ -16,12 +16,32 @@ repo=$(python3 -c 'import json,sys; print(json.load(open("release/dspark/checkpo
 
 ## Upload privately
 
-Use a Hub account with write access to the candidate repository. A new repository gets private visibility before its first upload. If an admin created it for you, inspect its visibility and existing files before resuming. Faruk can run all the verifications himself.
+Run the following with the authenticated Python environment on Clariden. It creates a private repository or resumes an empty private repository that an admin has already created. The upload is tied to the prior commit, so a concurrent change causes a conflict. Faruk can run all the verifications himself.
 
 ```bash
-hf repos create "$repo" --private --no-exist-ok
-hf repos settings "$repo" --gated auto
-hf upload "$repo" "$stage" . --commit-message "Stage the verified Apertus DSpark release"
+python3 - "$repo" "$stage" <<'PYTHON'
+import sys
+from pathlib import Path
+from huggingface_hub import HfApi
+from huggingface_hub.errors import RepositoryNotFoundError
+
+repo, stage = sys.argv[1:]
+api = HfApi()
+try:
+    current = api.model_info(repo)
+except RepositoryNotFoundError:
+    api.create_repo(repo_id=repo, repo_type="model", private=True, exist_ok=False)
+    current = api.model_info(repo)
+existing = {file.rfilename for file in current.siblings} - {".gitattributes"}
+if not current.private or existing:
+    raise SystemExit("Inspect the existing repository and its commit before resuming")
+api.update_repo_settings(repo_id=repo, gated="auto")
+files = [line.split("  ", 1)[1] for line in (Path(stage) / "SHA256SUMS").read_text().splitlines()]
+commit = api.upload_folder(repo_id=repo, folder_path=stage, parent_commit=current.sha,
+                           allow_patterns=files + ["SHA256SUMS"],
+                           commit_message="Stage the verified Apertus DSpark release")
+print(repo, commit.oid, api.whoami()["name"])
+PYTHON
 ```
 
 Record the full upload commit returned by Hugging Face. Verify private visibility, the gate text and the three Apertus policy files on that revision. Preserve the project staging manifest alongside the upload receipt.
