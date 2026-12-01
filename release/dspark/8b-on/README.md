@@ -2,8 +2,6 @@
 license: apache-2.0
 library_name: speculators
 base_model: swiss-ai/Apertus-v1.5-8B
-base_model_relation: adapter
-pipeline_tag: text-generation
 datasets:
   - mlabonne/open-perfectblend
 tags:
