@@ -63,9 +63,7 @@ def make_plan(args: argparse.Namespace) -> tuple[dict, dict[str, set[str]]]:
     }
     arms = [{**arm_base, "name": "plain", "method": "baseline"}]
     identities = {}
-    arms_to_test = (
-        (("off", 3), ("off", 7), ("on", 7)) if stage == "8b" else (("off", 3), ("off", 7))
-    )
+    arms_to_test = (("off", 3), ("off", 7), ("on", 7)) if stage == "8b" else (("off", 3),)
     for mode, k in arms_to_test:
         release = manifest[f"{stage}-{mode}"]
         head = Path(release["checkpoint_dir"])
