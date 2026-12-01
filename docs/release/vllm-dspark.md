@@ -24,8 +24,8 @@ weights, authenticate with `hf auth login` after accepting the access terms.
 git clone --depth 1 --no-checkout --filter=blob:none --branch release/dspark-three-vllm \
   https://github.com/swiss-ai/apertus-speculative-decoding.git apertus-dspark-runtime
 git -C apertus-dspark-runtime sparse-checkout set serving/release serving/patches
-git -C apertus-dspark-runtime fetch --depth 1 origin d8493b7d3eaeb24c689c9bd9fd8db38e12902d28
-git -C apertus-dspark-runtime checkout --detach d8493b7d3eaeb24c689c9bd9fd8db38e12902d28
+git -C apertus-dspark-runtime fetch --depth 1 origin 4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d
+git -C apertus-dspark-runtime checkout --detach 4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d
 docker build -f apertus-dspark-runtime/serving/release/Dockerfile \
   -t apertus-dspark-vllm apertus-dspark-runtime
 ```
@@ -94,3 +94,9 @@ with exact repeated plain controls. Measured speed and accepted proposals do
 not establish identical greedy output. Cluster qualification compares two
 restarted deployments per arm and retains the prefix, edit-distance, and
 token-count results. [Earlier gate results](https://github.com/swiss-ai/apertus-speculative-decoding/tree/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/results/8b/small-drafter/recovery-20261031)
+
+The 8B card launcher completed both matching probes on the pinned Clariden
+engine and the frozen model files. The 8B thinking-off k=3 profile passed
+the six-case calibrated greedy test. The thinking-on k=7 launcher produced
+accepted proposals and diverged from plain greedy outputs in that test.
+[Card launcher smoke](../../results/release/dspark/vllm/card-8b-4083463/README.md) · [Greedy results and control settings](../../results/release/dspark/vllm/reference-8b-4083376/README.md)

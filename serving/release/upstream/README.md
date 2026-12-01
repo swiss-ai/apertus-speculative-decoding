@@ -18,6 +18,26 @@ The extracted registry matched the tagged source byte for byte at digest
 This checks the released image's native model roster. Its Transformers fallback
 has no qualified Apertus DSpark configuration.
 
+The first dependency to resolve when adding PR #22 to the v0.34.0 container
+is its Transformers import. That image was built on November 16 with the
+requirement `transformers>=5.16.1,<5.23.0`. The dependency merged the next
+day and appears in v5.24.0 and v5.24.1. The PR module imports
+`Apertus1p5Config` and the other Apertus 1.5 processor classes from that
+dependency. The plain v0.34.0 image therefore cannot run that wrapper with its
+declared package range. A focused dependency check is
+`python -c 'from transformers import Apertus1p5Config'`.
+[v0.34.0 requirements](https://github.com/vllm-project/vllm/blob/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca/requirements/common.txt) · [Registered Transformers classes](https://github.com/huggingface/transformers/tree/v5.24.1/src/transformers/models/apertus1p5)
+
+The November 30 nightly at `94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1`
+allows Transformers v5.24.1. Use arm64 image digest
+`sha256:2ddc8e63cf5702e9d991c1e7f672d09eab99e667be19a0647f2b04586049d83a`.
+The [overlay preparer](prepare-nightly-overlay.sh) adds the PR #22 module
+and registry entry, then applies the two DSpark changes without replacing
+the nightly's compiled kernels. Its output is one Pyxis mount per line.
+The [nightly submitter](qualify-nightly.sbatch) checks the dependency import
+and runs the 8B thinking-off k=3 regression in the resolved environment.
+[Nightly requirements](https://github.com/vllm-project/vllm/blob/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/requirements/common.txt) · [PR module](https://github.com/swiss-ai/vllm/blob/92dfc94c3177d6866634fe18581c704569e50f84/vllm/model_executor/models/apertus_mm.py)
+
 | Contract | Current source | Remaining check |
 | --- | --- | --- |
 | Target wrapper | PR #22 returns the inner decoder from `get_language_model()`. The V2 DSpark loader still dereferences `.model`. | Accept the inner decoder directly and verify actual embedding sharing. |
