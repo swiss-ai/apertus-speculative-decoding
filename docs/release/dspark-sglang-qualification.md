@@ -114,6 +114,11 @@ weights.
 [Apertus wrapper](https://github.com/sgl-project/sglang/blob/48c3138aedd79205f45753fd5707e6d0dd1cc88a/python/sglang/srt/models/apertus_mm.py) ·
 [Capture gate](https://github.com/sgl-project/sglang/blob/297e54fd105e974cdf401e5b4d20253a22c16f90/python/sglang/srt/model_executor/model_runner_components/attention_backend_setup.py)
 
+The same source check also raised the missing-hook error on GitHub's
+December 1 merge snapshot for PR 32979, with that Apertus head merged into
+upstream base `b34a52fcb87a0d1c1190d16e0b5b3c4f867f591f`.
+[Pinned PR merge snapshot](https://github.com/sgl-project/sglang/tree/d8137cbafeb6987fba175be7cd2d5d3d13bcdf7e)
+
 ```bash
 work=$(mktemp -d)
 mkdir "$work/src"
