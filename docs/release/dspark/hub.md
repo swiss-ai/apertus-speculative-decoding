@@ -16,7 +16,7 @@ repo=$(python3 -c 'import json,sys; print(json.load(open("release/dspark/checkpo
 
 ## Upload privately
 
-Use a Hub account with write access to the candidate repository. A new repository gets private visibility before its first upload. If an admin created it for you, inspect its visibility and existing files before resuming. The uploader and reviewer each use their own login.
+Use a Hub account with write access to the candidate repository. A new repository gets private visibility before its first upload. If an admin created it for you, inspect its visibility and existing files before resuming. Faruk can run all the verifications himself.
 
 ```bash
 hf repos create "$repo" --private --no-exist-ok
@@ -28,10 +28,10 @@ Record the full upload commit returned by Hugging Face. Verify private visibilit
 
 ## Verify a fresh download
 
-A second reviewer with read access to the private repository downloads that exact commit in a new directory. Org write access is unnecessary. The verifier checks the private repo's auto-gate setting, inventory, LFS hashes and all downloaded bytes against the project's independent manifest. Private-repo access can bypass the public gate. A normal external user's gate screen can be checked after publication.
+For the reader-access check, use a Hugging Face account different from the uploader's, with read access to the private repo. Faruk can use his usual account if an admin uploaded, or another account he controls if he uploaded. The verifier checks the private repo's auto-gate setting, inventory, LFS hashes and all downloaded bytes against the project's independent manifest. Private-repo access can bypass the public gate. A normal external user's gate screen can be checked after publication.
 
 ```bash
-# Run in the same release checkout from the reviewer's own account.
+# Run in the same release checkout using the reader account.
 python3 tools/release/verify_hub_head.py "$head" "$upload_sha" "$uploader" "$fresh_dir" > "$receipt"
 ```
 
@@ -59,4 +59,4 @@ print(repo, published.sha)
 PY
 ```
 
-Record the public commit and reviewer receipt in the release handoff. Keep the approved headline, chart and thread at the same measured revisions.
+Record the public commit and reader-account receipt in the release handoff. Keep the approved headline, chart and thread at the same measured revisions.

@@ -1,4 +1,4 @@
-"""Check a private, immutable Hub revision from the second reviewer's account."""
+"""Check a private, immutable Hub revision using a reader account."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def main():
     api = HfApi()
     reviewer = api.whoami()["name"]
     if reviewer.casefold() == args.uploader.casefold():
-        parser.error("sign in as the independent verifier")
+        parser.error("use a different account to test non-uploader read access")
     repo = head["repo_id"]
     info = api.model_info(repo, revision=args.revision, files_metadata=True)
     if info.sha != args.revision or not info.private or info.gated != "auto":
