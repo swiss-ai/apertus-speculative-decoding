@@ -32,7 +32,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP4 and k=3. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/d8493b7d3eaeb24c689c9bd9fd8db38e12902d28/serving/release)
 
-Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. From the project checkout at `d8493b7d3eaeb24c689c9bd9fd8db38e12902d28`, run on a host with NVIDIA Docker support.
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
 ```bash
 TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-70b"
@@ -40,7 +40,8 @@ DRAFTER_SNAPSHOT="$PWD/models/70b-off"
 hf download swiss-ai/Apertus-v1.5-70B --revision aeba489e0809b4d72f8fc69701af66cd545f7ec3 \
   --local-dir "$TARGET_SNAPSHOT"
 hf download swiss-ai/Apertus-v1.5-70B-DSpark-thinking-off --local-dir "$DRAFTER_SNAPSHOT"
-docker build -f serving/release/Dockerfile -t apertus-dspark-vllm .
+docker build -f "$DRAFTER_SNAPSHOT/serving/release/Dockerfile" \
+  -t apertus-dspark-vllm "$DRAFTER_SNAPSHOT"
 docker run --rm --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
   -v "$TARGET_SNAPSHOT:/models/target:ro" \
   -v "$DRAFTER_SNAPSHOT:/models/drafter:ro" \
@@ -78,7 +79,7 @@ Serving acceptance at k=7 was **3.05 tokens/step**, including the target token, 
 
 The trainer used prompts from the pinned Open-PerfectBlend dataset. Apertus-v1.5-70B regenerated the assistant replies in thinking-off mode. Preparation used 8,192-token rows and preserved the 8B validation IDs wherever the matching 70B rows were available. Original assistant answers were replaced. [Open-PerfectBlend revision](https://huggingface.co/datasets/mlabonne/open-perfectblend/tree/af60f3c18201652a83a93f46fcfee1b646ba3df7)
 
-Faruk Zahiragić trained the 70B head on 16 Beverin MI300 nodes and ran the serving evaluation. The ten-epoch run `opb-thinkoff-16n-alps-10epoch-20261107T134658Z` used **24,191 allocated GPU-hours** over 46 Slurm deployments, including interruptions and resumes inside the run. Earlier one- and two-epoch attempts, corpus generation, export and serving are outside the total. The trainer used 32 ranks, 8,192 tokens per rank, up to 512 anchors per sequence and Muon at 6e-4. The December 1 export is global step 81,795. [Training and export provenance](https://github.com/swiss-ai/apertus-speculative-decoding/tree/75657ba6d18a23c052b1713b208f8fff5561642a/results/70b/task-speed/export-e10) · [Compute ledger](https://github.com/swiss-ai/apertus-speculative-decoding/blob/57091f5ba791245aa11286e1f375db9ab776dd3e/docs/release/dspark-70b-training-accounting.csv)
+Faruk Zahiragić trained the 70B head on 16 Beverin MI300 nodes and ran the serving evaluation. The ten-epoch run `opb-thinkoff-16n-alps-10epoch-20261107T134658Z` used **24,191 allocated GPU-hours** over 46 Slurm deployments, including interruptions and resumes inside the run. Earlier one- and two-epoch attempts, corpus generation, export and serving are outside the total. The trainer used 32 ranks, 8,192 tokens per rank, up to 512 anchors per sequence and Muon at 6e-4. The December 1 export is global step 81,795. [Source training and export artifacts](https://github.com/swiss-ai/apertus-speculative-decoding/tree/75657ba6d18a23c052b1713b208f8fff5561642a/results/70b/task-speed/export-e10) · [Release provenance](PROVENANCE.md) · [Compute ledger](https://github.com/swiss-ai/apertus-speculative-decoding/blob/57091f5ba791245aa11286e1f375db9ab776dd3e/docs/release/dspark-70b-training-accounting.csv)
 
 The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 20, 39, 58, 77, a rank-256 Markov head, and a confidence head. The block size is eight, with one anchor and up to seven proposed tokens. The input vocabulary has 266,752 entries and the draft output vocabulary has 131,072. Training used Speculators at `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00`, plus the recorded patch.
 

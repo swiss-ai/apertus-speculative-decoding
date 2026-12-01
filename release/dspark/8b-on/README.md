@@ -32,7 +32,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=7. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/d8493b7d3eaeb24c689c9bd9fd8db38e12902d28/serving/release)
 
-Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. From the project checkout at `d8493b7d3eaeb24c689c9bd9fd8db38e12902d28`, run on a host with NVIDIA Docker support.
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
 ```bash
 TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-8b"
@@ -40,7 +40,8 @@ DRAFTER_SNAPSHOT="$PWD/models/8b-on"
 hf download swiss-ai/Apertus-v1.5-8B --revision a411d838600baf0e3635a3daf66fb7c55fc97bb6 \
   --local-dir "$TARGET_SNAPSHOT"
 hf download swiss-ai/Apertus-v1.5-8B-DSpark-thinking-on --local-dir "$DRAFTER_SNAPSHOT"
-docker build -f serving/release/Dockerfile -t apertus-dspark-vllm .
+docker build -f "$DRAFTER_SNAPSHOT/serving/release/Dockerfile" \
+  -t apertus-dspark-vllm "$DRAFTER_SNAPSHOT"
 docker run --rm --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
   -v "$TARGET_SNAPSHOT:/models/target:ro" \
   -v "$DRAFTER_SNAPSHOT:/models/drafter:ro" \
@@ -71,7 +72,7 @@ The October 11 probe used 64 prompts (32 math reasoning and 32 HumanEval), with 
 
 The trainer used prompts from the pinned Open-PerfectBlend dataset. The target regenerated each assistant reply with thinking on, temperature 0.7, top-p 0.8, top-k 20 and a 8,192-token generation cap. The pretokenized rows keep assistant completion tokens under the loss mask and clip to 8,192 tokens. The prepared rows use a 90/10 train/validation split. Original assistant answers were replaced. [Open-PerfectBlend revision](https://huggingface.co/datasets/mlabonne/open-perfectblend/tree/af60f3c18201652a83a93f46fcfee1b646ba3df7)
 
-The 8B head was trained by Yu Zhu. Four trainer ranks and four hidden-state extraction workers ran on two GH200 nodes. The trainer packed 16,384 tokens per rank with up to 1,024 anchors per packed sequence. Muon used a learning rate of 3e-4, with AdamW for non-matrix parameters. The October 10 epoch-10 checkpoint is global step 587,541. The trainer's held-out expected acceptance length was 6.21. [Training command](train_command.txt) · [Training config](run.yaml) · [Held-out metrics](val_metrics.json) · [Artifact verification](artifact-verification.json)
+The 8B head was trained by Yu Zhu. Four trainer ranks and four hidden-state extraction workers ran on two GH200 nodes. The trainer packed 16,384 tokens per rank with up to 1,024 anchors per packed sequence. Muon used a learning rate of 3e-4, with AdamW for non-matrix parameters. The October 10 epoch-10 checkpoint is global step 587,541. The trainer's held-out expected acceptance length was 6.21. [Training command](train_command.txt) · [Training config](run.yaml) · [Held-out metrics](val_metrics.json) · [Release provenance](PROVENANCE.md)
 
 The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 8, 15, 22, 29, a rank-256 Markov head, and a confidence head. The block size is eight, with one anchor and up to seven proposed tokens. The input vocabulary has 266,752 entries and the draft output vocabulary has 131,072. Training used Speculators at `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00`, plus the recorded patch.
 
