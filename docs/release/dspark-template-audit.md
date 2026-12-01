@@ -4,7 +4,9 @@ The 8B thinking-on head received explicit reasoning in **1,534,286 of
 1,578,724 training rows (97.19%)**. The 8B thinking-off head received it in **92
 of 1,628,715 rows (0.0056%)**. Thinking-off strongly suppresses the deliberation
 format. The measured corpus still contains a small number of such spans.
-[8B aggregate receipt](dspark-template-audit-8b-counts.json)
+The 70B thinking-off data contained one complete 168-token reasoning span
+in 1,576,555 training rows. [8B aggregate receipt](dspark-template-audit-8b-counts.json)
+· [70B aggregate receipt](dspark-template-audit-70b-counts.json)
 
 ## Original Open-PerfectBlend answers
 
@@ -23,8 +25,8 @@ Zero original assistant turns contained the explicit block markers searched
 **171** turns matched a line heading labelled “Reasoning”, “Chain of thought”,
 or “Thought process”. Source answers can contain worked solutions in ordinary
 prose. The heading count measures explicit labels, and the marker count
-measures the listed formats. The two metrics do not estimate the prevalence of
-reasoning expressed in prose.
+measures the listed formats. Estimating reasoning expressed in prose would
+require separate annotation.
 
 ## 8B prepared data
 
@@ -41,7 +43,9 @@ A supervised reasoning span starts at Apertus inner-prefix token 32 and ends
 at inner-suffix 33 or the saved completion boundary. Reasoning-token counts
 exclude both delimiters. The aggregate receipt reports closed and unclosed
 spans separately, as well as the presence of inner markers in masked context.
-A row is one regenerated assistant turn with its preceding context.
+A row is one regenerated assistant turn with its preceding context. Mask 1
+makes a token eligible for supervision. The trainer samples anchors within
+the eligible regions.
 
 | 8B prepared split | Rows | Rows with supervised reasoning tokens | Supervised reasoning tokens | All supervised tokens |
 | --- | ---: | ---: | ---: | ---: |
@@ -58,12 +62,36 @@ prompt length agreed with the zero-to-one mask transition. The developer
 deliberation setting matched the regeneration mode. Every raw `stop` completion
 ended in a supervised EOS token, generally assistant-end (68) with tools
 suffix (72) also observed. Length-stopped replies can lack a terminal EOS,
-and clipping can remove it. [Target token contract](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/targets/8b/contract.json)
+and clipping can remove it. The observed role boundaries used system IDs
+61/62, developer 63/64, user 65/66 and assistant 67/68. [Target token contract](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/targets/8b/contract.json)
+
+## 70B prepared data
+
+The audit read all 75 saved Arrow shards used in the 70B epoch-10 run. The
+Arrow state and dataset metadata hashes match the final training and
+validation deployments. The regenerated JSONL permutation reproduces all
+175,173 saved validation positions. The target revision is
+`aeba489e0809b4d72f8fc69701af66cd545f7ec3` and its tokenizer and template
+hashes match the 8B target's. [Training provenance](https://github.com/swiss-ai/apertus-speculative-decoding/tree/57091f5ba791245aa11286e1f375db9ab776dd3e/release/dspark/70b-off/run-provenance)
+· [70B aggregate receipt](dspark-template-audit-70b-counts.json)
+
+| 70B prepared split | Rows | Rows with supervised reasoning tokens | Supervised reasoning tokens | All supervised tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Thinking-off train | 1,576,555 | 1 | 168 | 1,272,338,511 |
+| Thinking-off validation | 175,173 | 0 | 0 | 141,476,874 |
+
+All prepared rows started with BOS, and assistant-start ended each masked
+prompt. One train row contained a complete nonempty inner span. A further
+138 train rows and 18 validation rows contained a supervised inner-suffix
+marker without a corresponding inner-prefix, so those markers carry loss
+but contribute no delimited reasoning tokens. Assistant-end and tool suffix
+were the observed terminal EOS tokens, with 1,709,898 prepared rows
+ending in one of the two.
 
 ## One single turn and one multi-turn source trace
 
 Both examples were joined from the original parquet position through the
-seed-0 shuffle to the two archived target completions. Their user turns
+seed-0 shuffle to the archived 8B target completions. Their user turns
 matched the original after whitespace normalization. The regenerated single
 turn reached EOS in both modes. Only the on run produced a delimited
 reasoning span. In the multi-turn trace, the first regenerated completion
@@ -71,8 +99,12 @@ and EOS appeared token for token in the second request's prompt in both modes.
 The on run's earlier inner span remained in that prompt. The entire earlier
 reply had mask 0 there. The newly generated block, final answer and EOS had
 mask 1 on that row. The original assistant reply was replaced in both modes.
-Only the structural traces were archived with their original row references
-on Clariden.
+The same single turn and first two turns of the multi-turn case were also
+traced through the 70B regeneration. All three token sequences and loss masks
+matched the exact prepared Arrow rows. The source user turns matched after
+whitespace normalization, the regenerated replies had deliberation disabled,
+and each completion had supervised EOS with no explicit reasoning span.
+The structural traces and original row references are archived on Clariden.
 
 The following invented example illustrates the observed format. Tokens in
 the prompt column use loss mask 0. The generated suffix uses loss mask 1 up
@@ -96,3 +128,10 @@ CPU only. The job receipt, script and private row references are preserved
 under `results-archive/dspark-8b-template-audit-4083340` in Swiss AI project
 storage. The shareable JSON has complete file SHA-256s, split counts and
 tokenizer/template hashes.
+
+Clariden job **4083403** scanned the 70B Arrow corpus with
+[`dspark_template_audit_70b.py`](../../tools/release/dspark_template_audit_70b.py)
+at `a9cc2d4173db8b89e4bc9c2fa3bd6338f1519da3` and the archived 8B trace references. The job completed in 86
+seconds on CPU, with four GPUs in the exclusive allocation (0.096 allocated
+GPU-hours). Its hash-verified artifacts are in
+`results-archive/dspark-70b-template-audit-4083403`.
