@@ -184,7 +184,8 @@ def check_corpus(manifest: dict, reference: dict) -> dict:
 
 def prepare(args) -> None:
     suite = task_speed.load_suite(args.suite)
-    root = args.campaign
+    # Absolute: the paths go into container mounts and the engine argv.
+    root = args.campaign.resolve()
     root.mkdir(parents=True, exist_ok=False)
     corpus = root / "corpus.jsonl"
     manifest = task_speed.build_corpus(suite, args.inputs, corpus)
@@ -248,7 +249,8 @@ def prepare(args) -> None:
                 str(b): [names[i] for i in arm_order(b, len(names))] for b in range(1, 5)
             },
             "serve_argv": {
-                arm.name: [sys.executable, "-m", "vllm.entrypoints.openai.api_server"]
+                # As served in the container (status.json records its python3 path).
+                arm.name: ["python3", "-m", "vllm.entrypoints.openai.api_server"]
                 + arm.serve_argv[2:]
                 + ["--port", str(arm.port)]
                 for arm in plan.arms
@@ -339,7 +341,7 @@ def mounted_overlays() -> dict[str, dict[str, str]]:
 
 
 async def run_block(args) -> None:
-    root, number = args.campaign, args.block
+    root, number = args.campaign.resolve(), args.block
     out = root / f"block-{number}"
     out.mkdir(exist_ok=False)
     campaign = json.loads((root / "campaign.json").read_text())
