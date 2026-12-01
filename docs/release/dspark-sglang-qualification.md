@@ -86,10 +86,10 @@ and `--speculative-num-draft-tokens 4`.
 
 ## GPU qualification status
 
-Clariden rejected both submissions of the cached v0.5.20 native plain
-target check while the debug QOS was at its per-user limit. The v0.5.23
-ARM64 image import `4083396` is pending on the xfer partition. Its registry
-digest is
+Clariden rejected the cached v0.5.20 native plain target submissions while the
+debug QOS was at its per-user limit. The normal partition forecast a
+December 2 start for a six-minute trial. The v0.5.23 ARM64 image import
+`4083396` is pending on the xfer partition. Its registry digest is
 `sha256:7f132b890eb6d55f6a8ded87f85e359434878d0fb7f6758582cf759ffb35b5d8`.
 
 The [smoke harness](../../tools/release/sglang-smoke.sbatch) accepts the
