@@ -1,0 +1,111 @@
+diff --git a/tests/model_executor/test_qwen3_omni.py b/tests/model_executor/test_qwen3_omni.py
+index 24bc1db..3730fa7 100644
+--- a/tests/model_executor/test_qwen3_omni.py
++++ b/tests/model_executor/test_qwen3_omni.py
+@@ -9,12 +9,12 @@ from unittest.mock import Mock, patch
+ import pytest
+ import torch
+ import torch.nn as nn
+-from transformers import PreTrainedConfig
++from transformers import PreTrainedConfig, Qwen3Config
+ from transformers.models.qwen3_omni_moe.configuration_qwen3_omni_moe import (
+     Qwen3OmniMoeAudioEncoderConfig,
+ )
+
+-from vllm.config import ParallelConfig, SpeculativeConfig
++from vllm.config import ModelConfig, ParallelConfig, SpeculativeConfig
+ from vllm.multimodal.processing import InputProcessingContext
+ from vllm.platforms import current_platform
+ from vllm.utils.torch_utils import set_default_torch_dtype
+@@ -348,18 +348,39 @@ def test_qwen3_dspark_accepts_draft_vocab_at_least_target(draft_vocab_size):
+
+
+ @pytest.mark.skip_global_cleanup
+-def test_dspark_shares_target_embedding_with_smaller_draft_vocabulary():
++@pytest.mark.parametrize("return_inner_decoder", [False, True])
++def test_dspark_shares_target_weights_by_input_and_output_vocab(
++    tmp_path, return_inner_decoder
++):
+     from vllm.v1.worker.gpu.spec_decode.dspark import utils as dspark_utils
+
+-    target_embedding = nn.Embedding(100, 8)
++    class Target(nn.Module):
++        def __init__(self):
++            super().__init__()
++            self.model = nn.Module()
++            self.model.embed_tokens = nn.Embedding(100, 8)
++            self.lm_head = nn.Linear(8, 64, bias=False)
++
++        def get_language_model(self):
++            return self.model if return_inner_decoder else self
++
++    Qwen3Config(architectures=["Qwen3ForCausalLM"], vocab_size=100).save_pretrained(
++        tmp_path
++    )
++    target_model_config = ModelConfig(
++        model=str(tmp_path),
++        skip_tokenizer_init=True,
++        hf_overrides={"output_vocab_size": 64},
++    )
++    target_model = Target()
+     draft_embedding = nn.Embedding(99, 8)
+-    target_model = SimpleNamespace(model=SimpleNamespace(embed_tokens=target_embedding))
+     draft_model = SimpleNamespace(
+         model=SimpleNamespace(embed_tokens=draft_embedding),
+         has_own_embed_tokens=False,
++        lm_head=nn.Linear(8, 64, bias=False),
+     )
+     draft_model_config = SimpleNamespace(
+-        hf_config=SimpleNamespace(model_type="qwen3"),
++        hf_config=SimpleNamespace(model_type="qwen3", draft_vocab_size=64),
+         get_vocab_size=Mock(return_value=99),
+     )
+     speculative_config = SimpleNamespace(
+@@ -385,7 +406,7 @@ def test_dspark_shares_target_embedding_with_smaller_draft_vocabulary():
+         attention_config=SimpleNamespace(backend=None),
+         cache_config=SimpleNamespace(),
+         load_config=SimpleNamespace(load_format="auto"),
+-        model_config=SimpleNamespace(get_vocab_size=Mock(return_value=100)),
++        model_config=target_model_config,
+     )
+
+     def fake_replace(config, **changes):
+@@ -414,7 +435,8 @@ def test_dspark_shares_target_embedding_with_smaller_draft_vocabulary():
+     ):
+         loaded_model = dspark_utils.load_dspark_model(target_model, vllm_config)
+
+-    assert loaded_model.model.embed_tokens is target_embedding
++    assert loaded_model.model.embed_tokens is target_model.model.embed_tokens
++    assert loaded_model.lm_head is target_model.lm_head
+
+
+ @pytest.mark.skipif(not current_platform.is_cuda_alike(), reason="Requires a GPU")
+diff --git a/tests/test_config.py b/tests/test_config.py
+index 466832a..fa3cea2 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -4634,6 +4634,24 @@ def test_is_prefix_caching_supported(
+     assert reason in caplog_vllm.text
+
+
++@pytest.mark.parametrize("output_vocab_size", [None, 64])
++def test_model_config_distinguishes_input_and_output_vocab(tmp_path, output_vocab_size):
++    from transformers import LlamaConfig
++
++    LlamaConfig(architectures=["LlamaForCausalLM"], vocab_size=128).save_pretrained(
++        tmp_path
++    )
++    overrides = {"output_vocab_size": output_vocab_size} if output_vocab_size else {}
++    config = ModelConfig(
++        model=str(tmp_path),
++        skip_tokenizer_init=True,
++        hf_overrides=overrides,
++    )
++
++    assert config.get_vocab_size() == 128
++    assert config.get_output_vocab_size() == (output_vocab_size or 128)
++
++
+ def test_replace_keeps_compile_factors_with_blocked_fp8_weights(tmp_path):
+     """Caches keyed by the compile factors (the FlashInfer autotune cache,
+     compiled graphs) must resolve to the same entry before and after replace()."""
