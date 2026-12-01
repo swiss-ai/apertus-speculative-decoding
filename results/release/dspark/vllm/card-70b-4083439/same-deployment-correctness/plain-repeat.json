@@ -1,0 +1,147 @@
+{
+  "schema_version": 2,
+  "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+  "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+  "baseline_base_url": "http://127.0.0.1:8100",
+  "candidate_base_url": "http://127.0.0.1:8100",
+  "same_deployment": true,
+  "sampling": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "seed": 1
+  },
+  "total_cases": 6,
+  "exact_matches": 6,
+  "all_exact": true,
+  "comparable_cases": 6,
+  "divergence": {
+    "common_prefix_characters": {
+      "count": 6,
+      "mean": 760.5,
+      "p50": 764.0,
+      "p95": 1176.75,
+      "p99": 1177.75
+    },
+    "common_prefix_fraction": {
+      "count": 6,
+      "mean": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0
+    },
+    "normalized_edit_distance": {
+      "count": 6,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0
+    },
+    "completion_token_difference": {
+      "count": 6,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0
+    }
+  },
+  "worst_case": {
+    "minimum_common_prefix_characters": 147.0,
+    "minimum_common_prefix_fraction": 1.0,
+    "maximum_normalized_edit_distance": 0.0,
+    "maximum_completion_token_difference": 0.0
+  },
+  "cases": [
+    {
+      "prompt_id": "probe-math-24",
+      "workload": "probe-math",
+      "exact_match": true,
+      "baseline_sha256": "def47b5b9b68f98a33f57e376c6a3129f3fbcdc99b399035719758aa768e9268",
+      "candidate_sha256": "def47b5b9b68f98a33f57e376c6a3129f3fbcdc99b399035719758aa768e9268",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 1178,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    },
+    {
+      "prompt_id": "probe-humaneval-18",
+      "workload": "probe-humaneval",
+      "exact_match": true,
+      "baseline_sha256": "bdec420ea50f92b0255de0929b68a747f9a5293435247ab98bcc584193a48f37",
+      "candidate_sha256": "bdec420ea50f92b0255de0929b68a747f9a5293435247ab98bcc584193a48f37",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 537,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    },
+    {
+      "prompt_id": "lang-eng-8e15d50c9f16",
+      "workload": "lang-eng",
+      "exact_match": true,
+      "baseline_sha256": "e9f863a15d6c17a90cb4000356a83ef2bf4f2d842a6a873a44b0aed8414c84ce",
+      "candidate_sha256": "e9f863a15d6c17a90cb4000356a83ef2bf4f2d842a6a873a44b0aed8414c84ce",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 1173,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    },
+    {
+      "prompt_id": "lang-deu-277492825826",
+      "workload": "lang-deu",
+      "exact_match": true,
+      "baseline_sha256": "ec0af11ef7369b5c65c6095ab6ca95e66abc2522b6fb62dadd7088071c0cf021",
+      "candidate_sha256": "ec0af11ef7369b5c65c6095ab6ca95e66abc2522b6fb62dadd7088071c0cf021",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 810,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    },
+    {
+      "prompt_id": "multi-turn-263e5bf2f13b",
+      "workload": "multi-turn",
+      "exact_match": true,
+      "baseline_sha256": "3679cef3163bd972539f8e1c3b10396f7557d1cf67ec8deb527c0a70bd7445a9",
+      "candidate_sha256": "3679cef3163bd972539f8e1c3b10396f7557d1cf67ec8deb527c0a70bd7445a9",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 718,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    },
+    {
+      "prompt_id": "json-schema-054f1f9be157",
+      "workload": "json-schema",
+      "exact_match": true,
+      "baseline_sha256": "f925a20a0431634376fe4c0c2fc881306cc5d0923085cfb64b973ce6372a13d8",
+      "candidate_sha256": "f925a20a0431634376fe4c0c2fc881306cc5d0923085cfb64b973ce6372a13d8",
+      "divergence": {
+        "comparable": true,
+        "exact_match": true,
+        "common_prefix_characters": 147,
+        "common_prefix_fraction": 1.0,
+        "normalized_edit_distance": 0.0,
+        "completion_token_difference": 0
+      }
+    }
+  ],
+  "baseline_capture": "/iopsstor/scratch/cscs/faruk_zahiragic/dsr-vllm-2b85e5e0/70b-card-20261201T175201Z/a/plain/correctness/capture-1.json",
+  "candidate_capture": "/iopsstor/scratch/cscs/faruk_zahiragic/dsr-vllm-2b85e5e0/70b-card-20261201T175201Z/a/plain/correctness/capture-2.json"
+}
