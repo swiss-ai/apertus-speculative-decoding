@@ -35,8 +35,16 @@ if [ -n "$(git -C "${CODE}" status --porcelain --untracked-files=no)" ]; then
   echo "tracked changes in ${CODE}; commit and sync first" >&2
   exit 2
 fi
-BRANCH="$(git -C "${CODE}" branch --show-current)"
-REVISION="$(git -C "${CODE}" rev-parse HEAD)"
+if [ -f "${CODE}/REVISION" ]; then
+  # An archive checkout (the cluster cannot fetch the history): the source commit is
+  # REVISION, and every shipped file must still match SOURCE_MANIFEST.
+  (cd "${CODE}" && sha256sum --quiet -c SOURCE_MANIFEST) || { echo "SOURCE_MANIFEST mismatch" >&2; exit 2; }
+  BRANCH="$(cat "${CODE}/SOURCE_BRANCH")"
+  REVISION="$(cat "${CODE}/REVISION")"
+else
+  BRANCH="$(git -C "${CODE}" branch --show-current)"
+  REVISION="$(git -C "${CODE}" rev-parse HEAD)"
+fi
 RUNNER="${CODE}/experiments/system-70b/dspark-kgrid/run-block.py"
 ENVIRONMENT="${CAMPAIGN}/environment.toml"
 CACHE="${CACHE_BASE}/$(basename "${CAMPAIGN}")/block-${BLOCK}"
@@ -80,7 +88,9 @@ kill \${SAMPLER} 2> /dev/null || true
 exit \${status:-0}
 JOB
 {
-  printf '%s\n' "branch=${BRANCH}" "revision=${REVISION}" "campaign=${CAMPAIGN}" "block=${BLOCK}" \
+  printf '%s\n' "branch=${BRANCH}" "revision=${REVISION}" \
+    "checkout=${CODE}" "checkout_commit=$(git -C "${CODE}" rev-parse HEAD)" \
+    "campaign=${CAMPAIGN}" "block=${BLOCK}" \
     "account=${ACCOUNT}" "partition=${PARTITION}" "time=${TIME_LIMIT}" "preflight=${PREFLIGHT}" \
     "cache=${CACHE}-<job>"
   printf 'submit: '; printf '%q ' "$0" "$@"; echo
