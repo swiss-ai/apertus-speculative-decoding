@@ -1,0 +1,54 @@
+# Apertus-v1.5-70B DSpark e10 at k = 3, 5, 7 on the live Breithorn platform
+# (runbook: README.md in this directory). Frozen before the first window: the
+# window runner copies this file into the campaign directory and refuses any
+# later change. Values marked TO-CONFIRM must be filled from the platform
+# manifests before `campaign.py plan`; the runner refuses while any remain.
+name: dspark-70b-platform-kgrid
+# The 8B k-headline suite and corpus unchanged: 28 slices x 32 prompts, C=1/8/32/128,
+# whole passes, greedy, thinking off (results/8b/k-headline/report-20261122).
+suite: experiments/task-speed/suite.yaml
+corpus:
+  sha256: 7d8e60ef1ae813b2201e71ffe5bd3358da6625e64805a51ec2c869d4a68c833d
+  # Restricted prompt text: streamed from here into the client pod, never into Git.
+  host: clariden
+  dir: /iopsstor/scratch/cscs/faruk_zahiragic/k-headline/code/results/8b/k-headline/controlled-20261122T172956Z
+target:
+  model: swiss-ai/Apertus-v1.5-70B
+  # The revision of today's Clariden 70B run; confirm it is the one the pod loads.
+  revision: aeba489e0809b4d72f8fc69701af66cd545f7ec3
+  tensor_parallel_size: 4
+drafter:
+  checkpoint_sha256: a7ce255505d6fe976212f5ea4189ebc61c0bf28ef3598357c5dfb23afb01e04e
+  run: opb-thinkoff-16n-alps-10epoch-20261107T134658Z/checkpoints/epochs/epoch-9
+  global_step: 81795
+# The Deployment's engine flags, identical in every mode (same as the Clariden k-grid).
+engine:
+  enable_prefix_caching: false
+  gpu_memory_utilization: 0.8
+  max_model_len: 32768
+  max_num_batched_tokens: 16384
+  max_num_seqs: 256
+blocks: 4
+# The mode the platform serves outside the campaign; the plan ends there.
+production_mode: k3
+# One ID for all modes (SPEC_K changes only the draft length), or a map mode -> ID.
+served_model_name: TO-CONFIRM
+platform:
+  context: breithorn-oidc
+  namespace: TO-CONFIRM
+  app: TO-CONFIRM # the model pod's `app` label
+  deployment: TO-CONFIRM
+  container: vllm
+  configmap: TO-CONFIRM # holds SPEC_K (0 = plain)
+  service_url: TO-CONFIRM # http://<service>.<namespace>.svc:<port>
+  client_pod: TO-CONFIRM # vLLM image, no GPU, no credentials (prepare.py client_pod)
+  pin_node: TO-CONFIRM # every window on this node (one block = one node)
+  # Pod annotation holding the drafter checkpoint sha256; empty to skip the check.
+  checkpoint_annotation: apertus.swissai/checkpoint-sha256
+window:
+  retries: 2 # reruns of a rejected cell inside the window
+  max_consecutive_rejects: 6 # then the window stops (foreign traffic); resume later
+  timeout_seconds: 1800
+  metrics_interval: 5
+  ready_timeout_minutes: 30 # rollout wait after a SPEC_K change
+  restart_minutes: 15 # planning figure per toggle (pod restart, 70B load, checks)
