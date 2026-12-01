@@ -8,6 +8,20 @@ Yu Zhu trained two separate 8B epoch-10 heads. Thinking is a setting of the targ
 | [8B thinking on](../../../release/dspark/8b-on/README.md) | Apertus-v1.5-8B `a411d838`, TP1 | 5.74 tokens per step, 4,716 vs 1,213 output tokens/s (3.89×) on the 64-prompt math/code probe, C=8/k=7, cap 1,024, one deployment per arm. |
 | [70B thinking off](../../../release/dspark/70b-off/README.md) | Apertus-v1.5-70B `aeba489e`, TP4 | Benchmark complete. Across 28 slices, 2.13× at C=1/k=7 and 1.47× at C=32/k=3. Eight prompts per slice and one deployment per arm. |
 
+## Release-command checks
+
+All three card launchers used their frozen project-store weights and recorded positive acceptance on GH200. Accepted length includes one target token per draft step. The matched throughput benchmark remains the source for speedup estimates.
+
+| Profile | Requests completed on the acceptance probe | Accepted draft tokens / steps | Greedy agreement with plain on six prompts |
+|---|---:|---:|---|
+| 8B thinking off, TP1/k=3 | 64/64 | 13,706 / 4,981 (3.752 tokens/step) | 6/6 across four comparisons. At k=7, two or four matched, depending on GPU placement. |
+| 8B thinking on, TP1/k=7 | 64/64 | 40,077 / 8,443 (5.747 tokens/step) | 1/6. The k=3 fallback also matched 1/6. |
+| 70B thinking off, TP4/k=3 | 16/16 | 2,660 / 988 (3.692 tokens/step) | 3/6 in both comparisons. Repeated runs on each deployment matched 6/6. The allocation timed out during the plain restart. |
+
+In a follow-up 8B thinking-off k=7 trace, the first divergence on each of four prompts involved the two most likely tokens. On each prompt, one server reported an exact tie. Plain serving also changed its output across restarts on those prompts. [8B launcher](../../../results/release/dspark/vllm/card-8b-4083463) · [Thinking-on k=3](../../../results/release/dspark/vllm/on-k3-8b-4083538) · [Thinking-off k=7 trace](../../../results/release/dspark/vllm/trace-8b-4083543) · [70B launcher and repeated controls](../../../results/release/dspark/vllm/card-70b-4083439)
+
+The ARM64 Dockerfile built from the staged snapshot with Podman 5.8.9. A shell inside that image verified the executable launcher and all four applied patches. The serving measurements above used the pinned CSCS runtime. [Build receipt](../../../results/release/dspark/portable-build-4083959)
+
 ## Meeting handoff
 
 - The [one-page runtime guide](runtime-guide.md) lists the pinned vLLM recipe, SGLang, the experimental local port, Transformers, LM Studio and native MLX. Each card contains its matching request and operating limits.
@@ -24,4 +38,4 @@ This figure uses the same eight prompts per slice at both scales. The matched ov
 
 ## Hub status
 
-As of December 1, `faruk-zahiragic` received HTTP 403 when creating the private `swiss-ai/Apertus-v1.5-8B-DSpark-thinking-off` repository. No new organization upload or public Hub revision is recorded for any candidate. The data team cleared this release. The terms bundled with the three heads match both pinned targets. Reader-account downloads and their card-command receipts depend on staging the private repositories.
+As of December 1, `faruk-zahiragic` received HTTP 403 when creating the private `swiss-ai/Apertus-v1.5-8B-DSpark-thinking-off` repository. Authenticated metadata checks subsequently returned HTTP 404 for all three proposed repository IDs. A private upload SHA and a public Hub SHA remain outstanding for each head. The data team cleared this release. The terms bundled with the three heads match both pinned targets. Reader-account downloads and their card-command receipts depend on staging the private repositories.
