@@ -12,18 +12,20 @@ cd apertus-local
 git checkout --detach 4f77e81f02a104af94359ddccdd913e8ff0d6170
 scripts/setup_llamacpp.sh
 scripts/convert_quantize.sh Q4_0
-# HEAD_DIR is the verified 8B thinking-off safetensors snapshot.
+# Point HEAD_DIR to the verified snapshot in a directory named
+# Apertus-v1.5-8B-DSpark-e10-thinking-off to reproduce the GGUF hashes below.
 scripts/convert_draft.sh --head dspark --hf-dir "$HEAD_DIR" Q4_0
 MODEL="$PWD/models/apertus-v1.5-8b-Q4_0.gguf" \
 DRAFT="$PWD/models/apertus-v1.5-8b-dspark-e10-Q4_0.gguf" \
-SPEC_TYPE=draft-dspark BACKEND=cpu THREADS=4 THINKING=0 MULTIMODAL=0 K=3 CTX=512 LOAD_MODE=mmap \
+HOST=127.0.0.1 SPEC_TYPE=draft-dspark BACKEND=cpu THREADS=4 THINKING=0 MULTIMODAL=0 \
+K=3 CTX=512 LOAD_MODE=mmap \
 scripts/serve_spec.sh -- --no-warmup --no-cache-prompt --cache-ram 0 -b 128 -ub 128 \
   --no-repack --fit off --ctx-checkpoints 0
 ```
 
 The server binds to localhost and exposes the OpenAI-compatible chat API. In the workshop's F16 check, the first draft matched the reference top three tokens on each of eight slots. The historical four-vCPU VM benchmark measured 5.81 to 7.11 generated tokens/s (1.22×) at k=3 with a Q4_K_M target and a Q4_0 draft. [Reference checks](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/docs/ARCHITECTURE.md#speculative-decoding-dspark-and-eagle-31-experimental) · [Benchmark runs](https://github.com/FarukZahiragic/apertus-local/blob/4f77e81f02a104af94359ddccdd913e8ff0d6170/benchmarks/results.md)
 
-At a 512-token context on the four-core i5 laptop, the Q4_0 DSpark arm generated six responses and accepted 207 of 351 proposals (59.0%). The two inspected responses from the first plain control matched their DSpark counterparts in text hash and token count. The host restarted before a complete matched comparison could be recorded. [December 1 laptop archive](../../../results/8b/llamacpp/release-20261201)
+On a four-core i5-1135G7 laptop, the 512-token context run completed all 18 requests across DSpark and two independently launched plain controls. With Q4_0 for both models, DSpark at k=3 matched the returned text and token count of each plain control on all six greedy prompts and accepted 207 of 351 proposals (59.0%). The check used a 64-token output cap and compared text hashes and counts. DSpark generated 3.70 tokens/s, between the plain controls at 3.56 and 4.10 tokens/s. [December 1 laptop archive](../../../results/8b/llamacpp/release-20261201) · [Replay summary](../../../results/8b/llamacpp/release-20261201/low-memory-replay/summary.json)
 
 ## December 1 conversion check
 

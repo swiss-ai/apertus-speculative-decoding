@@ -1,0 +1,80 @@
+Draft: $RUN_DIR/apertus-v1.5-8b-dspark-e10-Q4_0.gguf (draft-dspark, k=3)
+Web UI:     http://127.0.0.1:53579/
+OpenAI API: http://127.0.0.1:53579/v1  (any API key)
+Runtime:    cpu; 4 threads; context 512; thinking 0; GPU layers 0
+Build:      $WORKSHOP_DIR/vendor/llama.cpp/build
+Load mode:  mmap
+Image/audio: disabled (text-only)
+warning: no usable GPU found, --gpu-layers option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+0.00.005.537 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.
+warning: no usable GPU found, --gpu-layers-draft option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+0.00.005.690 I srv  llama_server: initializing ...
+0.00.005.709 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.008.174 W srv  llama_server: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.010.052 I srv    load_model: loading model '$WORKSHOP_DIR/models/apertus-v1.5-8b-Q4_0.gguf'
+0.00.490.598 W load: special_eot_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.00.490.604 W load: special_eom_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.38.471.764 I cmn          init: llama threadpool init, n_threads = 4
+0.38.471.866 I common_speculative_init_result: loading draft model '$RUN_DIR/apertus-v1.5-8b-dspark-e10-Q4_0.gguf'
+0.39.205.908 W load: special_eot_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.39.205.915 W load: special_eom_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.56.059.983 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 512, kv_unified = 'false'
+0.56.060.055 I common_speculative_impl_draft_dflash: adding speculative implementation 'draft-dspark'
+0.56.060.059 I common_speculative_impl_draft_dflash: - n_max=3, n_min=0, p_min=0.00
+0.56.060.060 I common_speculative_impl_draft_dflash: - block_size=8, mask_token_id=266440, n_extract=5, sample_from_anchor=true
+0.56.207.480 W srv          init: --cache-idle-slots requires --cache-ram, disabling
+0.56.267.616 I srv  llama_server: model loaded
+0.56.267.624 I srv  llama_server: listening on http://127.0.0.1:53579
+0.57.087.199 I slot get_availabl: id  0 | task -1 | selected slot by LRU, t_last = -1
+0.57.090.563 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+1.25.570.285 I slot print_timing: id  0 | task 0 | prompt eval time =    8133.10 ms /    79 tokens (  102.95 ms per token,     9.71 tokens per second)
+1.25.570.348 I slot print_timing: id  0 | task 0 |        eval time =   20346.55 ms /    64 tokens (  322.96 ms per token,     3.10 tokens per second)
+1.25.570.350 I slot print_timing: id  0 | task 0 |       total time =   28479.65 ms /   143 tokens
+1.25.570.357 I slot print_timing: id  0 | task 0 |    graphs reused =         22
+1.25.570.366 I slot print_timing: id  0 | task 0 | draft acceptance = 0.53521 (   38 accepted /    71 generated), mean len =  2.58
+1.25.570.485 I slot      release: id  0 | task 0 | stop processing: n_tokens = 142, truncated = 0
+1.25.656.424 I slot get_availabl: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.741 (> 0.100 thold), f_keep = 0.423
+1.25.663.311 I slot launch_slot_: id  0 | task 27 | processing task, is_child = 0
+1.45.173.897 I slot print_timing: id  0 | task 27 | prompt eval time =   11193.16 ms /    81 tokens (  138.19 ms per token,     7.24 tokens per second)
+1.45.173.904 I slot print_timing: id  0 | task 27 |        eval time =    8317.06 ms /    24 tokens (  361.61 ms per token,     2.77 tokens per second)
+1.45.173.905 I slot print_timing: id  0 | task 27 |       total time =   19510.22 ms /   105 tokens
+1.45.173.907 I slot print_timing: id  0 | task 27 |    graphs reused =         32
+1.45.173.914 I slot print_timing: id  0 | task 27 | draft acceptance = 0.36364 (   12 accepted /    33 generated), mean len =  2.09
+1.45.173.974 I slot      release: id  0 | task 27 | stop processing: n_tokens = 104, truncated = 0
+1.45.220.565 I slot get_availabl: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.769 (> 0.100 thold), f_keep = 0.577
+1.45.225.645 I slot launch_slot_: id  0 | task 40 | processing task, is_child = 0
+2.10.005.932 I slot print_timing: id  0 | task 40 | prompt eval time =    9574.80 ms /    78 tokens (  122.75 ms per token,     8.15 tokens per second)
+2.10.005.940 I slot print_timing: id  0 | task 40 |        eval time =   15205.45 ms /    64 tokens (  241.36 ms per token,     4.14 tokens per second)
+2.10.005.940 I slot print_timing: id  0 | task 40 |       total time =   24780.25 ms /   142 tokens
+2.10.005.941 I slot print_timing: id  0 | task 40 |    graphs reused =         50
+2.10.005.946 I slot print_timing: id  0 | task 40 | draft acceptance = 0.72881 (   43 accepted /    59 generated), mean len =  3.15
+2.10.005.988 I slot      release: id  0 | task 40 | stop processing: n_tokens = 141, truncated = 0
+2.10.051.489 I slot get_availabl: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.811 (> 0.100 thold), f_keep = 0.426
+2.10.053.643 I slot launch_slot_: id  0 | task 62 | processing task, is_child = 0
+2.33.174.365 I slot print_timing: id  0 | task 62 | prompt eval time =    7981.33 ms /    74 tokens (  107.86 ms per token,     9.27 tokens per second)
+2.33.174.371 I slot print_timing: id  0 | task 62 |        eval time =   15139.36 ms /    64 tokens (  240.31 ms per token,     4.16 tokens per second)
+2.33.174.373 I slot print_timing: id  0 | task 62 |       total time =   23120.69 ms /   138 tokens
+2.33.174.374 I slot print_timing: id  0 | task 62 |    graphs reused =         68
+2.33.174.381 I slot print_timing: id  0 | task 62 | draft acceptance = 0.71186 (   42 accepted /    59 generated), mean len =  3.10
+2.33.174.442 I slot      release: id  0 | task 62 | stop processing: n_tokens = 137, truncated = 0
+2.33.214.780 I slot get_availabl: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.606 (> 0.100 thold), f_keep = 0.438
+2.33.217.264 I slot launch_slot_: id  0 | task 85 | processing task, is_child = 0
+2.57.658.859 I slot print_timing: id  0 | task 85 | prompt eval time =   11010.98 ms /    99 tokens (  111.22 ms per token,     8.99 tokens per second)
+2.57.658.871 I slot print_timing: id  0 | task 85 |        eval time =   13430.57 ms /    53 tokens (  258.28 ms per token,     3.87 tokens per second)
+2.57.658.872 I slot print_timing: id  0 | task 85 |       total time =   24441.55 ms /   152 tokens
+2.57.658.874 I slot print_timing: id  0 | task 85 |    graphs reused =         85
+2.57.658.880 I slot print_timing: id  0 | task 85 | draft acceptance = 0.62963 (   34 accepted /    54 generated), mean len =  2.89
+2.57.658.939 I slot      release: id  0 | task 85 | stop processing: n_tokens = 151, truncated = 0
+2.57.715.598 I slot get_availabl: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.769 (> 0.100 thold), f_keep = 0.397
+2.57.719.980 I slot launch_slot_: id  0 | task 105 | processing task, is_child = 0
+3.24.503.555 I slot print_timing: id  0 | task 105 | prompt eval time =    9155.12 ms /    78 tokens (  117.37 ms per token,     8.52 tokens per second)
+3.24.503.567 I slot print_timing: id  0 | task 105 |        eval time =   17628.39 ms /    64 tokens (  279.82 ms per token,     3.57 tokens per second)
+3.24.503.568 I slot print_timing: id  0 | task 105 |       total time =   26783.51 ms /   142 tokens
+3.24.503.570 I slot print_timing: id  0 | task 105 |    graphs reused =        109
+3.24.503.577 I slot print_timing: id  0 | task 105 | draft acceptance = 0.50667 (   38 accepted /    75 generated), mean len =  2.52
+3.24.503.643 I slot      release: id  0 | task 105 | stop processing: n_tokens = 141, truncated = 0
+3.24.506.849 I srv    operator(): operator(): cleaning up before exit...

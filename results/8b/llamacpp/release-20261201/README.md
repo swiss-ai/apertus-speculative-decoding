@@ -17,11 +17,12 @@ provides the identity mapping for the 131,072 output IDs of this split-vocabular
 [Conversion excerpts](conversion) · [Model, build and prompt hashes](provenance.json)
 
 The converter used the target metadata from the project store. To reproduce, set `HEAD_DIR` to
-the verified safetensors snapshot, `TARGET_DIR` to the matching target metadata, and `PYTHON` to
-the interpreter with the listed converter dependencies. Use a patched workshop build at the
-revision in [the guide](../../../../docs/release/dspark/llamacpp.md). The run used an existing CPU
-build with the layer-capture and converter patches. The binary and source fingerprints are recorded
-in [provenance.json](provenance.json).
+the verified safetensors snapshot in a directory named `Apertus-v1.5-8B-DSpark-e10-thinking-off`.
+The converter uses this directory name in the GGUF metadata. Set `TARGET_DIR` to the matching
+target metadata and `PYTHON` to the interpreter with the listed converter dependencies. Use a
+patched workshop build at the revision in [the guide](../../../../docs/release/dspark/llamacpp.md).
+The run used an existing CPU build with the layer-capture and converter patches. The binary and
+source fingerprints are recorded in [provenance.json](provenance.json).
 
 ```bash
 LLAMA_CPP="$WORKSHOP_DIR/vendor/llama.cpp"
@@ -54,12 +55,27 @@ driver without a mode replays the second attempt's settings and uses a 2,048-tok
 | [Default cache](default-cache) | 13/18 | 6/6 | 35/81 on prompt 1 |
 | [Cache disabled, batch and microbatch 128](repeat-nocache) | 12/18 | 6/6 | No response |
 | [512-token context, before restart](pre-restart-low-memory) | 8/18 observed | Second control had no recorded requests | 207/351 on six prompts |
+| [512-token context, complete replay](low-memory-replay) | 18/18 | 6/6 | 207/351 on six prompts |
+
+The complete replay matched all six DSpark responses against both independently launched
+plain controls. The two controls also matched each other. Each arm generated 333 tokens.
+DSpark accepted 59.0% of proposals. Its generation rate was 3.70 tokens/s, compared with
+3.56 and 4.10 tokens/s for the plain controls. These rates use the total generated tokens
+divided by total server generation time and exclude prompt evaluation and model loading.
+The replay passed the greedy text and length smoke check. Its single sequential laptop run
+put DSpark between the two plain rates. [Comparison and rates](low-memory-replay/summary.json)
+
+The replay used zero GPU-hours and recorded zero cgroup OOM kills. The [replay
+metadata](low-memory-replay/metadata.json) records model and file hashes, the memory limits
+and the location and checksum of the original logs and launch records in project storage.
 
 The first DSpark response matched both plain controls in text and length, returning 64
 tokens and accepting 35 of 81 proposals (43.2%). The server disconnected on prompt 2. On the
 second attempt, the speculative server exited from `SIGKILL` while handling prompt 1 and its
 cgroup's cumulative `oom_kill` counter increased from one to two during the failure window. The
 first disconnect's cause was unconfirmed. The two attempts used zero GPU-hours.
+The two plain controls agreed within each attempt. Plain responses differed between these
+two configurations on prompts 3, 4 and 5.
 
 Before the host restart, the 512-token DSpark arm finished all six prompts and returned 333
 tokens. The first plain control's two inspected responses each matched DSpark in text hash and
