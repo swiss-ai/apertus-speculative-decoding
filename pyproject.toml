@@ -41,7 +41,7 @@ line-length = 100
 target-version = "py311"
 # Results include immutable third-party source snapshots and executed scripts.
 # Lint maintained code, without rewriting the artifacts used for completed runs.
-extend-exclude = ["scratch", "results"]
+extend-exclude = ["scratch", "results", "release/**/config.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
