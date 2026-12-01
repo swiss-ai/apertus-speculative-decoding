@@ -39,7 +39,9 @@ def model_api(node, parent):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("src", type=Path, help="SGLang v0.5.23 checkout with Apertus PR 32979 applied")
+    parser.add_argument(
+        "src", type=Path, help="SGLang v0.5.23 checkout with Apertus PR 32979 applied"
+    )
     parser.add_argument("config", type=Path, help="The draft checkpoint's config.json")
     args = parser.parse_args()
     srt = args.src / "python/sglang/srt"
@@ -61,11 +63,12 @@ def main():
         srt / "model_executor/model_runner_components/attention_backend_setup.py",
         "configure_aux_hidden_state_capture",
     )
+    layer_ids = json.loads(args.config.read_text())["aux_hidden_state_layer_ids"]
     common = {
         "model": model,
         "eagle_use_aux_hidden_state": False,
         "eagle_aux_hidden_state_layer_ids": None,
-        "dflash_target_layer_ids": json.loads(args.config.read_text())["aux_hidden_state_layer_ids"],
+        "dflash_target_layer_ids": layer_ids,
     }
     capture(**common, dflash_use_aux_hidden_state=False, is_dspark=False)
     try:

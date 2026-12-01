@@ -2,18 +2,17 @@
 """Exercise plain Apertus before DSpark with a small fixed greedy probe."""
 
 import argparse
-from contextlib import contextmanager, suppress
 import json
 import os
-from pathlib import Path
 import shlex
 import signal
-from subprocess import Popen, TimeoutExpired
 import sys
 import time
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from subprocess import Popen, TimeoutExpired
 from urllib.error import URLError
 from urllib.request import Request, urlopen
-
 
 PROMPTS = (
     "A box has 12 red buttons and 7 blue buttons. How many buttons are there?",
@@ -80,14 +79,16 @@ def probe(label, mode, target, output):
         result = json.loads(request("/generate", payload))
         assert result["output_ids"], f"No tokens generated for prompt {index}"
         meta = result["meta_info"]
-        rows.append({
-            "prompt_id": index,
-            "output_ids": result["output_ids"],
-            "verify_steps": meta.get("spec_verify_ct", 0),
-            "accepted": meta.get("spec_num_correct_drafts", 0),
-            "proposed": meta.get("spec_num_proposed_drafts", 0),
-            "accept_length": meta.get("spec_accept_length"),
-        })
+        rows.append(
+            {
+                "prompt_id": index,
+                "output_ids": result["output_ids"],
+                "verify_steps": meta.get("spec_verify_ct", 0),
+                "accepted": meta.get("spec_num_correct_drafts", 0),
+                "proposed": meta.get("spec_num_proposed_drafts", 0),
+                "accept_length": meta.get("spec_accept_length"),
+            }
+        )
     (output / f"{label}.json").write_text(json.dumps(rows, indent=2) + "\n")
     return rows
 
@@ -101,13 +102,40 @@ def main():
     parser.add_argument("--thinking", action="store_true")
     args = parser.parse_args()
 
+    import sglang
+    import transformers
+
+    runtime = {
+        "sglang": sglang.__version__,
+        "sglang_source": sglang.__file__,
+        "transformers": transformers.__version__,
+        "transformers_source": transformers.__file__,
+    }
+    (args.output / "runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
+
     common = [
-        sys.executable, "-m", "sglang.launch_server",
-        "--model-path", args.target, "--tp-size", str(args.tp),
-        "--host", "127.0.0.1", "--port", "18100", "--trust-remote-code",
-        "--model-impl", "sglang", "--context-length", "8192",
-        "--attention-backend", "flashinfer", "--disable-cuda-graph",
-        "--disable-radix-cache", "--max-running-requests", "4",
+        sys.executable,
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        args.target,
+        "--tp-size",
+        str(args.tp),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "18100",
+        "--trust-remote-code",
+        "--model-impl",
+        "sglang",
+        "--context-length",
+        "8192",
+        "--attention-backend",
+        "flashinfer",
+        "--disable-cuda-graph",
+        "--disable-radix-cache",
+        "--max-running-requests",
+        "4",
     ]
     with server("plain", common, args.output):
         first = probe("plain-1", args.thinking, args.target, args.output)
@@ -117,20 +145,27 @@ def main():
     summary = {"plain_repeated_match": stable}
     if args.head:
         speculative = [
-            "--speculative-algorithm", "DSPARK",
-            "--speculative-draft-model-path", args.head,
-            "--speculative-dspark-block-size", "3", "--speculative-num-draft-tokens", "4",
+            "--speculative-algorithm",
+            "DSPARK",
+            "--speculative-draft-model-path",
+            args.head,
+            "--speculative-dspark-block-size",
+            "3",
+            "--speculative-num-draft-tokens",
+            "4",
         ]
         with server("dspark", [*common, *speculative], args.output):
             draft = probe("dspark", args.thinking, args.target, args.output)
-        summary.update({
-            "dspark_vs_plain_match": [
-                a["output_ids"] == b["output_ids"] for a, b in zip(first, draft, strict=True)
-            ],
-            "verify_steps": sum(row["verify_steps"] for row in draft),
-            "accepted": sum(row["accepted"] for row in draft),
-            "proposed": sum(row["proposed"] for row in draft),
-        })
+        summary.update(
+            {
+                "dspark_vs_plain_match": [
+                    a["output_ids"] == b["output_ids"] for a, b in zip(first, draft, strict=True)
+                ],
+                "verify_steps": sum(row["verify_steps"] for row in draft),
+                "accepted": sum(row["accepted"] for row in draft),
+                "proposed": sum(row["proposed"] for row in draft),
+            }
+        )
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     if args.head and (summary["accepted"] == 0 or not all(summary["dspark_vs_plain_match"])):
         raise SystemExit("DSpark did not pass the acceptance and greedy parity checks")

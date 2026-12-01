@@ -28,6 +28,7 @@ target="/capstor/store/cscs/swissai/infra01/hf_models/models/$target_id"
 tp=$(jq -er --arg variant "$variant" '.[$variant].tensor_parallel_size' "$manifest")
 test -r "$target/config.json"
 jq -e --arg variant "$variant" '.[$variant]' "$manifest" > "$out/checkpoint.json"
+sha256sum "$target/config.json" "$target/chat_template.jinja" > "$out/target.sha256"
 if [[ -f "$repo/REVISION" ]]; then
     cat "$repo/REVISION" > "$out/revision.txt"
 else
@@ -67,9 +68,13 @@ fi
 export XDG_CACHE_HOME="$scratch/cache"
 export PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1
 export SGLANG_RAGGED_VERIFY_MODE=static
+if [[ -n "${SGLANG_TRANSFORMERS_PATH:-}" ]]; then
+    test -r "$SGLANG_TRANSFORMERS_PATH/transformers/__init__.py"
+    export PYTHONPATH="$SGLANG_TRANSFORMERS_PATH"
+fi
 result=0
 srun --container-image="$image" --container-mounts="$mounts" --container-workdir="$repo" \
-    python3 "$repo/tools/release/sglang-smoke.py" "${args[@]}" || result=$?
+    --container-env=PYTHONPATH python3 "$repo/tools/release/sglang-smoke.py" "${args[@]}" || result=$?
 if [[ -n "${checksum_pid:-}" ]]; then
     wait "$checksum_pid"
 fi
