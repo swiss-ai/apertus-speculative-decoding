@@ -65,8 +65,35 @@ python check-apertus-dspark.py "$TARGET_70B_SNAPSHOT" "$OFF_70B_DRAFTER_SNAPSHOT
 
 Run the calibrated greedy captures and matched acceptance probe on the same
 build before recording an upstream version as qualified. The real-checkpoint
-test is intended for a reviewer with checkpoint access. A default upstream CI
-entry also needs fixtures that the vLLM project can download.
+test is intended for a reviewer with checkpoint access. End-to-end upstream CI
+would need fixtures that the vLLM project can download.
+
+The [upstream regression patch](vllm-apertus-dspark-regression.patch) extends
+two existing Buildkite suites. The loader test calls production
+`load_dspark_model` with a real `ModelConfig` and the existing draft-loading
+substitute. It checks that both forms of `get_language_model()` share the
+target embedding and the target LM head when the input vocabulary has 100
+rows, the draft input has 99, and both output heads have 64. The config test
+checks the explicit output size and the fallback to the input size.
+These checks exercise loader decisions and config parsing. The real-checkpoint
+test above covers construction, decoding and accepted proposals on CUDA.
+
+Apply the regression patch from a vLLM checkout and use the same command
+before and after applying the loader patch.
+
+```bash
+git apply /path/to/vllm-apertus-dspark-regression.patch
+HF_HUB_OFFLINE=1 .venv/bin/python -m pytest --import-mode=importlib -q \
+  tests/model_executor/test_qwen3_omni.py::test_dspark_shares_target_weights_by_input_and_output_vocab \
+  tests/test_config.py::test_model_config_distinguishes_input_and_output_vocab
+```
+
+The pinned `94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1` x86 CPU wheel with
+Transformers 5.24.1 reported `4 failed in 37.90s` before the loader patch
+and `4 passed in 2.24s` after it. With the unpatched loader, dereferencing
+`.model` failed for the inner decoder and the other wrapper missed the
+shared LM head. The same patch applies to the reviewed main revision and
+the Swiss AI PR #22 head. [Pinned CPU wheel](https://wheels.vllm.ai/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/cpu/vllm/)
 
 Reference OpenAI-compatible launch after the integration lands, using the same
 local snapshot paths.
