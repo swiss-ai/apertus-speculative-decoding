@@ -12,6 +12,9 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --output=/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-task-speed/logs/export-e10-%j.out
 set -euo pipefail
+# xfer nodes are x86: the login node's PATH (an arm64 conda python3) comes along
+# with sbatch's exported environment and cannot run there.
+export PATH="/usr/bin:/bin:${PATH}"
 REPO="${EXPORT_REPO:-/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-task-speed/code}"
 RUN=/iopsstor/scratch/cscs/faruk_zahiragic/beverin-feasibility/runs/opb-thinkoff-16n-alps-10epoch-20261107T134658Z
 DEST=/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10
