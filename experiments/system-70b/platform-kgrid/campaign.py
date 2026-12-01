@@ -8,6 +8,8 @@
   campaign.py manifest --campaign-dir DIR
   campaign.py shell-env                      # platform settings for pod-window.sh
   campaign.py adopt    --campaign-dir DIR --fetched TMP --block N --mode M   (fetch helper)
+  campaign.py refs     --toggle-dir OUT     (gates: the pod and its ConfigMaps, for the shell)
+  campaign.py check-gates --toggle-dir OUT --block N --mode M   (gates: every check, gates.json)
 
 DIR is the local campaign directory, results/70b/platform-kgrid/<campaign>; the
 client pod holds the same tree under /work/live/<campaign> (pod-window.sh).
@@ -239,6 +241,98 @@ def cmd_manifest(args) -> None:
     print(f"{len(files)} files")
 
 
+def live_pod(pods: dict) -> dict:
+    live = [p for p in pods["items"] if not p["metadata"].get("deletionTimestamp")]
+    if len(live) != 1:
+        sys.exit(f"expected one pod, found {len(live)}")
+    return live[0]
+
+
+def cmd_refs(args) -> None:
+    """From the gates' `kubectl get pods`: keep the one live pod as pod.json and print
+    the names the shell needs next (the ConfigMaps are hash-suffixed by kustomize)."""
+    campaign, _ = load(args)
+    container = campaign["platform"]["container"]
+    pod = live_pod(json.loads((args.toggle_dir / "pods.json").read_text()))
+    (args.toggle_dir / "pod.json").write_text(json.dumps(pod, indent=2) + "\n")
+    try:
+        mode_configmap = kgrid.mode_configmap_name(pod, container)
+    except kgrid.WindowError as error:
+        sys.exit(str(error))
+    runtime = [
+        v["configMap"]["name"]
+        for v in pod["spec"].get("volumes") or []
+        if "configMap" in v and v["configMap"]["name"] != mode_configmap
+    ]
+    values = {
+        "POD": pod["metadata"]["name"],
+        "POD_UID": pod["metadata"]["uid"],
+        "MODE_CONFIGMAP": mode_configmap,
+        "RUNTIME_CONFIGMAPS": " ".join(runtime),
+    }
+    for key, value in values.items():
+        print(f"{key}={shlex.quote(value)}")
+
+
+def check_gates(campaign: dict, toggle: Path, mode: str) -> dict:
+    """Everything the gates can check from the files they collected after a toggle;
+    the runner repeats the pod, ConfigMap, model and engine checks at window start."""
+
+    def read(name: str) -> dict:
+        return json.loads((toggle / name).read_text())
+
+    pod, configmap = read("pod.json"), read("configmap.json")
+    container = campaign["platform"]["container"]
+    identity = kgrid.pod_identity(pod, container)
+    kgrid.check_pod(identity, campaign)
+    if any(identity["restarts"].values()):
+        raise kgrid.WindowError(f"container restarts {identity['restarts']}")
+    mode_configmap = kgrid.check_mode_configmap(pod, configmap, campaign)
+    spec_k = kgrid.configmap_spec_k(configmap)
+    if spec_k != kgrid.MODES[mode]:
+        raise kgrid.WindowError(f"ConfigMap SPEC_K={spec_k}, window mode {mode}")
+    ids = kgrid.served_models(campaign, mode)
+    kgrid.check_models(read("models.json"), ids, campaign["engine"]["max_model_len"])
+    engine = kgrid.check_engine(
+        (toggle / "metrics.prom").read_text(), ids[0], campaign["engine"], mode
+    )
+    kgrid.check_start_record(read("start/mode.json"), read("start/verification.json"), mode, ids[0])
+    gpus = [g for g in (toggle / "gpu-uuids.txt").read_text().split() if g]
+    tp = int(campaign["target"]["tensor_parallel_size"])
+    if len(gpus) != tp:
+        raise kgrid.WindowError(f"{len(gpus)} GPUs visible in the pod, TP is {tp}")
+    return {
+        "passed": True,
+        "mode": mode,
+        "spec_k": spec_k,
+        "pod": identity["pod"],
+        "pod_uid": identity["pod_uid"],
+        "node": identity["node"],
+        "image_digest": identity["image_digest"],
+        "mode_configmap": mode_configmap,
+        "serving_identity": kgrid.serving_identity(pod, configmap),
+        "served_models": ids,
+        "process_start_time_seconds": engine["process_start_time_seconds"],
+        "gpu_uuids": gpus,
+    }
+
+
+def cmd_check_gates(args) -> None:
+    campaign, _ = load(args)
+    unresolved = kgrid.placeholders(campaign)
+    if unresolved:
+        sys.exit(f"fill these campaign.yaml values first: {', '.join(unresolved)}")
+    try:
+        result = {"block": args.block, **check_gates(campaign, args.toggle_dir, args.mode)}
+    except (kgrid.WindowError, FileNotFoundError, KeyError) as error:
+        (args.toggle_dir / "gates.json").write_text(
+            json.dumps({"passed": False, "error": str(error)}, indent=2) + "\n"
+        )
+        sys.exit(f"gates failed: {error}")
+    (args.toggle_dir / "gates.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps({k: result[k] for k in ("pod", "node", "spec_k", "mode_configmap")}))
+
+
 def cmd_shell_env(args) -> None:
     campaign, _ = load(args)
     unresolved = [k for k in kgrid.placeholders(campaign) if k.startswith("platform.")]
@@ -435,6 +529,14 @@ def main() -> None:
     p = sub.add_parser("shell-env")
     p.add_argument("--allow-placeholders", action="store_true")
     p.set_defaults(func=cmd_shell_env)
+    p = sub.add_parser("refs", help="pod-window.sh gates: the live pod and its ConfigMaps")
+    p.add_argument("--toggle-dir", type=Path, required=True)
+    p.set_defaults(func=cmd_refs)
+    p = sub.add_parser("check-gates", help="pod-window.sh gates: every check after a toggle")
+    p.add_argument("--toggle-dir", type=Path, required=True)
+    p.add_argument("--block", type=int, required=True)
+    p.add_argument("--mode", choices=list(kgrid.MODES), required=True)
+    p.set_defaults(func=cmd_check_gates)
     args = parser.parse_args()
     args.func(args)
 

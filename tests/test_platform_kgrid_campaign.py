@@ -3,7 +3,17 @@ import sys
 
 import pytest
 import yaml
-from platform_kgrid_fakes import HERE, ROOT, campaign_values, load_module
+from platform_kgrid_fakes import (
+    HERE,
+    ROOT,
+    campaign_values,
+    configmap,
+    load_module,
+    metrics,
+    mode_pod,
+    models,
+    start_record,
+)
 
 from apertus_bench import platform_kgrid as kgrid
 from apertus_bench import task_speed
@@ -159,3 +169,95 @@ def test_shell_env_quotes_the_platform_settings(cli, tmp_path, monkeypatch, caps
     env = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
     assert env["MODES"] == "'plain=0 k3=3 k5=5 k7=7'" and env["PIN_NODE"] == "n1"
     assert env["CORPUS_SHA256"] == campaign_values()["corpus"]["sha256"]
+
+
+def _toggle(tmp_path, mode, **changes):
+    """What pod-window.sh gates collects after a toggle to ``mode``."""
+    out = tmp_path / f"toggle-{mode}"
+    (out / "start").mkdir(parents=True)
+    pod_object, configmap_object = mode_pod(mode)
+    old = json.loads(json.dumps(pod_object))
+    old["metadata"]["deletionTimestamp"] = "2026-12-02T00:00:00Z"  # the previous mode's pod
+    (out / "pods.json").write_text(json.dumps({"items": [old, pod_object]}))
+    (out / "configmap.json").write_text(json.dumps(changes.get("configmap", configmap_object)))
+    ids = changes.get("ids", models(mode))
+    listing = {"data": [{"id": i, "max_model_len": 32768} for i in ids]}
+    (out / "models.json").write_text(json.dumps(listing))
+    (out / "metrics.prom").write_text(metrics(k=kgrid.MODES[mode], model=ids[0]))
+    record = changes.get("record", start_record(mode))
+    for name, value in record.items():
+        (out / "start" / f"{name}.json").write_text(json.dumps(value))
+    (out / "gpu-uuids.txt").write_text("\n".join(changes.get("gpus", ["G1", "G2", "G3", "G4"])))
+    return out
+
+
+def _filled(tmp_path):
+    filled = tmp_path / "campaign.yaml"
+    filled.write_text(yaml.safe_dump(campaign_values()))
+    return filled
+
+
+def test_gates_resolve_the_hashed_configmap_and_pass_a_good_toggle(
+    cli, tmp_path, monkeypatch, capsys
+):
+    filled, out = _filled(tmp_path), _toggle(tmp_path, "k5")
+    _run(cli, monkeypatch, "--campaign-file", filled, "refs", "--toggle-dir", out)
+    refs = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
+    pod_object, configmap_object = mode_pod("k5")
+    assert refs["POD"] == pod_object["metadata"]["name"] and refs["POD_UID"] == "u-k5"
+    assert refs["MODE_CONFIGMAP"] == configmap_object["metadata"]["name"]
+    assert refs["RUNTIME_CONFIGMAPS"] == "vllm-apertus-v1p5-70b-dspark-e10-runtime-abc123"
+    assert json.loads((out / "pod.json").read_text())["metadata"]["uid"] == "u-k5"
+    _run(
+        cli,
+        monkeypatch,
+        "--campaign-file",
+        filled,
+        "check-gates",
+        "--toggle-dir",
+        out,
+        "--block",
+        1,
+        "--mode",
+        "k5",
+    )
+    gates = json.loads((out / "gates.json").read_text())
+    assert gates["passed"] and gates["spec_k"] == 5 and gates["served_models"] == models("k5")
+    assert gates["serving_identity"] == kgrid.serving_identity(*mode_pod("plain"))
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"configmap": configmap("3")}, "pod reads"),  # the old mode's ConfigMap
+        ({"ids": models("k3")}, "expected only"),  # the Service still serves k3
+        ({"record": start_record("k5", passed=False)}, "verification"),
+        ({"record": start_record("k3")}, "spec_k"),
+        ({"gpus": ["G1", "G2"]}, "TP is 4"),
+    ],
+)
+def test_gates_fail_closed(cli, tmp_path, monkeypatch, changes, match):
+    filled, out = _filled(tmp_path), _toggle(tmp_path, "k5", **changes)
+    _run(cli, monkeypatch, "--campaign-file", filled, "refs", "--toggle-dir", out)
+    with pytest.raises(SystemExit, match=match):
+        _run(
+            cli,
+            monkeypatch,
+            "--campaign-file",
+            filled,
+            "check-gates",
+            "--toggle-dir",
+            out,
+            "--block",
+            1,
+            "--mode",
+            "k5",
+        )
+    assert json.loads((out / "gates.json").read_text())["passed"] is False
+
+
+def test_gates_refuse_while_the_node_is_unconfirmed(cli, tmp_path, monkeypatch):
+    out = _toggle(tmp_path, "plain")
+    (out / "pod.json").write_text(json.dumps(mode_pod("plain")[0]))
+    with pytest.raises(SystemExit, match="platform.pin_node"):
+        _run(cli, monkeypatch, "check-gates", "--toggle-dir", out, "--block", 1, "--mode", "plain")

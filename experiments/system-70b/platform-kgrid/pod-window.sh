@@ -56,54 +56,46 @@ case "${1:?stage|gates|start|status|fetch}" in
     echo "staged ${REVISION}, corpus ${got}, campaign ${REMOTE}"
     ;;
   gates)
+    # After the toggle (rob-poc PR merged): wait for Ready, collect what the pod runs,
+    # check it all (campaign.py check-gates) and hand the records to the client pod.
     BLOCK="${2:?block}" MODE="${3:?mode}"
-    WANT="$(spec_k "${MODE}")"
+    spec_k "${MODE}" > /dev/null
     STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
     OUT="${LOCAL}/toggles/b${BLOCK}-${MODE}-${STAMP}"
-    mkdir -p "${OUT}"
+    mkdir -p "${OUT}/start"
     { time "${K[@]}" rollout status "deploy/${DEPLOYMENT}" --timeout="${READY_TIMEOUT}"; } \
       > "${OUT}/rollout.txt" 2>&1 || { cat "${OUT}/rollout.txt"; echo "not Ready" >&2; exit 2; }
     "${K[@]}" get deploy "${DEPLOYMENT}" -o json > "${OUT}/deployment.json"
-    "${K[@]}" get configmap "${CONFIGMAP}" -o json > "${OUT}/configmap.json"
     "${K[@]}" get pods -l "app=${APP}" -o json > "${OUT}/pods.json"
-    "${PY}" - "${OUT}" "${WANT}" "${PIN_NODE}" "${CONTAINER}" <<'EOF'
-import json, sys
-from pathlib import Path
-out, want, pin, container = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4]
-pods = [p for p in json.loads((out / "pods.json").read_text())["items"]
-        if not p["metadata"].get("deletionTimestamp")]
-assert len(pods) == 1, f"expected one pod, found {len(pods)}"
-pod = pods[0]
-(out / "pod.json").write_text(json.dumps(pod, indent=2) + "\n")
-ready = {c["type"]: c["status"] for c in pod["status"].get("conditions", [])}.get("Ready")
-assert ready == "True", "pod not Ready"
-restarts = {c["name"]: c["restartCount"] for c in pod["status"]["containerStatuses"]}
-assert not any(restarts.values()), f"container restarts {restarts}"
-assert not pin or pod["spec"]["nodeName"] == pin, f"node {pod['spec']['nodeName']} != {pin}"
-raw = str((json.loads((out / "configmap.json").read_text()).get("data") or {}).get("SPEC_K", "")).strip()
-got = 0 if raw.lower() in ("", "0", "plain", "none") else int(raw)
-assert got == want, f"ConfigMap SPEC_K={raw!r}, window wants {want}"
-images = {c["name"]: c.get("imageID") for c in pod["status"]["containerStatuses"]}
-print(json.dumps({"pod": pod["metadata"]["name"], "uid": pod["metadata"]["uid"],
-                  "node": pod["spec"]["nodeName"], "spec_k": got, "images": images}))
-EOF
-    POD="$("${PY}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["metadata"]["name"])' "${OUT}/pod.json")"
-    "${K[@]}" exec "${POD}" -c "${CONTAINER}" -- nvidia-smi --query-gpu=uuid --format=csv,noheader \
-      > "${OUT}/gpu-uuids.txt"
+    # The pod, its uid and its hash-suffixed ConfigMaps (kustomize).
+    REFS="$(PYTHONPATH="${CODE}/src" "${PY}" "${HERE}/campaign.py" refs --toggle-dir "${OUT}")" \
+      || exit 2
+    eval "${REFS}"
+    "${K[@]}" get configmap "${MODE_CONFIGMAP}" -o json > "${OUT}/configmap.json"
+    for cm in ${RUNTIME_CONFIGMAPS}; do
+      "${K[@]}" get configmap "${cm}" -o json > "${OUT}/runtime-configmap-${cm}.json"
+    done
+    "${K[@]}" exec "${POD}" -c "${CONTAINER}" -- \
+      nvidia-smi --query-gpu=uuid --format=csv,noheader > "${OUT}/gpu-uuids.txt"
+    # The launcher's record of this start: /logs/<pod-uid>/<start>/ on the asset PVC.
+    START="$("${K[@]}" exec "${POD}" -c "${CONTAINER}" -- ls -t "/logs/${POD_UID}" | head -1)"
+    echo "/logs/${POD_UID}/${START}" > "${OUT}/start-dir.txt"
+    "${K[@]}" exec "${POD}" -c "${CONTAINER}" -- tar -C "/logs/${POD_UID}/${START}" -c \
+      mode.json verification.json identity.json environment.json command.json gpu.csv \
+      packages.txt | tar -x -C "${OUT}/start"
     # The Service, from inside the cluster: the model list and the engine metrics.
     in_client python3 -c "import sys, urllib.request as u; sys.stdout.write(u.urlopen('${SERVICE}/v1/models', timeout=30).read().decode())" \
       > "${OUT}/models.json"
     in_client python3 -c "import sys, urllib.request as u; sys.stdout.write(u.urlopen('${SERVICE}/metrics', timeout=30).read().decode())" \
       > "${OUT}/metrics.prom"
-    "${PY}" -c 'import json,sys; m=json.load(open(sys.argv[1])); print("models:", [x["id"] for x in m["data"]], [x.get("max_model_len") for x in m["data"]])' "${OUT}/models.json"
-    if [ "${WANT}" = 0 ]; then
-      ! grep -q '^vllm:spec_decode' "${OUT}/metrics.prom" || { echo "plain mode but spec_decode metrics" >&2; exit 2; }
-    else
-      grep -q '^vllm:spec_decode' "${OUT}/metrics.prom" || { echo "no spec_decode metrics in mode ${MODE}" >&2; exit 2; }
-    fi
+    PYTHONPATH="${CODE}/src" "${PY}" "${HERE}/campaign.py" check-gates --toggle-dir "${OUT}" \
+      --block "${BLOCK}" --mode "${MODE}" || exit 2
+    G="/work/gates/b${BLOCK}-${MODE}"
     for f in pod.json configmap.json gpu-uuids.txt; do
-      in_client sh -c "cat > /work/gates/b${BLOCK}-${MODE}-${f}" < "${OUT}/${f}"
+      in_client sh -c "cat > ${G}-${f}" < "${OUT}/${f}"
     done
+    tar -C "${OUT}/start" -c mode.json verification.json \
+      | in_client sh -c "rm -rf ${G}-start && mkdir -p ${G}-start && tar -x -C ${G}-start"
     echo "gates passed; recorded in ${OUT}"
     ;;
   start)
@@ -116,8 +108,9 @@ EOF
       code/experiments/system-70b/platform-kgrid/run-window.py --campaign-dir ${REMOTE} \
       --block ${BLOCK} --mode ${MODE} --corpus /work/corpus/corpus.jsonl \
       --pod-json ${G}-pod.json --configmap-json ${G}-configmap.json \
-      --gpu-uuids-file ${G}-gpu-uuids.txt --revision-file /work/code/REVISION \
-      --base-url ${SERVICE} $*; echo \$? > ${LOG}.exit' > ${LOG}.log 2>&1 < /dev/null &
+      --gpu-uuids-file ${G}-gpu-uuids.txt --start-record ${G}-start \
+      --revision-file /work/code/REVISION --base-url ${SERVICE} $*; \
+      echo \$? > ${LOG}.exit' > ${LOG}.log 2>&1 < /dev/null &
       echo started ${LOG}.log"
     ;;
   status)
