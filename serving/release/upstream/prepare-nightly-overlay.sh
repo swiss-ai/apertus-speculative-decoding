@@ -18,7 +18,14 @@ case "${variant}" in
     *) echo "expected model-pr or loader-patch" >&2; exit 2 ;;
 esac
 paths=("${dirs[@]/#/${pkg}/}")
-unsquashfs -q -d "${out}" "${base_image}" "${paths[@]}" >&2
+if [[ -d "${base_image}" ]]; then
+    for path in "${paths[@]}"; do
+        mkdir -p "${out}/$(dirname "${path}")"
+        cp -a "${base_image}/${path}" "${out}/${path}"
+    done
+else
+    unsquashfs -q -d "${out}" "${base_image}" "${paths[@]}" >&2
+fi
 base="${out}/${pkg}"
 
 install -m 0644 "${wrapper}" "${base}/vllm/model_executor/models/apertus_mm.py"

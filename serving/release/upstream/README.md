@@ -40,6 +40,9 @@ compiled kernels. The [nightly submitter](qualify-nightly.sbatch)
 verifies the frozen assets, checks the dependency import and tests
 8B thinking-off k=3 with each overlay. It writes the image receipt,
 source hashes, environment, logs and exit status for each arm.
+The [OCI submitter](qualify-nightly-oci.sbatch) runs the same comparison
+from the verified transfer archive using a private Podman store on
+the compute node if squashfs packing is unavailable.
 [Nightly requirements](https://github.com/vllm-project/vllm/blob/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/requirements/common.txt) · [PR module](https://github.com/swiss-ai/vllm/blob/92dfc94c3177d6866634fe18581c704569e50f84/vllm/model_executor/models/apertus_mm.py)
 
 | Contract | Current source | Remaining check |
@@ -59,7 +62,11 @@ changes are needed to express the two loader fixes.
 With a CUDA build of the agreed Apertus branch and access to the frozen model
 snapshots, run the [real-checkpoint regression](check-apertus-dspark.py)
 before and after applying the loader patch. The check selects the native
-implementation and asserts that the engine actually accepted proposals.
+implementation and asserts that it generated tokens and accepted
+proposals. The expected regression on the model-PR arm is a loader
+failure or zero accepted proposals. The treatment qualifies this
+smoke when the same frozen 8B thinking-off checkpoint records positive
+draft and accepted-token counters.
 
 ```bash
 python check-apertus-dspark.py "$TARGET_8B_SNAPSHOT" "$OFF_DRAFTER_SNAPSHOT" --k 3
