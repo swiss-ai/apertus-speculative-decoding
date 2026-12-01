@@ -1,0 +1,50 @@
+loadtest multi-turn concurrency=1 requests=8
+loadtest multi-turn concurrency=32 requests=32
+{
+  "workload": "multi-turn",
+  "variant": "plain-tp4",
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "success_rate": 1.0,
+      "warmup_failed": 0,
+      "output_tokens_per_second": 69.88723821092722,
+      "ttft_p50_ms": 59.19489444931969,
+      "ttft_p95_ms": 75.7838974648621,
+      "tpot_p50_ms": 14.19089524745688,
+      "tpot_p95_ms": 14.20380132362407,
+      "e2e_p95_ms": 7317.666945868405,
+      "kv_cache_usage_mean": 0.001242111906519577,
+      "kv_cache_usage_max": 0.002225450499180881,
+      "kv_cache_tokens_peak": 1152,
+      "kv_cache_size_tokens": 517664,
+      "running_max": 1.0,
+      "waiting_max": 0.0,
+      "preemptions": 0.0,
+      "mean_acceptance_length": null,
+      "acceptance_rate": null
+    },
+    {
+      "concurrency": 32,
+      "requests": 32,
+      "success_rate": 1.0,
+      "warmup_failed": 0,
+      "output_tokens_per_second": 1211.958350116371,
+      "ttft_p50_ms": 1090.1492395205423,
+      "ttft_p95_ms": 1187.8863652294967,
+      "tpot_p50_ms": 16.22977738334714,
+      "tpot_p95_ms": 21.456170863736567,
+      "e2e_p95_ms": 9376.676412345842,
+      "kv_cache_usage_mean": 0.024813773065867174,
+      "kv_cache_usage_max": 0.035112663431521085,
+      "kv_cache_tokens_peak": 18177,
+      "kv_cache_size_tokens": 517664,
+      "running_max": 32.0,
+      "waiting_max": 0.0,
+      "preemptions": 0.0,
+      "mean_acceptance_length": null,
+      "acceptance_rate": null
+    }
+  ]
+}

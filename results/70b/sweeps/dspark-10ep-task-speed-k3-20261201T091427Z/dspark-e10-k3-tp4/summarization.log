@@ -1,0 +1,50 @@
+loadtest summarization concurrency=1 requests=8
+loadtest summarization concurrency=32 requests=32
+{
+  "workload": "summarization",
+  "variant": "dspark-e10-k3-tp4",
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "success_rate": 1.0,
+      "warmup_failed": 0,
+      "output_tokens_per_second": 97.5860786094026,
+      "ttft_p50_ms": 229.27115848870017,
+      "ttft_p95_ms": 279.02566386328544,
+      "tpot_p50_ms": 9.445551440493055,
+      "tpot_p95_ms": 10.637156652390004,
+      "e2e_p95_ms": 3833.4941813576725,
+      "kv_cache_usage_mean": 0.006051449541012623,
+      "kv_cache_usage_max": 0.007718542053167687,
+      "kv_cache_tokens_peak": 3417,
+      "kv_cache_size_tokens": 442732,
+      "running_max": 1.0,
+      "waiting_max": 0.0,
+      "preemptions": 0.0,
+      "mean_acceptance_length": 1.781387181738367,
+      "acceptance_rate": 0.26046239391278897
+    },
+    {
+      "concurrency": 32,
+      "requests": 32,
+      "success_rate": 1.0,
+      "warmup_failed": 0,
+      "output_tokens_per_second": 699.5419987786843,
+      "ttft_p50_ms": 4160.634814499645,
+      "ttft_p95_ms": 6777.875624105218,
+      "tpot_p50_ms": 23.81360333770686,
+      "tpot_p95_ms": 38.50628462713758,
+      "e2e_p95_ms": 11920.899183800793,
+      "kv_cache_usage_mean": 0.1199243846532692,
+      "kv_cache_usage_max": 0.20117533354810757,
+      "kv_cache_tokens_peak": 89067,
+      "kv_cache_size_tokens": 442732,
+      "running_max": 32.0,
+      "waiting_max": 24.0,
+      "preemptions": 0.0,
+      "mean_acceptance_length": 1.8007316548310737,
+      "acceptance_rate": 0.2669105516103579
+    }
+  ]
+}
