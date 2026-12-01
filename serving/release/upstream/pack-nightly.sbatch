@@ -4,7 +4,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=6
-#SBATCH --mem=12G
+#SBATCH --mem=24G
 #SBATCH --time=00:55:00
 #SBATCH --no-requeue
 
@@ -34,8 +34,10 @@ mkdir -p "$root/cache"
 "$tools/crane" pull --platform linux/arm64 --cache_path "$root/cache" "$ref" "$work/oci.tar"
 
 temp="$work"
-if [[ $(df -Pk "${TMPDIR:-/tmp}" | tail -1 | awk '{print $4}') -gt 60000000 ]]; then
-    temp="$(mktemp -d "${TMPDIR:-/tmp}/vllm-nightly.XXXXXXXX")"
+local_disk="${TMPDIR:-/tmp}"
+if [[ "$(stat -f -c %T "$local_disk")" != tmpfs &&
+    $(df -Pk "$local_disk" | tail -1 | awk '{print $4}') -gt 60000000 ]]; then
+    temp="$(mktemp -d "$local_disk/vllm-nightly.XXXXXXXX")"
     trap 'rm -rf -- "$temp"' EXIT
 fi
 rootfs="$temp/rootfs"
