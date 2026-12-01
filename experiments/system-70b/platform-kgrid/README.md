@@ -1,10 +1,12 @@
-# 70B DSpark e10 at k = 3, 5, 7 on the live Breithorn platform
+# 70B DSpark e10 at k = 3, 5, 7 on the Breithorn platform
 
-Status 2026-12-01: harness, runbook and report ready; nothing has run against the
-platform. Branch `eval/dspark-70b-platform-kgrid-20261201`.
+Status 2026-12-01: harness, runbook and report ready; nothing has run on the platform.
+Branch `eval/dspark-70b-platform-kgrid-20261201`. The only value still open is the
+node pin (`platform.pin_node: TO-CONFIRM`, waiting for the platform team); `plan`,
+`pod-window.sh` and the runner refuse to run until it is set.
 
-This measures the deployed Apertus-v1.5-70B pod with the 10-epoch DSpark head the
-same way the 8B k-headline run measured the 8B
+This measures Apertus-v1.5-70B with the 10-epoch DSpark head on Breithorn the same
+way the 8B k-headline run measured the 8B
 (`results/8b/k-headline/report-20261122`, `docs/dspark-e10-k-headline.md`):
 
 - 4 blocks; each block measures plain, k=3, k=5 and k=7 one after the other on one node;
@@ -18,18 +20,39 @@ same way the 8B k-headline run measured the 8B
 The Clariden version of the same design runs on branch
 `eval/dspark-70b-kgrid-clariden-20261201`. Both write the same cell layout
 (`block-N/<arm>/<slice>/<slice>/c<C>/`, arms `plain`, `dspark-k3`, `dspark-k5`,
-`dspark-k7`), so one report generator serves both.
+`dspark-k7`), and both reports call `experiments/k-headline/report-k-headline.py`.
+The target and drafter files are identical on both platforms:
+- target revision `aeba489e`: the Breithorn PVC is staged from Clariden's HF snapshot;
+- `checkpoint_sha256` `b3107c84…`, as in the Clariden metadata.
+
+## The deployment
+
+Manifests: `breithorn-poc/rob-poc`, branch `serving/apertus-70b-dspark-e10-speed`
+(commits 2272d43, bc46f3f, 5594f1c), directory
+`swissai-research-platform/models/vllm-apertus-1p5-70b-dspark-e10/`. Its README is
+the reference for the toggle, staging and start time.
+
+| | Value |
+|---|---|
+| Namespace, Deployment, `app` label, Service | `rob-poc`, `vllm-apertus-v1p5-70b-dspark-e10`, port 8080 |
+| Container, image | `vllm`, `ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:8eb36e28…` (vLLM a601a9d9, the Clariden sqsh's revision) |
+| Mode switch | `SPEC_K` in the kustomize-generated ConfigMap `vllm-apertus-v1p5-70b-dspark-e10-mode-<hash>`: 0 = plain (no speculative config), 3/5/7 = DSpark k |
+| Model IDs | `SwissAI-Research/swiss-ai/Apertus-v1.5-70B-plain-matched` or `…-70B-dspark-e10-k<K>`, plus the same without `SwissAI-Research/`; requests and metrics use the first |
+| Drafter hashes | annotations `apertus.swissai/checkpoint-sha256` = `b3107c84…` (model.safetensors + config.json), `apertus.swissai/drafter-weights-sha256` = `a7ce2555…` (model.safetensors) |
+| Engine | TP4, gpu-mem 0.8, max-model-len 32768, 16,384 batched tokens, 256 seqs, no prefix caching |
+| Gateway | off: `MESH_REGISTER=0`, a dedicated measurement deployment with no users |
+| Replicas | 0 at rest; 1 for the campaign; 0 again afterwards |
 
 ## What differs from the 8B controlled run
 
 | | 8B k-headline (Clariden) | 70B platform k-grid (this) |
 |---|---|---|
-| Deployment per arm | fresh vLLM on one GPU | the live Deployment, restarted with `SPEC_K=<k>` |
-| Block | one GPU, 4 arms in a row | one node, 4 windows in a row (about 8.3 h) |
+| Deployment per arm | fresh vLLM on one GPU | the dedicated Deployment, restarted with `SPEC_K=<k>` |
+| Block | one GPU, 4 arms in a row | one node, 4 windows in a row (about 9.3 h) |
 | Order in blocks | rotated by GPU (Latin square) | Williams square (below) |
-| Client | same container step | in-cluster client pod, straight to the Service |
-| Engine | 8B TP1 | 70B TP4; gpu-mem 0.8, 16,384 batched tokens, 256 seqs, max-model-len 32,768, no prefix caching |
-| Other traffic | none | traffic guard per cell; foreign cells rejected and remeasured |
+| Client | same container step | in-cluster client pod on another (CPU) node, straight to the Service |
+| Engine | 8B TP1 | 70B TP4, same limits |
+| Other traffic | none | none expected (off the gateway); the traffic guard checks every cell anyway |
 
 ## Order within blocks: Williams square
 
@@ -40,7 +63,7 @@ The Clariden version of the same design runs on branch
 | 3 | k5 | k7 | k3 | plain |
 | 4 | k7 | plain | k5 | k3 |
 
-A platform block takes about 8.3 h, so the four windows in a block run at different
+A platform block takes about 9.3 h, so the four windows in a block run at different
 times of day, and their conditions can drift: shared network and storage, other
 tenants on neighbouring nodes, thermals. A fixed order (plain first) would hand
 every drift to the k arms, unevenly by position.
@@ -52,9 +75,11 @@ every drift to the k arms, unevenly by position.
   state or page cache, is balanced too.
 - **Toggles:** consecutive windows always differ in mode, across blocks as well.
   Every window starts on a pod freshly started by its own SPEC_K change, and no
-  window needs an extra restart. The sequence ends on k3, the production mode, so
-  no restore toggle is needed. A replacement block repeats the order of the block
-  it replaces (`campaign.py plan --replace 5=2`).
+  window needs an extra restart.
+
+The campaign begins with the window-setup change (node pin, `replicas: 1`,
+`SPEC_K=0`) and ends with `replicas: 0`. A replacement block repeats the order of
+the block it replaces (`campaign.py plan --replace 5=2`).
 
 ## Duration
 
@@ -75,21 +100,26 @@ Recompute with `campaign.py estimate`.
 | k5 | 40 min | 11 min | 13 min | 33 min | 1 min | 1.7 h |
 | k7 | 39 min | 11 min | 14 min | 37 min | 1 min | 1.7 h |
 
-**Campaign: 29.3 h of measuring plus 16 pod restarts × 15 min (4.0 h) = 33.3 h,
-or 36.6 h with a 10% allowance for reruns.** One block is about 8.3 h. Suggested
-schedule: one block per night or low-traffic period, four in a row.
+**Campaign: 29.3 h of measuring plus 16 pod starts × 30 min (8.0 h) = 37.3 h, or
+41.0 h with a 10% allowance for reruns.** One block is about 9.3 h, so a block
+fits one night or one low-traffic period.
+
+The 30 min per start is the rob-poc README's estimate of 25–35 min, not yet
+measured: Argo sync, up to 2 min of termination, hashing ~160 GB of assets, then
+13–16 min of vLLM load and graph capture. With 15 min per start the campaign is
+33.3 h. Measure the first start (`toggles/*/rollout.txt`) and set
+`window.restart_minutes` before re-planning a schedule.
 
 Caveats on the estimate:
 - C=8 and C=128 rest on the 8B load shape.
 - The C=128 cells of long-context prompts depend on the 70B KV pool (about 0.45–0.5M tokens).
-- Windows with foreign traffic take longer (reruns).
 
 ## Files
 
 | File | Role |
 |---|---|
-| `campaign.yaml` | Frozen design: target, revision, TP, checkpoint sha256, engine, corpus, platform names, window settings |
-| `campaign.py` | `plan`, `status`, `next`, `estimate`, `reject-window`, `manifest`, `shell-env`, `adopt` |
+| `campaign.yaml` | Frozen design: target, revision, TP, drafter hashes, engine, corpus, model IDs, platform names, window settings |
+| `campaign.py` | `plan`, `status`, `next`, `estimate`, `reject-window`, `manifest`, `shell-env`, `adopt`, `refs`, `check-gates` |
 | `run-window.py` | One window in the client pod (`src/apertus_bench/platform_window.py`) |
 | `pod-window.sh` | Operator side: `stage`, `gates`, `start`, `status`, `fetch` (kubectl from the workstation) |
 | `report.py` | Thin wrapper: the shared k-headline generator plus windows and the 8B comparison |
@@ -103,58 +133,77 @@ status, duration model). Tests: `tests/test_platform_kgrid*.py`.
 
 ## Before the first window (once)
 
-1. **Fill every `TO-CONFIRM` in `campaign.yaml`** from the serving session's
-   manifests: `served_model_name` (one ID, or a map mode → ID), namespace, `app`
-   label, Deployment, ConfigMap, Service URL, client pod, pin node.
-   - Confirm the target revision (`aeba489e…`, today's Clariden run) and the
-     checkpoint annotation key.
-   - Confirm `production_mode`.
-   - Commit and push: `stage` refuses unpushed code, and the runner refuses
-     placeholders and any later change to `campaign.yaml`.
-2. **Client pod.** It needs the vLLM image (python3, httpx, prometheus_client,
-   PyYAML), no GPU and no Kubernetes credentials, in the model's namespace. The 8B
-   template is `serving/kubernetes/prepare.py` `client_pod()`.
-   - Put it on another node than the model, so it does not compete for the
-     server's CPUs, and keep it on that node for the whole campaign.
-3. **Access.** You need kube access (`serving/kubernetes/ACCESS.md`, context
-   `breithorn-oidc`) and `ssh clariden`. The corpus is streamed from there into
-   the pod and is never written locally.
-4. **Plan and stage:**
+1. **Node.** Set `platform.pin_node` in `campaign.yaml` to the node the platform
+   team assigns: 4 free GPUs, no other GPU pod, kept for the whole campaign. Commit
+   and push; `stage` refuses unpushed code, and the runner refuses any later change
+   to `campaign.yaml`.
+2. **Assets staged and pinned** per the rob-poc README ("Staging the assets"). Until
+   then the launcher refuses to serve.
+3. **Client pod** `task-speed-client` in `rob-poc`, built from the 8B template
+   (rob-poc 15ddccf; `serving/kubernetes/prepare.py` `client_pod()`).
+   - vLLM image (python3, httpx, prometheus_client, PyYAML), no GPU, no Kubernetes
+     credentials.
+   - Put it on a CPU node other than the model's, and keep it there for the whole campaign.
+4. **Access.** You need kube access (`serving/kubernetes/ACCESS.md`, context
+   `breithorn-oidc`) and `ssh clariden`. The corpus is streamed from there into the
+   client pod and is never written locally.
+5. **Plan and stage:**
    ```bash
    export PLATFORM_KGRID_ROOT=$PWD/results/70b/platform-kgrid/kgrid-<YYYYMMDD>
    PYTHONPATH=src python3 experiments/system-70b/platform-kgrid/campaign.py plan \
-     --campaign-dir "$PLATFORM_KGRID_ROOT" --current-mode <mode the pod serves now>
+     --campaign-dir "$PLATFORM_KGRID_ROOT"
    experiments/system-70b/platform-kgrid/pod-window.sh stage
    ```
-5. If the pod serves users, **ask the user** whether and when to announce the
-   windows. Plain windows are slower for users; k5 and k7 windows are slower under load.
+
+The pod has no users and is off the gateway, so nothing needs announcing.
 
 ## One window
 
 `campaign.py next --campaign-dir "$PLATFORM_KGRID_ROOT"` prints these steps for
 the next planned window.
 
-1. **Toggle:** set `SPEC_K=<k>` in the ConfigMap (0 = plain; the GitOps change
-   prepared by the serving session) and wait for Ready.
-2. **Gates:** `pod-window.sh gates <block> <mode>`. The script checks:
-   - the rollout finishes (≤30 min) with one Ready pod, zero restarts, on the pin node;
-   - the ConfigMap has `SPEC_K` = the window's k;
-   - `/v1/models` lists the expected ID and its max_model_len;
-   - `/metrics` has `vllm:spec_decode_*` series if and only if k > 0.
+1. **Toggle (rob-poc PR, merged to main).**
+   - Window 1: pin the node in `deployment.yaml`, set `replicas: 1` and `SPEC_K=0`.
+   - Every further window: change only `- SPEC_K=<k>` in `kustomization.yaml`.
 
-   It records the toggle under `toggles/b<B>-<mode>-<stamp>/` (rollout time,
-   Deployment, ConfigMap, pod JSON, GPU UUIDs, model list, metrics) and copies the
-   pod, ConfigMap and GPU files into the client pod.
-3. **Start:** `pod-window.sh start <block> <mode>` runs `run-window.py` detached
-   in the client pod.
+   Then wait for Ready, up to 60 min (startup probe). Never `kubectl scale/patch`:
+   Argo reverts it.
+2. **Gates:** `pod-window.sh gates <block> <mode>`. It waits for the rollout, then
+   collects into `toggles/b<B>-<mode>-<stamp>/`:
+   - the Deployment;
+   - the pod (`campaign.py refs` picks the live one and names its hash-suffixed
+     ConfigMaps);
+   - the mode and runtime ConfigMaps;
+   - the GPU UUIDs (`nvidia-smi`);
+   - the launcher's start record from `/logs/<pod-uid>/<start>/` (`mode.json`,
+     `verification.json`, `identity.json`, `environment.json`, `command.json`,
+     `gpu.csv`, `packages.txt`);
+   - `/v1/models` and `/metrics` through the Service.
+
+   `campaign.py check-gates` then checks:
+   - one Ready pod on the pin node with zero restarts;
+   - image `8eb36e28…`, both drafter annotations;
+   - the ConfigMap the pod reads, with `SPEC_K` = k and `MESH_REGISTER=0`;
+   - exactly the mode's two model IDs, max_model_len 32768;
+   - prefix caching off and gpu-mem 0.8;
+   - speculative metrics only in DSpark modes;
+   - 4 GPUs;
+   - `verification.json` passed, and `mode.json` shows the window's k and model ID.
+
+   It writes `gates.json` and copies the pod, ConfigMap, GPU list and start record
+   into the client pod.
+3. **Start:** `pod-window.sh start <block> <mode>` runs `run-window.py` detached in
+   the client pod.
 4. **Watch:** `pod-window.sh status <block> <mode>` until `EXIT 0` (window ok),
    `EXIT 3` (incomplete) or `EXIT 2` (refused or stopped).
 5. **Fetch:** `pod-window.sh fetch <block> <mode>`. Then run
    `campaign.py status --campaign-dir "$PLATFORM_KGRID_ROOT"`.
 
-Copy-paste for window 1:
+After window 16: a rob-poc PR with `replicas: 0`. Restore anything that gave up
+the node. The PVC and its logs stay.
+
+Copy-paste for window 1 (after its rob-poc PR is merged):
 ```bash
-# set SPEC_K=0 and wait for Ready (GitOps)
 experiments/system-70b/platform-kgrid/pod-window.sh gates 1 plain
 experiments/system-70b/platform-kgrid/pod-window.sh start 1 plain
 experiments/system-70b/platform-kgrid/pod-window.sh status 1 plain
@@ -167,22 +216,24 @@ cd /work && PYTHONPATH=/work/code/src python3 code/experiments/system-70b/platfo
   --campaign-dir /work/live/dspark-70b-platform-kgrid --block 1 --mode plain \
   --corpus /work/corpus/corpus.jsonl --pod-json /work/gates/b1-plain-pod.json \
   --configmap-json /work/gates/b1-plain-configmap.json \
-  --gpu-uuids-file /work/gates/b1-plain-gpu-uuids.txt --revision-file /work/code/REVISION \
-  --base-url <service_url>
+  --gpu-uuids-file /work/gates/b1-plain-gpu-uuids.txt --start-record /work/gates/b1-plain-start \
+  --revision-file /work/code/REVISION --base-url http://vllm-apertus-v1p5-70b-dspark-e10.rob-poc.svc:8080
 ```
 
 ### What the runner checks by itself
 
 It refuses to start (exit 2) on any of these:
-- placeholders left in `campaign.yaml`;
+- a `TO-CONFIRM` left in `campaign.yaml`;
 - a corpus digest that differs from the manifest and the campaign;
 - an earlier planned window that is not ok;
 - changed campaign files;
-- the pod not Running and Ready, on another node, with a GPU count other than TP,
-  or with a checkpoint annotation other than `a7ce2555…`;
-- ConfigMap `SPEC_K` ≠ the window's k;
+- the pod not Running and Ready, on another node, with a GPU count other than 4, a
+  different image digest, or a drafter annotation other than `b3107c84…` / `a7ce2555…`;
+- a ConfigMap that is not the one the pod reads `SPEC_K` from, a `SPEC_K` other
+  than the window's k, or `MESH_REGISTER` ≠ 0;
+- a start record that failed verification or shows another mode or model ID;
 - a pod other than the one that started this window;
-- `/v1/models` not exactly the served ID, or max_model_len ≠ 32768;
+- `/v1/models` not exactly the mode's two IDs, or max_model_len ≠ 32768;
 - `/metrics` showing prefix caching on, gpu-mem ≠ 0.8, or speculation counters
   present when they should not be (or missing when they should be).
 
@@ -195,14 +246,23 @@ positions (none in plain mode). Each cell then runs as:
 - the measured cell, with `/metrics` before, after and every 5 s;
 - the traffic guard.
 
+The serving identity (cell key `source_revision`) is a sha256 over:
+- the images, commands, env and resources;
+- the volumes (the runtime ConfigMap's hashed name pins `launch.py` and the overlays);
+- the `apertus.swissai/` annotations;
+- the mode ConfigMap's keys other than `SPEC_K`, with that ConfigMap referred to by
+  role rather than by its hashed name.
+
+It is equal in all four modes. Any other change refuses pairing in the report.
+
 ## Invalid cells, abort and rerun rules
 
 - **A cell is rejected** (moved to `block-N/<arm>/rejected/`, reason in its
   `guard.json`) and rerun at once, at most twice, if any of these hold:
   - the engine was busy at its start;
-  - the finished-request counter advanced by anything but the requests sent
-    (other users' requests are tolerated up to 2% of the cell's generated tokens,
-    as in the 8B live run);
+  - the finished-request counter advanced by anything but the requests sent (other
+    requests are tolerated up to 2% of the cell's generated tokens, as in the 8B
+    live run; none are expected here);
   - client success was below 99%;
   - a DSpark window showed no draft tokens, or a plain window showed speculation
     counters.
@@ -212,21 +272,21 @@ positions (none in plain mode). Each cell then runs as:
 - **A window is aborted** (exit 2) if the engine process restarts
   (`process_start_time_seconds` changes, or counters go down) or the pod changes.
   Run `campaign.py reject-window --block N --mode M --reason '…'`, which moves the
-  whole window to `block-N/rejected/<arm>-<stamp>`. Then toggle again (a restart
-  with the same SPEC_K) and rerun the window from scratch. One window is always
-  one pod lifetime.
-- **Failed gates or pre-warm:** do not measure. Hand the pod back to the serving
-  session, then toggle again.
+  whole window to `block-N/rejected/<arm>-<stamp>`. Then start a fresh pod with the
+  same `SPEC_K` (a rob-poc change that restarts the Deployment) and rerun the window
+  from scratch. One window is always one pod lifetime.
+- **Failed gates or pre-warm:** do not measure. Fix the deployment in rob-poc,
+  then toggle again.
 - **A block is abandoned** when it cannot finish on one node and one serving
-  stack: the node is lost, or the image or ConfigMap changes beyond SPEC_K. The
-  pairing key `source_revision` (the serving identity, a sha256 of the images and
-  ConfigMap without SPEC_K) and `node` make the report reject any pair across such
-  a change. Keep the abandoned block's directory and add a replacement with
-  `campaign.py plan --replace 5=<block>`. The report uses only complete blocks
-  (`--include-incomplete` for a preview).
+  stack: the node is lost, or the image, runtime or mode ConfigMap changes beyond
+  `SPEC_K`. The pairing keys `source_revision` and `node` make the report reject any
+  pair across such a change. Keep the abandoned block's directory and add a
+  replacement with `campaign.py plan --replace 5=<block>`. The report uses only
+  complete blocks (`--include-incomplete` for a preview).
 - **Stop and look after block 1.** Check its k3 and k7 all-slice speedups at C=1
-  and C=32 against the Clariden 70B run (1.85x/2.13x at C=1, 1.47x/1.35x at C=32).
-  A difference above 10% means the platform path needs a look before more windows.
+  and C=32 against the Clariden 70B run (1.85x/2.13x at C=1, 1.47x/1.35x at C=32),
+  which used the same target and drafter files. A difference above 10% means the
+  platform path needs a look before more windows.
 
 ## Where results go
 
@@ -241,7 +301,7 @@ results/70b/platform-kgrid/<campaign>/
                                                 metrics_after.prom metrics_timeseries.jsonl
     prewarm/ warmup/ rejected/
   block-N/rejected/<arm>-<stamp>/               whole rejected windows
-  toggles/b<B>-<mode>-<stamp>/                  gate records per toggle
+  toggles/b<B>-<mode>-<stamp>/                  gate records per toggle, gates.json, start/
   pod-logs/
 results/70b/platform-kgrid/report-<date>/       REPORT.md k-grid-results.json headline.csv comparison-8b.json
 ```
@@ -249,10 +309,15 @@ results/70b/platform-kgrid/report-<date>/       REPORT.md k-grid-results.json he
 Every cell's `metadata.json` `extra` carries the provenance:
 - `deployment_id` (`k8s-<pod uid>`), pod, `pod_uid`, node, `physical_gpu` (GPU UUIDs),
   `image_digest`, `served_model_name`;
-- `source_revision` (the serving identity), `checkpoint_sha256`, `target_model`,
-  `target_revision`, `target_tensor_parallel_size` (4), `engine`, `speculative_config`;
+- `source_revision` (the serving identity), `checkpoint_sha256` (`b3107c84…`),
+  `model_safetensors_sha256` (`a7ce2555…`), `target_model`, `target_revision`,
+  `target_tensor_parallel_size` (4), `engine`, `speculative_config`;
 - `corpus_sha256`, `harness_revision` and branch;
 - the campaign, block, position, mode and `spec_k`.
+
+Each window's `identity-*.json` adds the mode ConfigMap name and the launcher's
+start record. Record the rob-poc merge commit of each toggle with the window, as
+the 8B campaign did.
 
 `requests.jsonl` holds output hashes, never text. The corpus stays in the client pod
 and on Clariden; `adopt` and `manifest` refuse a `corpus.jsonl`.
@@ -290,8 +355,8 @@ The wrapper swaps in the platform's engine paragraph and appends:
 - the 70B ÷ 8B comparison at the same k and C: speedup, best k, acceptance
   length, plain tok/s.
 
-To use the Clariden branch's shared generator instead, pass `--generator <path>`.
-It must provide `analyse`, `render` and `write_headline`.
+To use another shared generator, pass `--generator <path>`. It must provide
+`analyse`, `render` and `write_headline`.
 
 Dry run of the whole report path (synthetic: not a measurement, never under `results/`):
 ```bash
@@ -310,13 +375,7 @@ checks this.
 
 ## Open questions
 
-- The platform names: namespace, `app` label, Deployment, ConfigMap, Service,
-  client pod, pin node and served model ID. Is the ID the same in every mode?
-- Does `SPEC_K=0` remove the speculative config entirely, so that the plain
-  baseline has the full KV cache, as in the 8B plain render? The runner requires
-  no `spec_decode` metrics in plain mode.
-- The platform's target revision: is it `aeba489e…`?
-- Checkpoint sha256 `a7ce2555…` differs from the Clariden export's
-  `b3107c84…`. Confirm it is the same epoch-10 head, packaged for the platform.
-- Does the pod serve users during the campaign? If so: announcements, and
-  low-traffic hours for the windows.
+- **The node pin** (platform team): the only `TO-CONFIRM`.
+- **Pod start time** on cephfs with full asset hashing is unmeasured (estimated
+  25–35 min). Measure it at window 1. If hashing dominates, rob-poc open
+  question 10 decides whether to keep full verification at every start.
