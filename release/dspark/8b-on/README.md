@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 1,024-token cap. The engine accepted 40,077 draft tokens, averaging 5.747 tokens per step including the target token. The portable Docker build and a fresh private Hub download still require verification. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
+The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 1,024-token cap. The engine accepted 40,077 draft tokens, averaging 5.747 tokens per step including the target token. The bundled Dockerfile built on ARM64 with Podman, and its installed launcher and patches were verified. The private Hub download and serving check from those downloaded bytes remain pending. [ARM64 build receipt](https://github.com/swiss-ai/apertus-speculative-decoding/tree/c0ccd3f233e118e3b898f77b3035db5702420de3/results/release/dspark/portable-build-4083959) [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
 
 ## Evaluation
 

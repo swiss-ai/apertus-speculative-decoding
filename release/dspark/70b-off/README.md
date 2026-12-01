@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-The card launcher used the frozen project-store head on the pinned engine. With TP4/k=3, all 16 DSpark math and code requests completed at C=8 with a 384-token cap. It accepted 2,660 of 2,964 proposals in 988 steps, averaging 3.692 tokens per step including the target token. The portable Docker build and a fresh private Hub download still require verification. [Card launcher smoke and raw cells](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/card-70b-4083439)
+The card launcher used the frozen project-store head on the pinned engine. With TP4/k=3, all 16 DSpark math and code requests completed at C=8 with a 384-token cap. It accepted 2,660 of 2,964 proposals in 988 steps, averaging 3.692 tokens per step including the target token. The bundled Dockerfile built on ARM64 with Podman, and its installed launcher and patches were verified. The private Hub download and serving check from those downloaded bytes remain pending. [ARM64 build receipt](https://github.com/swiss-ai/apertus-speculative-decoding/tree/c0ccd3f233e118e3b898f77b3035db5702420de3/results/release/dspark/portable-build-4083959) [Card launcher smoke and raw cells](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/card-70b-4083439)
 
 ## Evaluation
 
