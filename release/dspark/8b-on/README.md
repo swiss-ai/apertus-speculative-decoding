@@ -30,7 +30,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=7. At this setting, the matched greedy check found output differences. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d/serving/release)
 
-Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. The launcher was tested on one GH200. The commands below require NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
 ```bash
 TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-8b"
@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 1,024-token cap. The engine accepted 40,077 draft tokens, averaging 5.747 tokens per step including the target token. A smoke test after a fresh Hugging Face download remains pending. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
+The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 1,024-token cap. The engine accepted 40,077 draft tokens, averaging 5.747 tokens per step including the target token. The portable Docker build and a fresh private Hub download still require verification. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
 
 ## Evaluation
 
@@ -78,7 +78,7 @@ The 1.72B-parameter BF16 drafter uses the target's token embedding and output he
 
 ## Limitations
 
-- In a fresh 6-prompt greedy check at k=7 and a 384-token output cap, DSpark matched one of six plain outputs in every restarted comparison and failed the calibrated gate. The k=7 command uses the draft length of the throughput probe.
+- On six greedy prompts capped at 384 tokens, both k=7 and k=3 matched just one plain output per comparison. The plain controls matched all six. At k=3, the separate 64-request acceptance probe completed with 3.541 tokens per step. Reducing draft length did not restore greedy equality. [k=3 controls and probe](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/on-k3-8b-4083538)
 - The measured gain comes from math and code at C=8. Broader workloads and higher loads can have different acceptance and throughput.
 - The generation cap includes reasoning tokens. Long deliberation can consume the budget before a final answer.
 - The serving measurements cover text requests and the pinned target. Compare greedy outputs and acceptance against plain serving for your workload before relying on exact output equality.

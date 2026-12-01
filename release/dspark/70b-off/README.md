@@ -30,7 +30,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP4 and k=3. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d/serving/release)
 
-Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. The launcher was tested on four GH200 GPUs on one node. The commands below require NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
 ```bash
 TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-70b"
@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-Fresh Hugging Face download and smoke validation of this exact command are pending. The existing measurements used these checkpoint bytes from Swiss AI storage.
+The card launcher used the frozen project-store head on the pinned engine. With TP4/k=3, all 16 DSpark math and code requests completed at C=8 with a 384-token cap. It accepted 2,660 of 2,964 proposals in 988 steps, averaging 3.692 tokens per step including the target token. The portable Docker build and a fresh private Hub download still require verification. [Card launcher smoke and raw cells](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/card-70b-4083439)
 
 ## Evaluation
 
@@ -84,6 +84,7 @@ The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 20, 39, 5
 ## Limitations
 
 - Eight prompts per slice and one deployment per arm limit precision. At C=32, the chat slice ran at 0.95× plain with k=3 and 0.81× with k=7.
+- On six greedy prompts, plain and DSpark each reproduced all six of their own outputs. Three of six matched across arms on both comparisons. The largest output-length difference was 128 tokens. The job timed out during the second plain deployment and yielded no restart controls. [Greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/card-70b-4083439/same-deployment-correctness)
 - The serving results cover greedy, thinking-off text requests at TP4. Sampling with this head remains unqualified.
 
 ## Provenance

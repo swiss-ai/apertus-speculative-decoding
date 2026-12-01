@@ -30,7 +30,7 @@ This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5
 
 The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=3. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/4182ce59f1f2c5ccd5c1e03e613fbdb4a3c86f8d/serving/release)
 
-Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. Run on a host with NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. The launcher was tested on one GH200. The commands below require NVIDIA Docker support. The drafter snapshot includes the Dockerfile, launcher and source overlays.
 
 ```bash
 TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-8b"
@@ -60,7 +60,7 @@ curl -fsS http://localhost:8000/v1/chat/completions \
   }'
 ```
 
-The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 384-token cap. The engine accepted 13,706 draft tokens, averaging 3.752 tokens per step including the target token. A smoke test after a fresh Hugging Face download remains pending. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
+The card launcher passed on the pinned engine with the frozen project-store checkpoint. All 64 math and code requests succeeded at C=8 with a 384-token cap. The engine accepted 13,706 draft tokens, averaging 3.752 tokens per step including the target token. The portable Docker build and a fresh private Hub download still require verification. [Card launcher smoke](https://github.com/swiss-ai/apertus-speculative-decoding/tree/6af776802e830a7c9fed9c7b099bdb45850e4230/results/release/dspark/vllm/card-8b-4083463) · [Repeated greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
 
 ## Evaluation
 
@@ -87,7 +87,7 @@ The 1.72B-parameter BF16 drafter uses the target's token embedding and output he
 ## Limitations
 
 - At high concurrency, rejected drafts can offset the gains. Non-English and chat slices can run slower than plain serving.
-- On the 6-prompt greedy check capped at 384 tokens, k=3 matched all six outputs in each of four comparisons against restarted plain controls. The k=7 check failed on both GPU placements, reproducing the prior calibrated failure. [Prior correctness diagnostic](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/docs/small-drafter.md)
+- On six greedy prompts capped at 384 tokens, k=3 matched all six plain outputs in four comparisons. At k=7, four of six matched on one GPU placement and two of six on the other. In a follow-up trace, all four first differences involved the two highest-ranked tokens, with an exact reported tie on one side each time. Plain serving also changed its choice on those prompts across a restart. The trace leaves the kernel responsible unresolved. [Greedy comparisons](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376) · [First-token trace](https://github.com/swiss-ai/apertus-speculative-decoding/tree/a11589aac58dbf564898b3efa0adeaa673c89b8a/results/release/dspark/vllm/trace-8b-4083543)
 - The serving measurements cover text requests and the pinned target. Compare greedy outputs and acceptance against plain serving for your workload before relying on exact output equality.
 
 ## Provenance
