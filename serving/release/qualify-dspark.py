@@ -67,6 +67,8 @@ def make_plan(args: argparse.Namespace) -> tuple[dict, dict[str, set[str]]]:
     if args.card_smoke:
         arms = []
         arms_to_test = (("off", 3), ("on", 7))
+    elif args.thinking_on_k3:
+        arms_to_test = (("on", 3),)
     for mode, k in arms_to_test:
         release = manifest[f"{stage}-{mode}"]
         head = Path(release["checkpoint_dir"])
@@ -171,8 +173,9 @@ async def run_repeats(spec: dict, output: Path, stage: str, *, card_smoke: bool)
             mode = arm.name.rsplit("-k", 1)[0]
             arm.serve_argv = [str(serve), f"{stage}-{mode}", spec["target_model"], raw["drafter"]]
             arm.served_model = "apertus-dspark"
-            if arm.name == "off-k7":
-                arm.env = {**arm.env, "DSPARK_NUM_SPECULATIVE_TOKENS": "7"}
+            default_k = 7 if mode == "on" else 3
+            if raw["k"] != default_k:
+                arm.env = {**arm.env, "DSPARK_NUM_SPECULATIVE_TOKENS": str(raw["k"])}
 
     write_json(output / "spec.json", spec)
     first.name += "-a"
@@ -296,10 +299,14 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--large-head", type=Path)
     parser.add_argument("--large-probe", type=Path, required=True)
-    parser.add_argument("--card-smoke", action="store_true", help="smoke both 8B card commands")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--card-smoke", action="store_true", help="smoke both 8B card commands")
+    mode.add_argument(
+        "--thinking-on-k3", action="store_true", help="qualify the 8B thinking-on fallback"
+    )
     args = parser.parse_args()
-    if args.card_smoke and args.stage != "8b":
-        parser.error("--card-smoke is only for 8B")
+    if args.stage != "8b" and (args.card_smoke or args.thinking_on_k3):
+        parser.error("--card-smoke and --thinking-on-k3 are only for 8B")
     os.umask(0o077)
     args.output.mkdir(exist_ok=False)
     spec, modes = make_plan(args)
