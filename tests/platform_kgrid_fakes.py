@@ -1,5 +1,6 @@
-"""Fakes for the platform k-grid tests: pod and ConfigMap objects, /metrics text, and an
-OpenAI-compatible vLLM stand-in served through httpx.MockTransport."""
+"""Fakes for the platform k-grid tests, shaped like the rob-poc 70B manifests
+(serving/apertus-70b-dspark-e10-speed): pod and ConfigMap objects, the launcher's start
+record, /metrics text, and an OpenAI-compatible vLLM stand-in on httpx.MockTransport."""
 
 from __future__ import annotations
 
@@ -17,8 +18,10 @@ from apertus_bench.platform_window import WindowArgs, run_window
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "experiments/system-70b/platform-kgrid"
-CKPT = "a7ce255505d6fe976212f5ea4189ebc61c0bf28ef3598357c5dfb23afb01e04e"
-MODEL = "swiss-ai/Apertus-v1.5-70B-dspark"
+CKPT = "b3107c84eb21490e4435bac198dedce545ae026b9738da6238dede9652c7a297"
+WEIGHTS = "a7ce255505d6fe976212f5ea4189ebc61c0bf28ef3598357c5dfb23afb01e04e"
+DIGEST = "8eb36e284fbefdd44c6f4dc23072eff9c06c1caed5643ce2f99ac7e0915a06ae"
+APP = "vllm-apertus-v1p5-70b-dspark-e10"
 SECRET = "hidden prompt text"
 
 
@@ -29,24 +32,71 @@ def load_module(path: Path, name: str):
     return module
 
 
-def pod(uid="u1", node="n1", digest="abc", ready=True, gpus=4, annotation=CKPT, restarts=0):
+def models(mode: str) -> list[str]:
+    """The IDs launch.py advertises: the prefixed one first, then the unprefixed one."""
+    suffix = "plain-matched" if mode == "plain" else f"dspark-e10-k{kgrid.MODES[mode]}"
+    return [
+        f"SwissAI-Research/swiss-ai/Apertus-v1.5-70B-{suffix}",
+        f"swiss-ai/Apertus-v1.5-70B-{suffix}",
+    ]
+
+
+def mode_configmap_name(spec_k: str) -> str:
+    """Kustomize's content-hash suffix: a different name for every SPEC_K."""
+    return f"{APP}-mode-" + hashlib.sha256(spec_k.encode()).hexdigest()[:10]
+
+
+def pod(
+    uid="u1",
+    node="n1",
+    digest=DIGEST,
+    ready=True,
+    gpus=4,
+    checkpoint=CKPT,
+    weights=WEIGHTS,
+    restarts=0,
+    spec_k="3",
+    runtime=f"{APP}-runtime-abc123",
+):
+    mode_cm = mode_configmap_name(spec_k)
     return {
         "metadata": {
-            "name": f"vllm-70b-{uid}",
+            "name": f"{APP}-{uid}",
             "uid": uid,
-            "labels": {"app": "vllm-70b"},
-            "annotations": {"apertus.swissai/checkpoint-sha256": annotation},
+            "labels": {"app": APP},
+            "annotations": {
+                "apertus.swissai/checkpoint-sha256": checkpoint,
+                "apertus.swissai/drafter-weights-sha256": weights,
+                "apertus.swissai/vllm-revision": "a601a9d998ddeb488f0c17e8512874b116aa7658",
+            },
         },
         "spec": {
             "nodeName": node,
             "containers": [
                 {
                     "name": "vllm",
-                    "image": "registry/vllm:1",
-                    "args": ["serve"],
-                    "envFrom": [{"configMapRef": {"name": "cm"}}],
+                    "image": f"ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:{DIGEST}",
+                    "command": ["python3", "/runtime/launch.py"],
+                    "env": [
+                        {
+                            "name": "SPEC_K",
+                            "valueFrom": {"configMapKeyRef": {"name": mode_cm, "key": "SPEC_K"}},
+                        },
+                        {
+                            "name": "MESH_REGISTER",
+                            "valueFrom": {
+                                "configMapKeyRef": {"name": mode_cm, "key": "MESH_REGISTER"}
+                            },
+                        },
+                        {"name": "NCCL_PROTO", "value": "^LL128"},
+                    ],
                     "resources": {"limits": {"nvidia.com/gpu": gpus}},
                 }
+            ],
+            "volumes": [
+                {"name": "assets", "persistentVolumeClaim": {"claimName": f"{APP}-assets"}},
+                {"name": "runtime", "configMap": {"name": runtime}},
+                {"name": f"kube-api-access-{uid}", "projected": {"sources": []}},
             ],
         },
         "status": {
@@ -56,8 +106,8 @@ def pod(uid="u1", node="n1", digest="abc", ready=True, gpus=4, annotation=CKPT, 
             "containerStatuses": [
                 {
                     "name": "vllm",
-                    "image": "registry/vllm:1",
-                    "imageID": f"registry/vllm@sha256:{digest}",
+                    "image": "ghcr.io/swiss-ai/vllm_apertus_1.5_release",
+                    "imageID": f"ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:{digest}",
                     "restartCount": restarts,
                     "state": {"running": {"startedAt": "2026-12-02T00:01:00Z"}},
                 }
@@ -66,24 +116,48 @@ def pod(uid="u1", node="n1", digest="abc", ready=True, gpus=4, annotation=CKPT, 
     }
 
 
-def configmap(spec_k="3", **data):
+def configmap(spec_k="3", mesh="0", name=None):
     return {
-        "metadata": {"name": "cm"},
-        "data": {"SPEC_K": spec_k, "launch.sh": "vllm serve", **data},
+        "metadata": {"name": name or mode_configmap_name(spec_k)},
+        "data": {"SPEC_K": spec_k, "MESH_REGISTER": mesh},
+    }
+
+
+def start_record(mode: str, passed=True) -> dict:
+    """What launch.py writes as mode.json and verification.json."""
+    k = kgrid.MODES[mode] or None
+    return {
+        "mode": {
+            "spec_k": k,
+            "variant": "plain" if k is None else f"dspark-k{k}",
+            "model_id": models(mode)[0],
+        },
+        "verification": {"passed": passed},
     }
 
 
 def campaign_values(**overrides):
-    """The frozen campaign.yaml with its placeholders filled for tests."""
-    values = yaml.safe_load((HERE / "campaign.yaml").read_text().replace(kgrid.PLACEHOLDER, "x"))
-    values["served_model_name"] = MODEL
+    """The frozen campaign.yaml with its node pin filled for tests."""
+    values = yaml.safe_load((HERE / "campaign.yaml").read_text())
     values["platform"]["pin_node"] = "n1"
     values.update(overrides)
     return values
 
 
-def metrics(k=0, prefix="False", memory="0.8", start=1000.0, success=0, generated=0, running=0):
-    labels = f'engine="0",model_name="{MODEL}"'
+K3_MODEL = models("k3")[0]
+
+
+def metrics(
+    k=0,
+    model=K3_MODEL,
+    prefix="False",
+    memory="0.8",
+    start=1000.0,
+    success=0,
+    generated=0,
+    running=0,
+):
+    labels = f'engine="0",model_name="{model}"'
     lines = [
         "# TYPE process_start_time_seconds gauge",
         f"process_start_time_seconds {start}",
@@ -92,7 +166,7 @@ def metrics(k=0, prefix="False", memory="0.8", start=1000.0, success=0, generate
         "# TYPE vllm:num_requests_waiting gauge",
         f"vllm:num_requests_waiting{{{labels}}} 0",
         "# TYPE vllm:request_success_total counter",
-        f'vllm:request_success_total{{engine="0",finished_reason="stop",model_name="{MODEL}"}} '
+        f'vllm:request_success_total{{engine="0",finished_reason="stop",model_name="{model}"}} '
         f"{success}",
         "# TYPE vllm:generation_tokens_total counter",
         f"vllm:generation_tokens_total{{{labels}}} {generated}",
@@ -121,24 +195,32 @@ def metrics(k=0, prefix="False", memory="0.8", start=1000.0, success=0, generate
 
 
 class FakeEngine:
-    """/v1/models, /metrics and streaming chat; every request yields 5 tokens in 2 drafts."""
+    """/v1/models, /metrics and streaming chat for one mode; every request yields 5 tokens
+    in 2 drafts. It accepts requests to either advertised ID; metrics use the first."""
 
-    def __init__(self, k: int, start: float = 1000.0):
-        self.k, self.start = k, start
+    def __init__(self, mode: str, start: float = 1000.0, advertised: list[str] | None = None):
+        self.mode, self.k, self.start = mode, kgrid.MODES[mode], start
+        self.ids = advertised or models(mode)
         self.success = self.generated = self.chats = 0
         self.foreign_at: set[int] = set()  # chat numbers after which others' requests land
         self.restart_at: int | None = None
 
     def metrics(self) -> str:
-        return metrics(k=self.k, start=self.start, success=self.success, generated=self.generated)
+        return metrics(
+            k=self.k,
+            model=self.ids[0],
+            start=self.start,
+            success=self.success,
+            generated=self.generated,
+        )
 
     def chat(self, payload: dict) -> bytes:
-        assert payload["model"] == MODEL and payload["stream"] is True
+        assert payload["model"] in self.ids and payload["stream"] is True
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}
         self.chats += 1
         self.success += 1
         self.generated += 5
-        if self.chats in self.foreign_at:  # another user's long request finished meanwhile
+        if self.chats in self.foreign_at:  # another client's long request finished meanwhile
             self.success += 1
             self.generated += 400
         if self.restart_at == self.chats:
@@ -152,7 +234,8 @@ class FakeEngine:
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": MODEL, "max_model_len": 32768}]})
+            data = [{"id": i, "max_model_len": 32768} for i in self.ids]
+            return httpx.Response(200, json={"data": data})
         if request.url.path == "/metrics":
             return httpx.Response(200, text=self.metrics())
         if request.url.path == "/v1/chat/completions":
@@ -211,8 +294,13 @@ def tiny_campaign(tmp_path: Path):
 
 
 def window_args(tmp_path, corpus, root, block, mode, pod_object, configmap_object, **extra):
+    """WindowArgs as pod-window.sh start passes them, with the gates' captured files."""
     (tmp_path / f"pod-{mode}.json").write_text(json.dumps(pod_object))
     (tmp_path / f"cm-{mode}.json").write_text(json.dumps(configmap_object))
+    record = tmp_path / f"start-{mode}"
+    record.mkdir(exist_ok=True)
+    for name, value in start_record(mode).items():
+        (record / f"{name}.json").write_text(json.dumps(value))
     return WindowArgs(
         campaign_file=tmp_path / "campaign.yaml",
         campaign_dir=root,
@@ -222,8 +310,9 @@ def window_args(tmp_path, corpus, root, block, mode, pod_object, configmap_objec
         corpus_manifest=corpus.parent / "corpus-manifest.json",
         pod_json=tmp_path / f"pod-{mode}.json",
         configmap_json=tmp_path / f"cm-{mode}.json",
-        base_url="http://vllm-70b.ns.svc:8080",
+        base_url=f"http://{APP}.rob-poc.svc:8080",
         suite=tmp_path / "suite.yaml",
+        start_record=record,
         harness_revision="r" * 40,
         harness_branch="eval/test",
         metrics_interval=0.01,
@@ -234,15 +323,21 @@ def window_args(tmp_path, corpus, root, block, mode, pod_object, configmap_objec
     )
 
 
+def mode_pod(mode: str, **overrides):
+    spec_k = str(kgrid.MODES[mode])
+    return pod(uid=f"u-{mode}", spec_k=spec_k, **overrides), configmap(spec_k)
+
+
 async def run_block(tmp_path, corpus, root, plan, foreign: dict[str, set[int]] | None = None):
     """Every planned window of the tiny campaign, in plan order, each on its own pod."""
     records = []
     for window in plan["windows"]:
-        mode, k = window["mode"], kgrid.MODES[window["mode"]]
-        engine = FakeEngine(k)
+        mode = window["mode"]
+        engine = FakeEngine(mode)
         engine.foreign_at = (foreign or {}).get(mode, set())
+        pod_object, configmap_object = mode_pod(mode)
         args = window_args(
-            tmp_path, corpus, root, window["block"], mode, pod(uid=f"u-{mode}"), configmap(str(k))
+            tmp_path, corpus, root, window["block"], mode, pod_object, configmap_object
         )
         records.append(await run_window(args, transport=engine.transport()))
     return records

@@ -1,8 +1,9 @@
-# Apertus-v1.5-70B DSpark e10 at k = 3, 5, 7 on the live Breithorn platform
+# Apertus-v1.5-70B DSpark e10 at k = 3, 5, 7 on the Breithorn platform
 # (runbook: README.md in this directory). Frozen before the first window: the
 # window runner copies this file into the campaign directory and refuses any
-# later change. Values marked TO-CONFIRM must be filled from the platform
-# manifests before `campaign.py plan`; the runner refuses while any remain.
+# later change. The only TO-CONFIRM value is the node pin (waiting for the
+# platform team); `campaign.py plan`, pod-window.sh and the runner refuse while
+# it remains.
 name: dspark-70b-platform-kgrid
 # The 8B k-headline suite and corpus unchanged: 28 slices x 32 prompts, C=1/8/32/128,
 # whole passes, greedy, thinking off (results/8b/k-headline/report-20261122).
@@ -14,11 +15,17 @@ corpus:
   dir: /iopsstor/scratch/cscs/faruk_zahiragic/k-headline/code/results/8b/k-headline/controlled-20261122T172956Z
 target:
   model: swiss-ai/Apertus-v1.5-70B
-  # The revision of today's Clariden 70B run; confirm it is the one the pod loads.
+  # Clariden's HF snapshot (downloaded 2026-08-10); the Breithorn PVC is staged from
+  # the same files, so both platforms serve the identical target.
   revision: aeba489e0809b4d72f8fc69701af66cd545f7ec3
   tensor_parallel_size: 4
 drafter:
-  checkpoint_sha256: a7ce255505d6fe976212f5ea4189ebc61c0bf28ef3598357c5dfb23afb01e04e
+  # The benchmark's checkpoint hash (model.safetensors + config.json), as in the
+  # Clariden 70B metadata and the pod annotation apertus.swissai/checkpoint-sha256.
+  checkpoint_sha256: b3107c84eb21490e4435bac198dedce545ae026b9738da6238dede9652c7a297
+  # sha256 of model.safetensors alone (apertus.swissai/drafter-weights-sha256).
+  model_safetensors_sha256: a7ce255505d6fe976212f5ea4189ebc61c0bf28ef3598357c5dfb23afb01e04e
+  config_json_sha256: 962fe2e28df9cfc38b4f1947c3cf8eb5eb18341cb1d0ad65084b41511bd3ffeb
   run: opb-thinkoff-16n-alps-10epoch-20261107T134658Z/checkpoints/epochs/epoch-9
   global_step: 81795
 # The Deployment's engine flags, identical in every mode (same as the Clariden k-grid).
@@ -29,23 +36,45 @@ engine:
   max_num_batched_tokens: 16384
   max_num_seqs: 256
 blocks: 4
-# One ID for all modes (SPEC_K changes only the draft length), or a map mode -> ID.
-served_model_name: TO-CONFIRM
+# Each mode advertises two IDs (launch.py: --served-model-name <ID> <unprefixed ID>);
+# the first is vLLM's metrics model_name and the one requests use.
+served_model_name:
+  plain:
+    - SwissAI-Research/swiss-ai/Apertus-v1.5-70B-plain-matched
+    - swiss-ai/Apertus-v1.5-70B-plain-matched
+  k3:
+    - SwissAI-Research/swiss-ai/Apertus-v1.5-70B-dspark-e10-k3
+    - swiss-ai/Apertus-v1.5-70B-dspark-e10-k3
+  k5:
+    - SwissAI-Research/swiss-ai/Apertus-v1.5-70B-dspark-e10-k5
+    - swiss-ai/Apertus-v1.5-70B-dspark-e10-k5
+  k7:
+    - SwissAI-Research/swiss-ai/Apertus-v1.5-70B-dspark-e10-k7
+    - swiss-ai/Apertus-v1.5-70B-dspark-e10-k7
+# The manifests: breithorn-poc/rob-poc, branch serving/apertus-70b-dspark-e10-speed
+# (2272d43, bc46f3f, 5594f1c), swissai-research-platform/models/vllm-apertus-1p5-70b-dspark-e10.
 platform:
   context: breithorn-oidc
-  namespace: TO-CONFIRM
-  app: TO-CONFIRM # the model pod's `app` label
-  deployment: TO-CONFIRM
+  namespace: rob-poc
+  app: vllm-apertus-v1p5-70b-dspark-e10 # the model pod's `app` label
+  deployment: vllm-apertus-v1p5-70b-dspark-e10
   container: vllm
-  configmap: TO-CONFIRM # holds SPEC_K (0 = plain)
-  service_url: TO-CONFIRM # http://<service>.<namespace>.svc:<port>
-  client_pod: TO-CONFIRM # vLLM image, no GPU, no credentials (prepare.py client_pod)
-  pin_node: TO-CONFIRM # every window on this node (one block = one node)
-  # Pod annotation holding the drafter checkpoint sha256; empty to skip the check.
+  # Kustomize-generated, so the live name is this plus a content-hash suffix that
+  # changes with SPEC_K; the gates resolve it from the pod's SPEC_K reference.
+  configmap: vllm-apertus-v1p5-70b-dspark-e10-mode
+  service_url: http://vllm-apertus-v1p5-70b-dspark-e10.rob-poc.svc:8080
+  # Benchmark client: vLLM image, no GPU, no credentials, on a CPU node other than the
+  # model's (template: the 8B task-speed-client pod, rob-poc 15ddccf).
+  client_pod: task-speed-client
+  pin_node: TO-CONFIRM # every window on this node (waiting for the platform team)
+  image_digest: sha256:8eb36e284fbefdd44c6f4dc23072eff9c06c1caed5643ce2f99ac7e0915a06ae
   checkpoint_annotation: apertus.swissai/checkpoint-sha256
+  weights_annotation: apertus.swissai/drafter-weights-sha256
+  # A dedicated measurement deployment off the gateway: MESH_REGISTER must be 0.
+  require_mesh_off: true
 window:
   retries: 2 # reruns of a rejected cell inside the window
-  max_consecutive_rejects: 6 # then the window stops (foreign traffic); resume later
+  max_consecutive_rejects: 6 # then the window stops (other traffic); resume later
   timeout_seconds: 1800
   metrics_interval: 5
   # Rollout wait after a toggle: the pod's startup probe allows 60 min.

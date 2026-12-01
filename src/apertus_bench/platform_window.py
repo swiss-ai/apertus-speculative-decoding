@@ -45,7 +45,8 @@ class WindowArgs:
     base_url: str
     suite: Path
     metrics_url: str | None = None
-    served_model: str | None = None
+    # The launcher's start record (mode.json, verification.json), copied by the gates.
+    start_record: Path | None = None
     gpu_uuids: list[str] | None = None
     harness_revision: str | None = None
     harness_branch: str | None = None
@@ -117,11 +118,7 @@ def index_window(root: Path, record: dict[str, Any]) -> None:
 
 async def run_window(args: WindowArgs, transport=None) -> dict[str, Any]:
     campaign = kgrid.load_campaign(args.campaign_file)
-    unresolved = [
-        key
-        for key in kgrid.placeholders(campaign)
-        if not (args.served_model and key.startswith("served_model_name"))
-    ]
+    unresolved = kgrid.placeholders(campaign)
     if unresolved:
         raise kgrid.WindowError(f"campaign values still {kgrid.PLACEHOLDER}: {unresolved}")
     suite = task_speed.load_suite(args.suite)
@@ -150,13 +147,21 @@ async def run_window(args: WindowArgs, transport=None) -> dict[str, Any]:
     configmap = json.loads(args.configmap_json.read_text())
     identity = kgrid.pod_identity(pod, campaign["platform"]["container"])
     kgrid.check_pod(identity, campaign)
+    mode_configmap = kgrid.check_mode_configmap(pod, configmap, campaign)
     spec_k = kgrid.configmap_spec_k(configmap)
     if spec_k != kgrid.MODES[args.mode]:
         raise kgrid.WindowError(f"ConfigMap SPEC_K={spec_k}, window mode {args.mode}: toggle first")
     serving = kgrid.serving_identity(pod, configmap)
-    model = args.served_model or kgrid.served_model(campaign, args.mode)
-    if kgrid.PLACEHOLDER in model:
-        raise kgrid.WindowError("served_model_name is still a placeholder")
+    models = kgrid.served_models(campaign, args.mode)
+    model = models[0]
+    start = None
+    if args.start_record:
+        start = {
+            name: json.loads((args.start_record / f"{name}.json").read_text())
+            for name in ("mode", "verification")
+        }
+        kgrid.check_start_record(start["mode"], start["verification"], args.mode, model)
+    context = {"served_models": models, "mode_configmap": mode_configmap, "start_record": start}
 
     out = root / f"block-{args.block}" / window["arm"]
     out.mkdir(parents=True, exist_ok=True)  # resumable on the same pod
@@ -181,6 +186,7 @@ async def run_window(args: WindowArgs, transport=None) -> dict[str, Any]:
             out,
             endpoint,
             transport,
+            context,
         )
     finally:
         await endpoint.aclose()
@@ -200,9 +206,12 @@ async def _measure(
     out,
     endpoint,
     transport,
+    context,
 ) -> dict[str, Any]:
     log = args.log
-    entry = kgrid.check_models(await endpoint.models(), model, campaign["engine"]["max_model_len"])
+    entry = kgrid.check_models(
+        await endpoint.models(), context["served_models"], campaign["engine"]["max_model_len"]
+    )
     engine = kgrid.check_engine(await endpoint.metrics(), model, campaign["engine"], args.mode)
     started_process = engine["process_start_time_seconds"]
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -210,8 +219,11 @@ async def _measure(
         **{k: window[k] for k in ("index", "block", "position", "mode", "arm", "spec_k")},
         **identity,
         "configmap_spec_k": spec_k,
+        "mode_configmap": context["mode_configmap"],
+        "start_record": context["start_record"],
         "serving_identity": serving,
         "served_model": entry,
+        "served_models": context["served_models"],
         "engine_metrics": engine,
         "base_url": endpoint.base_url,
         "metrics_url": endpoint.metrics_url,

@@ -4,17 +4,21 @@ import json
 import pytest
 from platform_kgrid_fakes import (
     CKPT,
+    DIGEST,
     HERE,
-    MODEL,
     ROOT,
     SECRET,
+    WEIGHTS,
     FakeEngine,
     campaign_values,
     configmap,
     load_module,
     metrics,
+    mode_pod,
+    models,
     pod,
     run_block,
+    start_record,
     tiny_campaign,
     window_args,
 )
@@ -61,14 +65,16 @@ def test_replacement_block_repeats_the_order_of_the_block_it_replaces():
         kgrid.schedule(4, {3: 2})
 
 
-def test_frozen_campaign_lists_its_placeholders_and_settings():
+def test_frozen_campaign_uses_the_manifests_and_leaves_only_the_node_open():
     campaign = kgrid.load_campaign(HERE / "campaign.yaml")
+    assert kgrid.placeholders(campaign) == ["platform.pin_node"]
     assert campaign["target"] == {
         "model": "swiss-ai/Apertus-v1.5-70B",
         "revision": "aeba489e0809b4d72f8fc69701af66cd545f7ec3",
         "tensor_parallel_size": 4,
     }
     assert campaign["drafter"]["checkpoint_sha256"] == CKPT
+    assert campaign["drafter"]["model_safetensors_sha256"] == WEIGHTS
     assert campaign["engine"] == {
         "enable_prefix_caching": False,
         "gpu_memory_utilization": 0.8,
@@ -76,11 +82,15 @@ def test_frozen_campaign_lists_its_placeholders_and_settings():
         "max_num_batched_tokens": 16384,
         "max_num_seqs": 256,
     }
+    for mode in kgrid.MODES:
+        assert kgrid.served_models(campaign, mode) == models(mode)
+    platform = campaign["platform"]
+    assert platform["namespace"] == "rob-poc" and platform["container"] == "vllm"
+    assert platform["service_url"] == "http://vllm-apertus-v1p5-70b-dspark-e10.rob-poc.svc:8080"
+    assert platform["image_digest"] == f"sha256:{DIGEST}" and platform["require_mesh_off"]
     suite = task_speed.load_suite(ROOT / campaign["suite"])
     assert len(suite["slices"]) == 28 and suite["concurrencies"] == [1, 8, 32, 128]
     assert [task_speed.requests_for(suite, c) for c in suite["concurrencies"]] == [32, 32, 64, 256]
-    assert "served_model_name" in kgrid.placeholders(campaign)
-    assert "platform.namespace" in kgrid.placeholders(campaign)
 
 
 # ---------------------------------------------------------------------------
@@ -90,14 +100,16 @@ def test_frozen_campaign_lists_its_placeholders_and_settings():
 def test_pod_identity_and_pod_checks():
     campaign = campaign_values()
     identity = kgrid.pod_identity(pod(), "vllm")
-    assert identity["image_digest"] == "sha256:abc"
+    assert identity["image_digest"] == f"sha256:{DIGEST}"
     assert (identity["node"], identity["gpus"], identity["ready"]) == ("n1", 4, True)
     kgrid.check_pod(identity, campaign)
     for bad, match in (
         (pod(node="n2"), "pins n1"),
         (pod(ready=False), "Ready"),
         (pod(gpus=8), "TP is 4"),
-        (pod(annotation="0" * 64), "checkpoint"),
+        (pod(digest="0" * 64), "pins sha256"),
+        (pod(checkpoint=WEIGHTS), "checkpoint_sha256"),
+        (pod(weights=CKPT), "model_safetensors_sha256"),
     ):
         with pytest.raises(kgrid.WindowError, match=match):
             kgrid.check_pod(kgrid.pod_identity(bad, "vllm"), campaign)
@@ -105,26 +117,60 @@ def test_pod_identity_and_pod_checks():
         kgrid.pod_identity(pod(), "other")
 
 
-def test_configmap_spec_k_and_serving_identity():
-    assert kgrid.configmap_spec_k(configmap("0")) == 0
+def test_mode_configmap_is_the_one_the_pod_reads_and_off_the_gateway():
+    campaign = campaign_values()
+    plain_pod, plain_cm = mode_pod("plain")
+    assert kgrid.check_mode_configmap(plain_pod, plain_cm, campaign) == plain_cm["metadata"]["name"]
+    assert kgrid.configmap_spec_k(plain_cm) == 0
     assert kgrid.configmap_spec_k(configmap(" 7 ")) == 7
+    with pytest.raises(kgrid.WindowError, match="pod reads"):  # another mode's ConfigMap
+        kgrid.check_mode_configmap(plain_pod, configmap("3"), campaign)
+    with pytest.raises(kgrid.WindowError, match="gateway"):
+        kgrid.check_mode_configmap(plain_pod, configmap("0", mesh="1"), campaign)
+    # A pod that reads SPEC_K from some other ConfigMap.
+    foreign = pod(spec_k="0")
+    foreign["spec"]["containers"][0]["env"][0]["valueFrom"]["configMapKeyRef"]["name"] = "other-1"
+    with pytest.raises(kgrid.WindowError, match="not the campaign"):
+        kgrid.check_mode_configmap(foreign, configmap("0", name="other-1"), campaign)
     with pytest.raises(kgrid.WindowError, match="no SPEC_K"):
         kgrid.configmap_spec_k({"metadata": {"name": "cm"}, "data": {}})
     with pytest.raises(kgrid.WindowError, match="draft length"):
         kgrid.configmap_spec_k(configmap("seven"))
-    same = kgrid.serving_identity(pod(), configmap("3"))
-    assert kgrid.serving_identity(pod(uid="u2"), configmap("0")) == same  # only SPEC_K differs
-    assert kgrid.serving_identity(pod(digest="def"), configmap("3")) != same  # image changed
-    assert kgrid.serving_identity(pod(), configmap("3", overlay="x")) != same  # config changed
+
+
+def test_serving_identity_ignores_only_the_mode():
+    same = kgrid.serving_identity(*mode_pod("k3"))
+    for mode in ("plain", "k5", "k7"):  # hash-suffixed mode ConfigMap, other pod: same stack
+        assert kgrid.serving_identity(*mode_pod(mode)) == same
+    k3_pod, k3_cm = mode_pod("k3")
+    assert kgrid.serving_identity(pod(digest="0" * 64), k3_cm) != same  # image
+    assert kgrid.serving_identity(pod(runtime="rt-other"), k3_cm) != same  # overlays, launcher
+    assert kgrid.serving_identity(k3_pod, configmap("3", mesh="1")) != same  # gateway
+    assert kgrid.serving_identity(pod(weights="0" * 64), k3_cm) != same  # drafter weights
+
+
+def test_start_record_check():
+    record = start_record("plain")
+    kgrid.check_start_record(record["mode"], record["verification"], "plain", models("plain")[0])
+    record = start_record("k5")
+    kgrid.check_start_record(record["mode"], record["verification"], "k5", models("k5")[0])
+    with pytest.raises(kgrid.WindowError, match="spec_k"):
+        kgrid.check_start_record(record["mode"], record["verification"], "k7", models("k5")[0])
+    with pytest.raises(kgrid.WindowError, match="model_id"):
+        kgrid.check_start_record(record["mode"], record["verification"], "k5", models("k7")[0])
+    failed = start_record("k5", passed=False)
+    with pytest.raises(kgrid.WindowError, match="verification"):
+        kgrid.check_start_record(failed["mode"], failed["verification"], "k5", models("k5")[0])
 
 
 def test_engine_checks_see_mode_and_flags_in_metrics():
     engine = campaign_values()["engine"]
-    info = kgrid.check_engine(metrics(k=3), MODEL, engine, "k3")
+    model = models("k3")[0]
+    info = kgrid.check_engine(metrics(k=3), model, engine, "k3")
     assert info["process_start_time_seconds"] == 1000.0 and info["spec_positions"] == [0, 1, 2]
-    kgrid.check_engine(metrics(), MODEL, engine, "plain")
-    kgrid.check_draft_length(metrics(k=5), MODEL, "k5")
-    kgrid.check_draft_length(metrics(), MODEL, "plain")
+    kgrid.check_engine(metrics(), model, engine, "plain")
+    kgrid.check_draft_length(metrics(k=5), model, "k5")
+    kgrid.check_draft_length(metrics(), model, "plain")
     for text, mode, match in (
         (metrics(), "k3", "absent"),
         (metrics(k=3), "plain", "present"),
@@ -132,32 +178,36 @@ def test_engine_checks_see_mode_and_flags_in_metrics():
         (metrics(memory="0.9"), "plain", "gpu_memory"),
     ):
         with pytest.raises(kgrid.WindowError, match=match):
-            kgrid.check_engine(text, MODEL, engine, mode)
+            kgrid.check_engine(text, model, engine, mode)
     with pytest.raises(kgrid.WindowError, match="positions"):
-        kgrid.check_draft_length(metrics(k=3), MODEL, "k5")
+        kgrid.check_draft_length(metrics(k=3), model, "k5")
 
 
-def test_models_check():
-    models = {"data": [{"id": MODEL, "max_model_len": 32768}]}
-    assert kgrid.check_models(models, MODEL, 32768)["id"] == MODEL
+def test_models_check_expects_both_advertised_ids():
+    ids = models("k3")
+    listing = {"data": [{"id": i, "max_model_len": 32768} for i in reversed(ids)]}
+    assert kgrid.check_models(listing, ids, 32768)["id"] == ids[0]
     with pytest.raises(kgrid.WindowError, match="expected only"):
-        kgrid.check_models({"data": [*models["data"], {"id": "other"}]}, MODEL, 32768)
+        kgrid.check_models({"data": listing["data"][:1]}, ids, 32768)
+    with pytest.raises(kgrid.WindowError, match="expected only"):
+        kgrid.check_models(listing, models("k5"), 32768)
     with pytest.raises(kgrid.WindowError, match="max_model_len"):
-        kgrid.check_models(models, MODEL, 131072)
+        kgrid.check_models(listing, ids, 131072)
 
 
 def test_cell_extra_carries_the_shared_pairing_keys_equal_across_modes():
     generator = load_module(ROOT / "experiments/k-headline/report-k-headline.py", "generator")
-    campaign, serving = campaign_values(), "s" * 64
+    campaign = campaign_values()
     extras = {}
     for window in kgrid.schedule(4)[:4]:
-        identity = kgrid.pod_identity(pod(uid=f"u{window['index']}"), "vllm")
+        pod_object, configmap_object = mode_pod(window["mode"])
+        identity = kgrid.pod_identity(pod_object, "vllm")
         extras[window["mode"]] = kgrid.cell_extra(
             campaign,
             window,
             identity,
-            serving,
-            MODEL,
+            kgrid.serving_identity(pod_object, configmap_object),
+            kgrid.served_model(campaign, window["mode"]),
             "c" * 64,
             "suite",
             {"revision": "r"},
@@ -167,7 +217,8 @@ def test_cell_extra_carries_the_shared_pairing_keys_equal_across_modes():
         assert len({e[key] for e in extras.values()}) == 1, key
     k7 = extras["k7"]
     assert k7["physical_gpu"] == "GPU-1,GPU-2" and k7["target_tensor_parallel_size"] == "4"
-    assert k7["checkpoint_sha256"] == CKPT and k7["deployment_id"] == "k8s-u3"
+    assert k7["checkpoint_sha256"] == CKPT and k7["model_safetensors_sha256"] == WEIGHTS
+    assert k7["deployment_id"] == "k8s-u-k7" and k7["served_model_name"] == models("k7")[0]
     assert k7["target_model"] == "swiss-ai/Apertus-v1.5-70B"
     assert json.loads(k7["speculative_config"])["num_speculative_tokens"] == 7
     assert "speculative_config" not in extras["plain"]
@@ -234,7 +285,10 @@ async def test_windows_write_the_k_headline_layout_and_reject_foreign_traffic(tm
     index = json.loads((root / "windows.json").read_text())
     assert [w["arm"] for w in index] == [w["arm"] for w in plan["windows"]]
     identity = json.loads(next((arm).glob("identity-*.json")).read_text())
-    assert identity["configmap_spec_k"] == 5 and identity["image_digest"] == "sha256:abc"
+    assert identity["configmap_spec_k"] == 5 and identity["image_digest"] == f"sha256:{DIGEST}"
+    assert identity["start_record"]["verification"]["passed"] is True
+    assert identity["mode_configmap"].startswith("vllm-apertus-v1p5-70b-dspark-e10-mode-")
+    assert metadata["model"] == models("k5")[0]
     status = kgrid.campaign_status(root, plan, task_speed.load_suite(root / "suite.yaml"))
     assert status["complete_blocks"] == [1] and status["done"]
     for name in ("suite.yaml", "campaign.yaml", "corpus-manifest.json"):
@@ -243,28 +297,42 @@ async def test_windows_write_the_k_headline_layout_and_reject_foreign_traffic(tm
 
 async def test_window_refuses_wrong_mode_order_and_restart(tmp_path):
     corpus, root, plan = tiny_campaign(tmp_path)
-    engine = FakeEngine(0)
-    # The ConfigMap still holds k3: toggle first.
-    args = window_args(tmp_path, corpus, root, 1, "plain", pod(), configmap("3"))
+    engine = FakeEngine("plain")
+    plain_pod, plain_cm = mode_pod("plain")
+    # The pod still reads the k3 ConfigMap: toggle first.
+    args = window_args(tmp_path, corpus, root, 1, "plain", *mode_pod("k3"))
     with pytest.raises(kgrid.WindowError, match="toggle first"):
         await run_window(args, transport=engine.transport())
     # A later window before the planned earlier ones.
-    args = window_args(tmp_path, corpus, root, 1, "k5", pod(), configmap("5"))
+    args = window_args(tmp_path, corpus, root, 1, "k5", *mode_pod("k5"))
     with pytest.raises(kgrid.WindowError, match="earlier windows are not ok"):
-        await run_window(args, transport=FakeEngine(5).transport())
-    # A served model list that does not match the window.
-    args = window_args(tmp_path, corpus, root, 1, "plain", pod(), configmap("0"))
-    args.served_model = "someone/else"
-    with pytest.raises(kgrid.WindowError, match="expected only"):
+        await run_window(args, transport=FakeEngine("k5").transport())
+    # The pod registered on the gateway.
+    args = window_args(tmp_path, corpus, root, 1, "plain", plain_pod, configmap("0", mesh="1"))
+    with pytest.raises(kgrid.WindowError, match="gateway"):
         await run_window(args, transport=engine.transport())
+    # The Service advertises another mode's IDs.
+    args = window_args(tmp_path, corpus, root, 1, "plain", plain_pod, plain_cm)
+    with pytest.raises(kgrid.WindowError, match="expected only"):
+        await run_window(args, transport=FakeEngine("plain", advertised=models("k3")).transport())
     # The engine restarts mid-window: the window stops and is never ok.
     engine.restart_at = 8
-    args = window_args(tmp_path, corpus, root, 1, "plain", pod(), configmap("0"))
+    args = window_args(tmp_path, corpus, root, 1, "plain", plain_pod, plain_cm)
     with pytest.raises(kgrid.WindowError, match="restarted"):
         await run_window(args, transport=engine.transport())
     suite = task_speed.load_suite(root / "suite.yaml")
     assert kgrid.campaign_status(root, plan, suite)["windows"][0]["status"] == "incomplete"
     # A new pod for the same window is refused until the partial window is rejected.
-    args = window_args(tmp_path, corpus, root, 1, "plain", pod(uid="u9"), configmap("0"))
+    args = window_args(tmp_path, corpus, root, 1, "plain", pod(uid="u9", spec_k="0"), plain_cm)
     with pytest.raises(kgrid.WindowError, match="pod changed"):
-        await run_window(args, transport=FakeEngine(0).transport())
+        await run_window(args, transport=FakeEngine("plain").transport())
+
+
+async def test_window_refuses_while_the_node_is_unconfirmed(tmp_path):
+    corpus, root, _ = tiny_campaign(tmp_path)
+    values = campaign_values()
+    values["platform"]["pin_node"] = kgrid.PLACEHOLDER
+    (tmp_path / "campaign.yaml").write_text(json.dumps(values))
+    args = window_args(tmp_path, corpus, root, 1, "plain", *mode_pod("plain"))
+    with pytest.raises(kgrid.WindowError, match="platform.pin_node"):
+        await run_window(args, transport=FakeEngine("plain").transport())

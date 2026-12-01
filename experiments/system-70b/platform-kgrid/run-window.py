@@ -6,7 +6,9 @@ gateway), after the toggle to this window's SPEC_K and the readiness gates
 
   PYTHONPATH=/work/code/src python3 run-window.py --campaign-dir /work/live/<campaign> \
       --block 1 --mode plain --corpus /work/corpus/corpus.jsonl \
-      --pod-json /work/pod-b1-plain.json --configmap-json /work/configmap-b1-plain.json \
+      --pod-json /work/gates/b1-plain-pod.json \
+      --configmap-json /work/gates/b1-plain-configmap.json \
+      --start-record /work/gates/b1-plain-start \
       --revision-file /work/code/REVISION
 
 Cells land in <campaign-dir>/block-N/<arm>/<slice>/<slice>/c<C>/ (arm plain or
@@ -56,7 +58,9 @@ def main() -> int:
     parser.add_argument("--configmap-json", type=Path, required=True)
     parser.add_argument("--base-url", help="the model Service (default: campaign service_url)")
     parser.add_argument("--metrics-url", help="default: <base-url>/metrics")
-    parser.add_argument("--served-model", help="override the campaign's served_model_name")
+    parser.add_argument(
+        "--start-record", type=Path, help="the launcher's mode.json and verification.json (gates)"
+    )
     parser.add_argument("--gpu-uuids-file", type=Path, help="nvidia-smi --query-gpu=uuid output")
     parser.add_argument("--suite", type=Path, help="default: the campaign's suite")
     parser.add_argument("--revision-file", type=Path, help="branch=/revision= lines (stage)")
@@ -90,7 +94,7 @@ def main() -> int:
         base_url=base_url,
         suite=args.suite or ROOT / campaign["suite"],
         metrics_url=args.metrics_url,
-        served_model=args.served_model,
+        start_record=args.start_record,
         gpu_uuids=gpus,
         harness_revision=rev,
         harness_branch=branch,

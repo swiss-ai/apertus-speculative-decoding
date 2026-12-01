@@ -78,8 +78,12 @@ def load_campaign(path: Path) -> dict[str, Any]:
         raise ValueError(f"engine must set exactly {ENGINE_KEYS}")
     if int(campaign["target"]["tensor_parallel_size"]) < 1:
         raise ValueError("target.tensor_parallel_size must be positive")
-    if len(campaign["drafter"]["checkpoint_sha256"]) != 64:
-        raise ValueError("drafter.checkpoint_sha256 must be a sha256")
+    for key in ("checkpoint_sha256", "model_safetensors_sha256"):
+        if len(str(campaign["drafter"][key])) != 64:
+            raise ValueError(f"drafter.{key} must be a sha256")
+    names = campaign["served_model_name"]
+    if not isinstance(names, dict) or sorted(names) != sorted(MODES):
+        raise ValueError(f"served_model_name must map every mode {tuple(MODES)} to its IDs")
     return campaign
 
 
@@ -92,9 +96,15 @@ def placeholders(value: Any, prefix: str = "") -> list[str]:
     return []
 
 
+def served_models(campaign: dict[str, Any], mode: str) -> list[str]:
+    """The mode's advertised model IDs. The first is vLLM's metrics ``model_name`` and
+    the one requests use."""
+    ids = campaign["served_model_name"][mode]
+    return [ids] if isinstance(ids, str) else list(ids)
+
+
 def served_model(campaign: dict[str, Any], mode: str) -> str:
-    name = campaign["served_model_name"]
-    return name[mode] if isinstance(name, dict) else name
+    return served_models(campaign, mode)[0]
 
 
 def block_order(row: int) -> list[str]:
@@ -222,11 +232,58 @@ def configmap_spec_k(configmap: dict[str, Any], key: str = SPEC_KEY) -> int:
         raise WindowError(f"{key}={raw!r} is not a draft length") from error
 
 
+def mode_configmap_name(pod: dict[str, Any], container: str, key: str = SPEC_KEY) -> str:
+    """The ConfigMap the pod reads SPEC_K from. Kustomize generates it with a name
+    suffixed by its content hash, so the name changes with the mode."""
+    for c in pod["spec"]["containers"]:
+        if c["name"] != container:
+            continue
+        for env in c.get("env") or []:
+            ref = (env.get("valueFrom") or {}).get("configMapKeyRef") or {}
+            if env.get("name") == key and ref.get("key") == key:
+                return ref["name"]
+        for source in c.get("envFrom") or []:
+            if "configMapRef" in source:
+                return source["configMapRef"]["name"]
+    raise WindowError(f"container {container!r} takes {key} from no ConfigMap")
+
+
+def check_mode_configmap(
+    pod: dict[str, Any], configmap: dict[str, Any], campaign: dict[str, Any]
+) -> str:
+    """The captured ConfigMap must be the one the pod reads SPEC_K from, and the pod
+    must stay off the gateway (MESH_REGISTER=0) so no user traffic reaches it."""
+    platform = campaign["platform"]
+    referenced = mode_configmap_name(pod, platform["container"])
+    name = configmap["metadata"]["name"]
+    if name != referenced:
+        raise WindowError(f"captured ConfigMap {name}, but the pod reads {referenced}")
+    if not name.startswith(platform["configmap"]):
+        raise WindowError(f"ConfigMap {name} is not the campaign's {platform['configmap']}")
+    if platform.get("require_mesh_off"):
+        mesh = str((configmap.get("data") or {}).get("MESH_REGISTER", "0")).strip()
+        if mesh != "0":
+            raise WindowError(f"MESH_REGISTER={mesh!r}: the pod is registered on the gateway")
+    return name
+
+
 def serving_identity(pod: dict[str, Any], configmap: dict[str, Any], key: str = SPEC_KEY) -> str:
     """sha256 of everything that defines the served stack except SPEC_K: container
-    images (digests), commands, args, env and resources, and the ConfigMap data.
-    Equal across the four modes of a campaign by construction; any other change
-    (image, overlay, engine flag) changes it and the report refuses to pair."""
+    images (digests), commands, args, env and resources, volumes (the runtime
+    ConfigMap's name carries its content hash), the apertus.swissai annotations and
+    the mode ConfigMap's other keys. References to the mode ConfigMap are taken by
+    role, not by its hash-suffixed name, which changes with SPEC_K. Equal across the
+    four modes of a campaign by construction; any other change (image, overlay,
+    engine flag, assets) changes it and the report refuses to pair."""
+    mode_name = configmap["metadata"]["name"]
+
+    def by_role(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: by_role(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [by_role(v) for v in value]
+        return "<mode-configmap>" if value == mode_name else value
+
     digests = {
         c["name"]: _digest(c.get("imageID")) or c.get("image")
         for c in pod.get("status", {}).get("containerStatuses", [])
@@ -237,18 +294,29 @@ def serving_identity(pod: dict[str, Any], configmap: dict[str, Any], key: str = 
             "image": digests.get(c["name"]) or c.get("image"),
             "command": c.get("command"),
             "args": c.get("args"),
-            "env": c.get("env"),
-            "envFrom": c.get("envFrom"),
+            "env": by_role(c.get("env")),
+            "envFrom": by_role(c.get("envFrom")),
             "resources": c.get("resources"),
         }
         for c in pod["spec"]["containers"]
     ]
-    data = {k: v for k, v in (configmap.get("data") or {}).items() if k != key}
-    binary = {
-        k: hashlib.sha256(v.encode()).hexdigest()
-        for k, v in (configmap.get("binaryData") or {}).items()
+    # Projected volumes (service-account tokens) are named per pod.
+    volumes = [v for v in pod["spec"].get("volumes") or [] if "projected" not in v]
+    annotations = {
+        k: v
+        for k, v in (pod["metadata"].get("annotations") or {}).items()
+        if k.startswith("apertus.swissai/")
     }
-    blob = json.dumps({"containers": containers, "data": data, "binary": binary}, sort_keys=True)
+    data = {k: v for k, v in (configmap.get("data") or {}).items() if k != key}
+    blob = json.dumps(
+        {
+            "containers": containers,
+            "volumes": by_role(volumes),
+            "annotations": annotations,
+            "data": data,
+        },
+        sort_keys=True,
+    )
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -262,21 +330,42 @@ def check_pod(identity: dict[str, Any], campaign: dict[str, Any]) -> None:
     tp = int(campaign["target"]["tensor_parallel_size"])
     if identity["gpus"] and identity["gpus"] != tp:
         raise WindowError(f"pod requests {identity['gpus']} GPUs, TP is {tp}")
-    annotation = platform.get("checkpoint_annotation")
-    if annotation:
-        got = identity["annotations"].get(annotation)
-        if got != campaign["drafter"]["checkpoint_sha256"]:
-            raise WindowError(f"{annotation}={got}, expected the campaign's checkpoint")
+    digest = platform.get("image_digest")
+    if digest and identity["image_digest"] != digest:
+        raise WindowError(f"pod image {identity['image_digest']}, the campaign pins {digest}")
+    for option, drafter_key in (
+        ("checkpoint_annotation", "checkpoint_sha256"),
+        ("weights_annotation", "model_safetensors_sha256"),
+    ):
+        annotation = platform.get(option)
+        if annotation:
+            got = identity["annotations"].get(annotation)
+            if got != campaign["drafter"][drafter_key]:
+                raise WindowError(f"{annotation}={got}, expected the campaign's {drafter_key}")
 
 
-def check_models(models: dict[str, Any], expected: str, max_model_len: int) -> dict[str, Any]:
+def check_models(models: dict[str, Any], expected: list[str], max_model_len: int) -> dict[str, Any]:
     ids = [m.get("id") for m in models.get("data", [])]
-    if ids != [expected]:
-        raise WindowError(f"/v1/models lists {ids}, expected only {expected!r}")
-    entry = models["data"][0]
-    if entry.get("max_model_len") not in (None, max_model_len):
-        raise WindowError(f"max_model_len {entry['max_model_len']} != {max_model_len}")
+    if sorted(ids) != sorted(expected):
+        raise WindowError(f"/v1/models lists {ids}, expected only {expected}")
+    entry = next(m for m in models["data"] if m["id"] == expected[0])
+    if any(m.get("max_model_len") not in (None, max_model_len) for m in models["data"]):
+        raise WindowError(f"max_model_len {entry.get('max_model_len')} != {max_model_len}")
     return entry
+
+
+def check_start_record(
+    mode_record: dict[str, Any], verification: dict[str, Any], mode: str, model: str
+) -> None:
+    """The launcher's per-start records (/logs/<pod-uid>/<start>/): every asset and
+    runtime hash verified, and the mode and model ID the window expects."""
+    if verification.get("passed") is not True:
+        raise WindowError("the launcher's verification.json did not pass")
+    k = MODES[mode]
+    if mode_record.get("spec_k") != (k or None):
+        raise WindowError(f"mode.json spec_k={mode_record.get('spec_k')}, window mode {mode}")
+    if mode_record.get("model_id") != model:
+        raise WindowError(f"mode.json model_id={mode_record.get('model_id')}, expected {model}")
 
 
 def process_start(text: str) -> float | None:
@@ -376,6 +465,7 @@ def cell_extra(
         "max_num_seqs": str(engine["max_num_seqs"]),
         "engine": json.dumps(engine, sort_keys=True),
         "checkpoint_sha256": campaign["drafter"]["checkpoint_sha256"],
+        "model_safetensors_sha256": campaign["drafter"]["model_safetensors_sha256"],
         "target_model": target["model"],
         "target_revision": target["revision"],
         "target_tensor_parallel_size": str(target["tensor_parallel_size"]),

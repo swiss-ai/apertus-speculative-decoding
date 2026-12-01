@@ -151,7 +151,7 @@ def test_adopt_keeps_every_local_file_and_reject_moves_the_window(cli, tmp_path,
 
 
 def test_shell_env_quotes_the_platform_settings(cli, tmp_path, monkeypatch, capsys):
-    with pytest.raises(SystemExit, match="platform.namespace"):
+    with pytest.raises(SystemExit, match="platform.pin_node"):
         _run(cli, monkeypatch, "shell-env")
     filled = tmp_path / "campaign.yaml"
     filled.write_text(yaml.safe_dump(campaign_values()))

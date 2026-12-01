@@ -99,9 +99,9 @@ def main() -> None:
     shape = cli.shape_8b(cli.REFERENCE_8B)
     arms = {m: cli._arm_dir(args.sweeps / name) for m, name in cli.CLARIDEN_70B.items()}
     serving = hashlib.sha256(b"dry-run serving stack").hexdigest()
-    model = kgrid.served_model(resolved, "plain")
     for window in plan["windows"]:
         mode, block = window["mode"], window["block"]
+        model = kgrid.served_model(resolved, mode)
         identity = {
             "pod": f"dry-run-b{block}-{mode}",
             "pod_uid": f"uid-b{block}-{mode}",
