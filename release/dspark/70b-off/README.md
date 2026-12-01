@@ -84,8 +84,7 @@ The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 20, 39, 5
 ## Limitations
 
 - Eight prompts per slice and one deployment per arm limit precision. At C=32, the chat slice ran at 0.95× plain with k=3 and 0.81× with k=7.
-- The serving results cover thinking-off text requests at TP4.
-- The serving measurements cover text requests and the pinned target. Compare greedy outputs and acceptance against plain serving for your workload before relying on exact output equality.
+- The serving results cover greedy, thinking-off text requests at TP4. Sampling with this head remains unqualified.
 
 ## Provenance
 

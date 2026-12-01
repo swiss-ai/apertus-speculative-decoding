@@ -74,6 +74,8 @@ The controlled November 22 sweep used 28 text task slices, with 32 prompts per s
 
 The deployment kept k=3 because it had the highest overall throughput at C=32 and C=128. At C=128, k=5 and k=7 fell to 0.90× and 0.79× overall. The separate November 29 live check on 15 of the task slices showed the same pattern. At C=128, k=3 reached 1.06× overall and k=7 reached 0.83×. [Live check](https://github.com/swiss-ai/apertus-speculative-decoding/blob/8a58d3625d5e3d36070e2328d015b2c52759b24a/results/8b/k-headline/report-live-20261129/REPORT.md)
 
+The October sampling sweep also exercised this head on seeded requests. On Arena at C=64/k=3, the default sampler reached 1.46× plain throughput. The sweep measured timing and acceptance. Sampled answer quality and distributional equivalence remain unmeasured. [Sampling settings, results and raw measurements](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/docs/sampling-final-8b.md)
+
 ## Training
 
 The trainer used prompts from the pinned Open-PerfectBlend dataset. The target regenerated each assistant reply with thinking off, temperature 0.7, top-p 0.8, top-k 20 and a 4,096-token generation cap. The pretokenized rows keep assistant completion tokens under the loss mask and clip to 8,192 tokens. The prepared rows use a 90/10 train/validation split. Original assistant answers were replaced. [Open-PerfectBlend revision](https://huggingface.co/datasets/mlabonne/open-perfectblend/tree/af60f3c18201652a83a93f46fcfee1b646ba3df7)
