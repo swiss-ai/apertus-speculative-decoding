@@ -177,6 +177,10 @@ def normalize(value):
     return " ".join((value or "").split())
 
 
+def token_digest(tokens):
+    return hashlib.sha256(json.dumps(tokens).encode()).hexdigest()
+
+
 def describe_trace(row, boundary, users, original_assistants, split):
     ids, mask, rendered = (row[key] for key in ("input_ids", "loss_mask", "text"))
     generation = int(row["id"].rsplit("_gen", 1)[-1])
@@ -188,6 +192,15 @@ def describe_trace(row, boundary, users, original_assistants, split):
     raw, prepared = Counter(), Counter()
     inspect_window(raw, ids, mask, boundary)
     inspect_window(prepared, ids[:WINDOW], mask[:WINDOW], min(WINDOW, boundary))
+    prior = []
+    # This trace follows the first prior assistant reply in a conversation.
+    if ASSISTANT_START in ids[:boundary - 1]:
+        start = ids.index(ASSISTANT_START) + 1
+        try:
+            stop = ids.index(ASSISTANT_END, start, boundary) + 1
+        except ValueError:
+            stop = start
+        prior = ids[start:stop]
     return {
         "generation": generation,
         "split": split,
@@ -215,14 +228,15 @@ def describe_trace(row, boundary, users, original_assistants, split):
         "prepared_supervised_tokens": prepared["supervised_tokens"],
         "prepared_reasoning_tokens": prepared["reasoning_tokens_excluding_delimiters"],
         "prepared_last_token_is_eos": bool(prepared["supervised_terminal_eos"]),
+        "prior_reply_contains_inner_block": START in prior and END in prior,
         "controls": [
             [i, token, keep]
             for i, (token, keep) in enumerate(zip(ids[:WINDOW], mask[:WINDOW], strict=True))
             if token in CONTROL_IDS
         ],
-        # Compare generated output against the next row's history in memory.
-        "_assistant_text": rendered.rpartition("<|assistant_start|>")[-1],
-        "_earlier_replies": earlier_replies,
+        # Private intermediates for comparing generated tokens with the next prompt.
+        "_completion_sha256": token_digest(ids[boundary:]),
+        "_prior_reply_sha256": token_digest(prior) if prior else None,
     }
 
 
@@ -330,11 +344,8 @@ def trace_handoff(selected, modes):
             # Keep the first two turns for the multi-turn example.
             for mode, rows in records.items():
                 if kind == "multi":
-                    prior = rows[0]["_assistant_text"]
-                    answer = prior.split("<|inner_suffix|>")[-1].split("<|assistant_end|>")[0]
-                    rows[1]["previous_regenerated_final_matches_history"] = (
-                        bool(rows[1]["_earlier_replies"])
-                        and answer.strip() == rows[1]["_earlier_replies"][0].strip()
+                    rows[1]["previous_regenerated_completion_matches_history"] = (
+                        rows[1]["_prior_reply_sha256"] == rows[0]["_completion_sha256"]
                     )
                 records[mode] = [
                     {key: value for key, value in row.items() if not key.startswith("_")}
