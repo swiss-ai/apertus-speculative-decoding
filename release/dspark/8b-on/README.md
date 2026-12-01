@@ -1,0 +1,101 @@
+---
+license: apache-2.0
+library_name: speculators
+base_model: swiss-ai/Apertus-v1.5-8B
+base_model_relation: adapter
+pipeline_tag: text-generation
+datasets:
+  - mlabonne/open-perfectblend
+tags:
+  - speculative-decoding
+  - dspark
+  - draft-model
+  - apertus
+gated: auto
+extra_gated_prompt: >-
+  By clicking "Agree" I confirm I have read and agree to the Apache 2․0 license and the Acceptable Use Policy (AUP), available at: https://github.com/swiss-ai/apertus-legal/blob/main/apertus_1.5/USAGE_POLICY.pdf.
+
+
+  By clicking "Agree" you accept to share your contact information (email and username) with the repository authors. The Apertus v1․5 privacy policy relating to the use of your contact information is available at https://github.com/swiss-ai/apertus-legal/blob/main/apertus_1.5/PRIVACY_POLICY.pdf.
+extra_gated_fields:
+  Company: text
+  Institutional email: text
+  I agree with the Apache 2․0 license and the AUP, and the Apertus v1․5 privacy policy: checkbox
+extra_gated_button_content: Agree and send request to access repository
+---
+
+# Apertus-v1.5-8B DSpark, thinking on
+
+This epoch-10 draft head accelerates text generation with `swiss-ai/Apertus-v1.5-8B` at revision `a411d838600baf0e3635a3daf66fb7c55fc97bb6` and `enable_thinking=true`. Apertus' chat template sets the thinking mode and Apertus verifies draft tokens. The head pairs with the target at inference time. [Target model](https://huggingface.co/swiss-ai/Apertus-v1.5-8B)
+
+## Run with vLLM
+
+The Swiss AI engine used in the benchmarks was **vLLM `0.23.1rc1.dev1029+ga601a9d99`**, with the Apertus DSpark source overlays. The command uses TP1 and k=7. The recipe applies the overlays to the pinned Swiss AI base image. [Runtime source and build](https://github.com/swiss-ai/apertus-speculative-decoding/tree/d8493b7d3eaeb24c689c9bd9fd8db38e12902d28/serving/release)
+
+Accept the access terms for both Hugging Face repositories and log in with `hf auth login`. From the project checkout at `d8493b7d3eaeb24c689c9bd9fd8db38e12902d28`, run on a host with NVIDIA Docker support.
+
+```bash
+TARGET_SNAPSHOT="$PWD/models/apertus-v1.5-8b"
+DRAFTER_SNAPSHOT="$PWD/models/8b-on"
+hf download swiss-ai/Apertus-v1.5-8B --revision a411d838600baf0e3635a3daf66fb7c55fc97bb6 \
+  --local-dir "$TARGET_SNAPSHOT"
+hf download swiss-ai/Apertus-v1.5-8B-DSpark-thinking-on --local-dir "$DRAFTER_SNAPSHOT"
+docker build -f serving/release/Dockerfile -t apertus-dspark-vllm .
+docker run --rm --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
+  -v "$TARGET_SNAPSHOT:/models/target:ro" \
+  -v "$DRAFTER_SNAPSHOT:/models/drafter:ro" \
+  apertus-dspark-vllm serve-dspark 8b-on /models/target /models/drafter
+```
+
+Set `enable_thinking` on the request to the target.
+
+```bash
+curl -fsS http://localhost:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "apertus-dspark",
+    "messages": [{"role": "user", "content": "What is 17 times 24? Give the answer in one sentence."}],
+    "temperature": 0,
+    "max_tokens": 1024,
+    "chat_template_kwargs": {"enable_thinking": true}
+  }'
+```
+
+Fresh Hugging Face download and smoke validation of this exact command are pending. The existing measurements used these checkpoint bytes from Swiss AI storage.
+
+## Evaluation
+
+The October 11 probe used 64 prompts (32 math reasoning and 32 HumanEval), with thinking enabled, a 1,024-token generation cap, C=8 and k=7. One deployment per arm ran on a GH200. The epoch-10 head reached **5.74 accepted tokens per verification step**, including the target token, and **4,716 output tokens/s vs 1,213 for plain serving (3.89×)**. Plain serving reached EOS within the cap on 46 of the 64 prompts. [Probe design and results](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/docs/loadtest-8b.md#thinking-on-quick-check-2026-10-11) · [DSpark measurement artifacts](https://github.com/swiss-ai/apertus-speculative-decoding/tree/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/results/8b/loadtest/apertus15-8b-dspark-k7-loadtest-20261011T215738Z) · [Plain measurement artifacts](https://github.com/swiss-ai/apertus-speculative-decoding/tree/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/results/8b/eagle/probe-think/apertus15-8b-baseline-probe-think-think1-20261011T155210Z)
+
+## Training
+
+The trainer used prompts from the pinned Open-PerfectBlend dataset. The target regenerated each assistant reply with thinking on, temperature 0.7, top-p 0.8, top-k 20 and a 8,192-token generation cap. The pretokenized rows keep assistant completion tokens under the loss mask and clip to 8,192 tokens. The prepared rows use a 90/10 train/validation split. Original assistant answers were replaced. [Open-PerfectBlend revision](https://huggingface.co/datasets/mlabonne/open-perfectblend/tree/af60f3c18201652a83a93f46fcfee1b646ba3df7)
+
+The 8B head was trained by Yu Zhu. Four trainer ranks and four hidden-state extraction workers ran on two GH200 nodes. The trainer packed 16,384 tokens per rank with up to 1,024 anchors per packed sequence. Muon used a learning rate of 3e-4, with AdamW for non-matrix parameters. The October 10 epoch-10 checkpoint is global step 587,541. The trainer's held-out expected acceptance length was 6.21. [Training command](train_command.txt) · [Training config](run.yaml) · [Held-out metrics](val_metrics.json) · [Artifact verification](artifact-verification.json)
+
+The drafter uses a five-layer Qwen3-style backbone, verifier layers 1, 8, 15, 22, 29, a rank-256 Markov head, and a confidence head. The block size is eight, with one anchor and up to seven proposed tokens. The input vocabulary has 266,752 entries and the draft output vocabulary has 131,072. Training used Speculators at `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00`, plus the recorded patch.
+
+## Limitations
+
+- The measured gain comes from math and code at C=8. Broader workloads and higher loads can have different acceptance and throughput.
+- The generation cap includes reasoning tokens. Long deliberation can consume the budget before a final answer.
+- The serving measurements cover text requests and the pinned target. Compare greedy outputs and acceptance against plain serving for your workload before relying on exact output equality.
+
+## Provenance
+
+| File or setting | Value |
+| --- | --- |
+| `model.safetensors` SHA-256 | `6ab24c2c3cd2a0b712cb3cf9f3d4adfebdf9b0c24c60f7a9fe4fcc8f23a8ed4b` |
+| `config.json` SHA-256 | `7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498` |
+| Serving checkpoint manifest SHA-256 | `1391857cf538f831693f31853b11ef42ac8c4248f7325f3ee251377aad6c4572` |
+| Swiss AI vLLM base image | `ghcr.io/swiss-ai/vllm_apertus_1.5_release@sha256:634973c5d8a2bd542ae9f7b95bf7a271858a842cdc873b2214671079dd9c1ea9` |
+
+## Legal aspects
+
+The model is distributed under the Apache License 2.0 with the Apertus v1.5 Acceptable Use Policy (AUP). Hugging Face access uses the same assent and contact data fields as the target. See the Apertus v1.5 privacy policy for how repository access information is used. [License](LICENSE.txt) · [Acceptable Use Policy](https://github.com/swiss-ai/apertus-legal/blob/main/apertus_1.5/USAGE_POLICY.pdf) · [Privacy policy](https://github.com/swiss-ai/apertus-legal/blob/main/apertus_1.5/PRIVACY_POLICY.pdf)
+
+## Citation and contact
+
+If you use this head, cite the Apertus 1.5 technical report and identify this checkpoint and revision in your report. [Apertus 1.5 technical report](https://arxiv.org/abs/2610.15542)
+
+Drafter training by Yu Zhu. Serving evaluation by Faruk Zahiragić. For release questions, contact llm-requests@swiss-ai.org. [Apertus contact](https://apertus-ai.org/contact/)
