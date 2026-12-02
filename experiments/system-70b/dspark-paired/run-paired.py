@@ -15,6 +15,7 @@ import sys
 import time
 from dataclasses import dataclass, replace
 from importlib.metadata import version
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -23,7 +24,12 @@ import httpx
 import yaml
 
 from apertus_bench.client import StreamingChatClient
-from apertus_bench.correctness import GateTolerance, capture_greedy_outputs, run_correctness_gate
+from apertus_bench.correctness import (
+    GateTolerance,
+    capture_greedy_outputs,
+    compare_capture_files,
+    run_correctness_gate,
+)
 from apertus_bench.dspark_paired import load_corpus, matrix, write_json
 from apertus_bench.node_sweep import _stop, _wait_ready, build_plan
 from apertus_bench.task_speed import controlled_spec
@@ -404,12 +410,12 @@ def correctness(
 
         plain = captures("plain")
         restart = captures("plain-restart")
-        cross = list(zip(plain, restart, strict=True))
+        controls = [plain, restart, *product(plain, restart)]
         for candidate in deployed:
             if not candidate.k or mode not in {cell["mode"] for cell in candidate.cells}:
                 continue
             paths = captures(candidate.name)
-            controls = [plain, restart, paths, *cross]
+            compare_capture_files(*paths, out / f"within-{candidate.name}-{mode}.json")
             pairs = []
             for repeat, treatment in enumerate(zip(plain, paths, strict=True), 1):
                 report = run_correctness_gate(
