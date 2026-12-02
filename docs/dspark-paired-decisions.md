@@ -38,7 +38,7 @@ Generate both grouped decision records and the side-by-side figure from the shar
 
 ```bash
 PYTHONPATH=src python -m apertus_bench.dspark_paired_decision \
-  --report-8b "$EIGHT"/confirmation-report.json --gates-8b "$EIGHT"/confirm/block-*/partition-*/correctness.json \
+  --report-8b "$EIGHT"/controller-initial/report.json --gates-8b "$EIGHT"/confirm/initial/block-*-part-*/correctness.json \
   --report-70b "$SEVENTY"/confirmation-report.json --gates-70b "$SEVENTY"/confirm/block-*/partition-*/correctness.json \
   --out "$REPORT"
 ```
