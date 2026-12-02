@@ -3,11 +3,11 @@
 set -euo pipefail
 
 CODE="$(cd "$(dirname "$0")/../../.." && pwd)"
-ROOT="$(cd "${1:?usage: submit.sh CAMPAIGN smoke}" && pwd)"
+ROOT="$(cd "${1:?usage: submit.sh CAMPAIGN STAGE [BLOCK PARTITION PARTITIONS [SELECTION]]}" && pwd)"
 STAGE="${2:?launch stage required}"
-PARTITION="${PAIRED_PARTITION:-debug}"
-LIMIT="${PAIRED_TIME:-01:30:00}"
 ACCOUNT="${PAIRED_ACCOUNT:-d_research_serving}"
+PYTHON="${PAIRED_PYTHON:-$HOME/venvs/apertus-bench/bin/python}"
+umask 077
 
 case "$CODE" in
   /iopsstor/* | /capstor/*) ;;
@@ -19,10 +19,43 @@ test -f "$ROOT/preflight.json"
 REVISION="$(cat "$CODE/REVISION")"
 BRANCH="$(cat "$CODE/SOURCE_BRANCH")"
 RUNNER="$CODE/experiments/system-70b/dspark-paired/run-paired.py"
-mkdir -p "$ROOT/launch"
-LAUNCH="$ROOT/launch/$STAGE"
-mkdir "$LAUNCH"
 ENVIRONMENT="$ROOT/environment.toml"
+ARGS=(--campaign "$ROOT")
+case "$STAGE" in
+  smoke)
+    PARTITION="${PAIRED_PARTITION:-debug}"
+    LIMIT="${PAIRED_TIME:-01:30:00}"
+    LAUNCH="$ROOT/launch/$STAGE"
+    OUT="$ROOT/$STAGE"
+    ;;
+  screen | confirm)
+    PARTITION="${PAIRED_PARTITION:-normal}"
+    LIMIT="${PAIRED_TIME:-12:00:00}"
+    BLOCK="${3:?block required}"
+    NUMBER="${4:-1}"
+    TOTAL="${5:-1}"
+    test -f "$ROOT/admitted-smoke.json"
+    test -f "$CODE/SHARED_REVISION"
+    [[ "$BLOCK" =~ ^[1-9][0-9]*$ && "$NUMBER" =~ ^[1-9][0-9]*$ && "$TOTAL" =~ ^[1-9][0-9]*$ ]]
+    LAUNCH="$ROOT/launch/$STAGE/block-$BLOCK/partition-$NUMBER"
+    OUT="$ROOT/$STAGE/block-$BLOCK/partition-$NUMBER"
+    ARGS+=(--block "$BLOCK" --partition "$NUMBER" --partitions "$TOTAL")
+    if [ "$STAGE" = confirm ]; then
+      SELECTION="$(realpath "${6:?selection required}")"
+      test -f "$SELECTION"
+      ARGS+=(--selection "$SELECTION")
+    fi
+    ;;
+  *) echo "unknown stage: $STAGE" >&2; exit 2 ;;
+esac
+test ! -e "$OUT"
+ARGS+=(--output "$OUT")
+if [ "$STAGE" != smoke ]; then
+  PYTHONPATH="$CODE/src" "$PYTHON" "$RUNNER" "$STAGE" "${ARGS[@]}" --validate-only
+fi
+printf -v RUN_ARGS '%q ' "${ARGS[@]}"
+mkdir -p "$(dirname "$LAUNCH")" "$(dirname "$OUT")"
+mkdir "$LAUNCH"
 
 cat > "$LAUNCH/job.sh" <<JOB
 #!/usr/bin/env bash
@@ -47,7 +80,7 @@ srun --overlap --nodes=1 --ntasks=1 --cpus-per-task=64 --environment="$ENVIRONME
   env PYTHONNOUSERSITE=1 SWEEP_CACHE_ROOT="\$CACHE/vllm" TRITON_CACHE_DIR="\$CACHE/triton" \\
   FLASHINFER_WORKSPACE_BASE="\$CACHE/flashinfer" XDG_CACHE_HOME="\$CACHE/xdg" \\
   CUDA_CACHE_PATH="\$CACHE/cuda" bash -c \\
-  'export PYTHONPATH="$CODE/src:\${PYTHONPATH:-}"; exec python3 "$RUNNER" "$STAGE" --campaign "$ROOT" --output "$ROOT/$STAGE"'
+  'export PYTHONPATH="$CODE/src:\${PYTHONPATH:-}"; exec python3 "$RUNNER" "$STAGE" $RUN_ARGS'
 JOB
 bash -n "$LAUNCH/job.sh"
 {

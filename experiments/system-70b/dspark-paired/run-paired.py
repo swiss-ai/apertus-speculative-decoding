@@ -12,14 +12,21 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, replace
+from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import yaml
 
+from apertus_bench.client import StreamingChatClient
+from apertus_bench.correctness import GateTolerance, capture_greedy_outputs, run_correctness_gate
+from apertus_bench.dspark_paired import load_corpus, matrix
 from apertus_bench.node_sweep import _stop, _wait_ready, build_plan
 from apertus_bench.task_speed import controlled_spec
+from apertus_bench.workloads import load_prompts
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -38,11 +45,30 @@ SMOKE_MESSAGES = [
         ),
     },
 ]
+CORRECTNESS_PROMPTS = REPO / "workloads/smoke.jsonl"
+CORRECTNESS_PROTOCOL = REPO / "experiments/smoke-70b/experiment.yaml"
 
 
-def prepare(root: Path, preflight: Path) -> None:
-    root.mkdir(parents=True)
-    shutil.copy2(preflight, root / "preflight.json")
+@dataclass(frozen=True)
+class Deployment:
+    arm: str
+    k: int
+    cells: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def name(self) -> str:
+        return f"{self.arm}-k{self.k}" if self.k else self.arm
+
+
+def prepare(args: argparse.Namespace) -> None:
+    root = args.campaign
+    proof = check_smoke(args.native_smoke) if args.native_smoke else None
+    if args.corpus:
+        load_corpus(args.corpus)
+        if not proof:
+            raise ValueError("a passing native smoke is required to prepare a timed campaign")
+    root.mkdir(parents=True, mode=0o700)
+    shutil.copy2(args.preflight, root / "preflight.json")
     for name, digest in RUNTIME.OVERLAYS.items():
         path = root / "overlays" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -62,6 +88,25 @@ def prepare(root: Path, preflight: Path) -> None:
     (root / "environment.toml").write_text(
         RUNTIME.ENVIRONMENT.format(image=RUNTIME.IMAGE, overlays=mounts)
     )
+    if args.corpus:
+        shutil.copytree(args.corpus, root / "corpus")
+        shutil.copy2(CORRECTNESS_PROMPTS, root / "correctness-prompts.jsonl")
+        shutil.copy2(CORRECTNESS_PROTOCOL, root / "correctness-protocol.yaml")
+        RUNTIME.write_json(root / "admitted-smoke.json", proof)
+
+
+def check_smoke(path: Path) -> dict[str, Any]:
+    recheck = json.loads((path / "runtime-recheck.json").read_text())
+    proof = {}
+    for name in ("plain", "think-off-k3"):
+        report = json.loads((path / name / "native-smoke.json").read_text())
+        status = json.loads((path / name / "status.json").read_text())
+        if status["state"] != "completed" or not all(report["checks"].values()):
+            raise ValueError(f"{name} has no passing native smoke")
+        proof[name] = {"deployment_id": status["deployment_id"], "checks": report["checks"]}
+    if not recheck["passed"]:
+        raise ValueError("native smoke runtime recheck failed")
+    return {"path": str(path), "deployments": proof, "runtime_recheck": recheck["passed"]}
 
 
 def verify_pins(root: Path, *, mounted: bool) -> dict[str, Any]:
@@ -194,7 +239,64 @@ async def smoke(base: str, model: str, out: Path) -> None:
         raise RuntimeError(f"native reasoning smoke failed: {detail}, {checks}")
 
 
-async def serve(args: argparse.Namespace, k: int, name: str, out: Path) -> dict[str, Any]:
+async def capture(base: str, model: str, key: str, root: Path, out: Path) -> float:
+    started = time.monotonic()
+    prompts = load_prompts(root / "correctness-prompts.jsonl")
+    async with StreamingChatClient(base, model, None, timeout_seconds=600.0) as client:
+        for mode in MODES:
+            cases = [
+                replace(prompt, chat_template_kwargs={"enable_thinking": mode == "on"})
+                for prompt in prompts
+            ]
+            for number in (1, 2):
+                path = out / "correctness" / mode / f"capture-{number}.json"
+                result = await capture_greedy_outputs(
+                    client, cases, path, max_tokens=None, seed=1, deployment_id=key,
+                )
+                if not all(case["measurement"]["success"] for case in result["cases"]):
+                    raise RuntimeError(f"failed greedy capture: mode={mode} repeat={number}")
+    return time.monotonic() - started
+
+
+async def time_deployment(
+    args: argparse.Namespace,
+    deployment: Deployment,
+    base: str,
+    model: str,
+    metadata: dict[str, str],
+    out: Path,
+) -> int:
+    command = [
+        sys.executable, "-m", "apertus_bench.dspark_paired", "run", "--size", "70b",
+        "--stage", args.command, "--block", str(args.block), "--partition", str(args.partition),
+        "--partitions", str(args.partitions), "--arm", deployment.arm, "--k", str(deployment.k),
+        "--corpus", str(args.campaign / "corpus"), "--base-url", base, "--model", model,
+        "--out", str(out),
+    ]
+    if args.selection:
+        command.extend(["--selection", str(args.selection)])
+    for name, value in metadata.items():
+        command.extend(["--metadata", f"{name}={value}"])
+    RUNTIME.write_json(out / "client-command.json", command)
+    with (out / "timing.log").open("wb") as log:
+        client = await asyncio.create_subprocess_exec(
+            *command, stdout=log, stderr=asyncio.subprocess.STDOUT,
+        )
+        try:
+            return await client.wait()
+        finally:
+            if client.returncode is None:
+                client.terminate()
+                await client.wait()
+
+
+async def serve(
+    args: argparse.Namespace,
+    deployment: Deployment,
+    out: Path,
+    provenance: dict[str, Any],
+) -> dict[str, Any]:
+    name, k = deployment.name, deployment.k
     arm = server_configs()[k]
     out.mkdir()
     argv = [
@@ -205,11 +307,11 @@ async def serve(args: argparse.Namespace, k: int, name: str, out: Path) -> dict[
         "CUDA_VISIBLE_DEVICES": GPU_IDS,
         "VLLM_CACHE_ROOT": str(Path(os.environ["SWEEP_CACHE_ROOT"]) / arm.name),
     }
-    key = f"paired70b-{os.environ['SLURM_JOB_ID']}-{name}"
+    key = f"paired70b-{provenance['slurm_job_id']}-{name}"
     status = {
         "deployment_id": key,
-        "slurm_job_id": os.environ["SLURM_JOB_ID"],
-        "node": os.environ["SLURMD_NODENAME"],
+        "slurm_job_id": provenance["slurm_job_id"],
+        "node": provenance["node"],
         "argv": argv,
         "environment": env,
         "model": arm.served_model,
@@ -232,6 +334,30 @@ async def serve(args: argparse.Namespace, k: int, name: str, out: Path) -> dict[
             RUNTIME.write_json(status_path, status)
             base = f"http://127.0.0.1:{arm.port}"
             await smoke(base, arm.served_model, out)
+            print(f"native smoke passed {name}", flush=True)
+            if args.command != "smoke":
+                status["capture_seconds"] = await capture(
+                    base, arm.served_model, key, args.campaign, out,
+                )
+                RUNTIME.write_json(status_path, status)
+            if deployment.cells:
+                metadata = {
+                    name: str(provenance[name])
+                    for name in (
+                        "target_model", "target_revision", "target_tensor_parallel_size",
+                        "node", "physical_gpu", "slurm_job_id", "image", "image_sha256",
+                        "source_revision", "source_branch", "chat_template_sha256",
+                        "shared_source_revision",
+                    )
+                }
+                if k:
+                    metadata["checkpoint_sha256"] = provenance["checkpoint_sha256"]
+                metadata["deployment_id"] = key
+                status["timing_exit_code"] = await time_deployment(
+                    args, deployment, base, arm.served_model, metadata, out,
+                )
+                if process.returncode is not None:
+                    raise RuntimeError(f"server exited during timing: {process.returncode}")
             status["state"] = "completed"
         except Exception as exc:
             status["state"] = "failed"
@@ -244,8 +370,79 @@ async def serve(args: argparse.Namespace, k: int, name: str, out: Path) -> dict[
     return status
 
 
+def deployments(args: argparse.Namespace) -> list[Deployment]:
+    if args.command == "smoke":
+        return [Deployment("plain", 0), Deployment("think-off", 3)]
+    chosen = json.loads(args.selection.read_text()) if args.selection else None
+    specs = matrix("70b", args.command, args.block, chosen, args.partition, args.partitions)
+    # Start the independent control early in the job. The timed arms retain matrix order.
+    return [Deployment("plain-restart", 0)] + [
+        Deployment(spec["arm"], spec["k"], tuple(spec["cells"])) for spec in specs
+    ]
+
+
+def correctness(
+    args: argparse.Namespace,
+    deployed: list[Deployment],
+    statuses: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    out = args.output
+    protocol = yaml.safe_load((args.campaign / "correctness-protocol.yaml").read_text())
+    margins = protocol["validity_gates"]["greedy_correctness"]
+    tolerance = GateTolerance(
+        common_prefix_fraction_margin=margins["common_prefix_fraction_margin"],
+        normalized_edit_distance_margin=margins["normalized_edit_distance_margin"],
+        completion_token_difference_margin=margins["completion_token_difference_margin"],
+    )
+    gates = []
+    checks = []
+    for mode in MODES:
+        def captures(name: str, mode: str = mode) -> tuple[Path, Path]:
+            folder = out / name / "correctness" / mode
+            return folder / "capture-1.json", folder / "capture-2.json"
+
+        plain = captures("plain")
+        restart = captures("plain-restart")
+        cross = list(zip(plain, restart, strict=True))
+        for candidate in deployed:
+            if not candidate.k or mode not in {cell["mode"] for cell in candidate.cells}:
+                continue
+            paths = captures(candidate.name)
+            controls = [plain, restart, paths, *cross]
+            pairs = []
+            for repeat, treatment in enumerate(zip(plain, paths, strict=True), 1):
+                report = run_correctness_gate(
+                    treatment, controls, out / f"gate-{candidate.name}-{mode}-{repeat}.json",
+                    tolerance,
+                )
+                pairs.append(report["passed"])
+                checks.append({"mode": mode, "arm": candidate.arm, "k": candidate.k, **report})
+            gates.append(
+                {
+                    "block": args.block,
+                    "partition": args.partition,
+                    "arm": candidate.arm,
+                    "k": candidate.k,
+                    "mode": mode,
+                    "passed": all(pairs),
+                    "deployment_id": statuses[candidate.name]["deployment_id"],
+                    "plain_deployment_id": statuses["plain"]["deployment_id"],
+                    "plain_restart_deployment_id": statuses["plain-restart"]["deployment_id"],
+                }
+            )
+    return {
+        "gates": gates,
+        "calibrated_comparisons": checks,
+        "passed": bool(gates) and all(gate["passed"] for gate in gates),
+    }
+
+
 async def run(args: argparse.Namespace) -> None:
     root, out = args.campaign, args.output
+    stages = deployments(args)
+    if args.command != "smoke":
+        admitted = json.loads((root / "admitted-smoke.json").read_text())
+        manifest, _, _ = load_corpus(root / "corpus")
     out.mkdir()
     provenance = {
         "source_revision": (REPO / "REVISION").read_text().strip(),
@@ -258,6 +455,7 @@ async def run(args: argparse.Namespace) -> None:
         "target_tensor_parallel_size": RUNTIME.TP,
         "image": RUNTIME.IMAGE,
         "image_sha256": RUNTIME.IMAGE_SHA256,
+        "vllm_version": version("vllm"),
         "checkpoint_sha256": RUNTIME.DRAFTER_CHECKPOINT_SHA256,
         "chat_template_sha256": RUNTIME.sha256(NATIVE_TEMPLATE),
         "drafter_provenance": RUNTIME.DRAFTER_PROVENANCE,
@@ -271,18 +469,45 @@ async def run(args: argparse.Namespace) -> None:
         ),
         "pinned_runtime": verify_pins(root, mounted=True),
     }
+    if args.command != "smoke":
+        provenance.update(
+            shared_source_revision=(REPO / "SHARED_REVISION").read_text().strip(),
+            corpus_sha256=manifest["corpus_sha256"],
+            gsm8k_references_sha256=manifest["gsm8k_references_sha256"],
+            correctness_corpus_sha256=RUNTIME.sha256(root / "correctness-prompts.jsonl"),
+            smoke=admitted,
+            stage=args.command,
+            block=args.block,
+            partition=args.partition,
+            partitions=args.partitions,
+            selection_sha256=RUNTIME.sha256(args.selection) if args.selection else None,
+        )
     RUNTIME.write_json(out / "provenance.json", provenance)
     if not provenance["pinned_runtime"]["passed"]:
         raise RuntimeError("pinned runtime verification failed")
-    stages = [(0, "plain"), (3, "think-off-k3")]
-    for k, name in stages:
+    RUNTIME.write_json(
+        out / "matrix.json",
+        [{"arm": stage.arm, "k": stage.k, "cells": stage.cells} for stage in stages],
+    )
+    statuses = {}
+    for deployment in stages:
+        name = deployment.name
         print(f"starting {name} on {provenance['node']}", flush=True)
-        await serve(args, k, name, out / name)
-        print(f"native smoke passed {name}", flush=True)
+        statuses[name] = await serve(args, deployment, out / name, provenance)
+    if args.command != "smoke":
+        result = correctness(args, stages, statuses)
+        RUNTIME.write_json(out / "correctness.json", result)
     recheck = RUNTIME.recheck_runtime(root, out)
+    invalid = [name for name, status in statuses.items() if status.get("timing_exit_code", 0)]
+    RUNTIME.write_json(
+        out / "allocation-status.json",
+        {"timing_valid": not invalid, "invalid_arms": invalid, "runtime_passed": recheck["passed"]},
+    )
     RUNTIME.artifact_manifest(out)
     if not recheck["passed"]:
         raise RuntimeError("pinned runtime recheck failed")
+    if invalid:
+        raise RuntimeError(f"invalid timed arms: {invalid}")
 
 
 def main() -> None:
@@ -291,12 +516,23 @@ def main() -> None:
     prep = commands.add_parser("prepare")
     prep.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
     prep.add_argument("--preflight", required=True, type=Path)
-    job = commands.add_parser("smoke")
-    job.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
-    job.add_argument("--output", required=True, type=lambda p: Path(p).resolve())
+    prep.add_argument("--corpus", type=Path)
+    prep.add_argument("--native-smoke", type=Path)
+    for stage in ("smoke", "screen", "confirm"):
+        job = commands.add_parser(stage)
+        job.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
+        job.add_argument("--output", required=True, type=lambda p: Path(p).resolve())
+        if stage != "smoke":
+            job.add_argument("--block", required=True, type=int)
+            job.add_argument("--partition", type=int, default=1)
+            job.add_argument("--partitions", type=int, default=1)
+            job.add_argument("--selection", required=stage == "confirm", type=Path)
+            job.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.campaign, args.preflight)
+        prepare(args)
+    elif getattr(args, "validate_only", False):
+        deployments(args)
     else:
         asyncio.run(run(args))
 

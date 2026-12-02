@@ -5,3 +5,37 @@ Compare the epoch-10 thinking-off head with newly served Apertus-v1.5-70B plain 
 The campaign tests whether the existing head delivers at least 1.10× thinking-on reasoning throughput over plain. A passing decision requires a deployment-level 95% interval excluding parity, passing calibrated greedy controls, and p95 TTFT and TPOT within 10% of plain. A drop of five percentage points in GSM8K accuracy or final-answer completion triggers review. A mixed-training pilot requires a repeatable shortfall attributable to low draft acceptance. The expectation is that the head helps throughput in its training mode and that thinking-on gains may be smaller.
 
 The screen uses two blocks with fresh plain, DSpark k=3 and DSpark k=7 deployments. The confirmation uses five independent blocks with frozen screen selections. Preserve same-node plain pairing if a block needs multiple allocations. Keep restricted prompts and raw decoded captures on Clariden. Historical December 1 jobs remain independent of this campaign.
+
+## Clariden launch
+
+Use a source archive on `/iopsstor` with `REVISION`, `SOURCE_BRANCH`, and `SOURCE_MANIFEST` as in the k-grid runner. For timed jobs, include `SHARED_REVISION` with the original commit for the shared client and matrix. The local source commit pins the integrated code. The archive needs `src/`, this directory, the k-grid runner, `workloads/smoke.jsonl`, and `experiments/smoke-70b/experiment.yaml`.
+
+```bash
+export PYTHONPATH=src
+runner=experiments/system-70b/dspark-paired/run-paired.py
+submit=experiments/system-70b/dspark-paired/submit.sh
+py=~/venvs/apertus-bench/bin/python
+"$py" "$runner" prepare --campaign "$SMOKE" --preflight "$PREFLIGHT"
+"$submit" "$SMOKE" smoke
+# Once the smoke allocation passes:
+"$py" "$runner" prepare --campaign "$CAMPAIGN" --preflight "$PREFLIGHT" \
+  --corpus "$FROZEN" --native-smoke "$SMOKE/smoke"
+for block in 1 2; do
+  "$submit" "$CAMPAIGN" screen "$block"
+done
+# Once both screen blocks have completed and their artifacts are verified:
+"$py" -m apertus_bench.dspark_paired select --size 70b --root "$CAMPAIGN/screen" \
+  --out "$CAMPAIGN/selection.json"
+"$py" -m apertus_bench.dspark_paired project --size 70b --root "$CAMPAIGN/screen" \
+  --selection "$CAMPAIGN/selection.json" --out "$CAMPAIGN/confirmation-projection.json"
+# Set PARTS from the projection, allowing for the independent plain restart in each allocation.
+for block in 1 2 3 4 5; do
+  for part in $(seq 1 "$PARTS"); do
+    "$submit" "$CAMPAIGN" confirm "$block" "$part" "$PARTS" "$CAMPAIGN/selection.json"
+  done
+done
+```
+
+Each allocation starts the independent plain control and then the measured engines in the matrix order. Each deployment runs native mode validation and captures both modes twice on the project smoke set before timed cells. The correctness comparison applies the protocol margins to both capture pairs against independent plain and within-deployment controls. The raw captures, per-pair calibration reports and aggregate gates are under the corresponding block and partition. Each part has an independent plain timing arm on the same node as its corresponding DSpark arms.
+
+The raw campaign holds corpus and reference digests, pinned runtime rechecks, exact commands, engine logs, client requests and metric snapshots, and launch and GPU logs by allocation. Record Slurm accounting including GPU time for all jobs before publishing the aggregate results.
