@@ -31,3 +31,5 @@ PYTHONPATH=src python3 -m apertus_bench.dspark_paired project --size 8b \
 ```
 
 Each partition has a dedicated plain restart on the allocated GPU before measurement. It and every measured deployment run two greedy captures per mode on the first screen prompt from each slice, with a 384-token cap. The two baseline pairs use the same request seeds. The report calibrates both candidate repeats against the within-deployment and cross-restart variations of plain, using the project's declared margins. Timing cells and correctness gate outcomes are independently retained. A failed correctness gate blocks a release recommendation for that arm and mode.
+
+`supervise.sh` can follow a submitted smoke from a persistent Clariden shell. It submits the screen only after Slurm and the native mode check succeed. It then freezes the selected draft lengths, projects the partition count from the screen, and submits the five confirmation blocks. Its controller directory keeps the Slurm accounting, selection, projection and quantitative report. Use direct submission in place of the supervisor when recovering a failed attempt.
