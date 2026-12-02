@@ -51,20 +51,93 @@ if [[ ! -f "${corpus}/corpus-manifest.json" ]]; then
     exit 2
 fi
 base="${campaign}/${stage}/${attempt}"
-mkdir -p "${campaign}/${stage}"
-mkdir "${base}"
+mkdir -p "${base}"
+exec 9> "${base}/submit.lock"
+flock -n 9
 if [[ -n "${selection}" ]]; then
-    cp "${selection}" "${base}/selection.json"
+    if [[ -f "${base}/selection.json" ]]; then
+        cmp "${selection}" "${base}/selection.json"
+    else
+        cp "${selection}" "${base}/selection.json"
+    fi
     selection="${base}/selection.json"
 fi
-printf '%s\n' "revision=${revision}" "checkout=${repo}" "stage=${stage}" \
-    "partitions=${partitions}" "minutes=${minutes}" "smoke=${smoke}" > "${base}/batch.txt"
-printf '%q ' "$0" "$@" >> "${base}/batch.txt"
-printf '\n' >> "${base}/batch.txt"
+batch_receipt() {
+    printf '%s\n' "revision=${revision}" "checkout=${repo}" "stage=${stage}" \
+        "partitions=${partitions}" "minutes=${minutes}" "smoke=${smoke}"
+    printf '%q ' "$0" "${campaign}" "${stage}" "${attempt}" "${partitions}" "${minutes}" "${selection}"
+    printf '\n'
+}
+if [[ -f "${base}/batch.txt" ]]; then
+    batch_receipt | cmp - "${base}/batch.txt"
+else
+    batch_receipt > "${base}/batch.txt"
+fi
+
+record_job() {
+    local out="$1" id="$2" receipt
+    [[ "${id}" =~ ^[0-9]+(\;[A-Za-z0-9_-]+)?$ ]]
+    receipt="$(mktemp "${out}/job-id.XXXXXX")"
+    printf '%s\n' "${id}" > "${receipt}"
+    mv "${receipt}" "${out}/job-id.txt"
+}
+
+job_table() {
+    local receipt job_table
+    job_table="$(mktemp "${base}/jobs.XXXXXX")"
+    for receipt in "${base}"/block-*/job-id.txt; do
+        [[ -f "${receipt}" ]] || continue
+        printf '%s\t%s\n' "$(<"${receipt}")" "${receipt%/job-id.txt}" >> "${job_table}"
+    done
+    mv "${job_table}" "${base}/jobs.tsv"
+}
+
+admission_rejection() {
+    grep -Eq 'QOS(MaxSubmitJobPer(User|Account)|GrpSubmitJobs)Limit|AssocMaxSubmitJobLimit' "$1"
+}
+
+submit_one() {
+    local out="$1" response id
+    shift
+    if [[ ! -f "${out}/job-id.txt" ]]; then
+        for response in "${out}"/submit-attempt-*.stdout; do
+            [[ -f "${response}" ]] || continue
+            id="$(<"${response}")"
+            if [[ "${id}" =~ ^[0-9]+(\;[A-Za-z0-9_-]+)?$ ]]; then
+                record_job "${out}" "${id}"
+                break
+            fi
+        done
+    fi
+    if [[ ! -f "${out}/job-id.txt" ]]; then
+        for response in "${out}"/submit-attempt-*.stdout; do
+            [[ -f "${response}" ]] || continue
+            if ! admission_rejection "${response%.stdout}.stderr"; then
+                echo "inspect the ambiguous prior submission before retrying: ${response}" >&2
+                return 1
+            fi
+        done
+    fi
+    while [[ ! -f "${out}/job-id.txt" ]]; do
+        response="$(mktemp "${out}/submit-attempt-XXXXXX.stdout")"
+        if sbatch "$@" > "${response}" 2> "${response%.stdout}.stderr"; then
+            record_job "${out}" "$(<"${response}")"
+        else
+            cat "${response%.stdout}.stderr" >&2
+            # Retry explicit admission-limit rejections. An unclear transport error
+            # can mean Slurm already received the job, so preserve it for inspection.
+            admission_rejection "${response%.stdout}.stderr" || return 1
+            sleep 30
+        fi
+    done
+    job_table
+    printf '%s\t%s\n' "$(<"${out}/job-id.txt")" "${out}"
+}
+
 for block in "${blocks[@]}"; do
     for ((p = 1; p <= partitions; p++)); do
         out="${base}/block-${block}-part-${p}"
-        mkdir "${out}"
+        mkdir -p "${out}"
         args=("${stage}" --block "${block}" --partition "${p}" --partitions "${partitions}" --corpus "${corpus}")
         if [[ -n "${selection}" ]]; then
             args+=(--selection "${selection}")
@@ -77,8 +150,6 @@ for block in "${blocks[@]}"; do
             printf '%q ' "${opts[@]}"
             printf '\n'
         } > "${out}/submit-command.txt"
-        id="$(sbatch "${opts[@]}")"
-        printf '%s\n' "${id}" > "${out}/job-id.txt"
-        printf '%s\t%s\n' "${id}" "${out}" | tee -a "${base}/jobs.tsv"
+        submit_one "${out}" "${opts[@]}"
     done
 done
