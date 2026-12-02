@@ -21,4 +21,6 @@ The smoke stage used 2.550 allocated GPU-hours across both attempts. The earlier
 
 The controller admitted timing after 4088841 passed both native mode checks, both GPU drains, and its runtime recheck. It submitted screen blocks 1 and 2 as jobs 4089101 and 4089103 on the normal partition under `d_research_serving`. Each has an exclusive four-GH200 allocation and a 12-hour wall limit. Both were pending at the first queue check after submission.
 
+The original account reached its group node limit. At 12:12 CET, Slurm test-only submissions of the same job script estimated starts of 22:29 under `d_research_serving` and 18:42 under `infra01`. The previous 70B plain restart 4083971 used `infra01`. The scheduler accepted changing both pending screen jobs to `infra01` and retained their job IDs. Each launch receipt records the account change command and the active scheduler account.
+
 The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.follow-controller.out`.
