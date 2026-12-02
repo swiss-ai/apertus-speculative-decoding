@@ -28,7 +28,7 @@ The target and drafter files are identical on both platforms:
 ## The deployment
 
 Manifests: `breithorn-poc/rob-poc`, branch `serving/apertus-70b-dspark-e10-speed`
-(commits 2272d43, bc46f3f, 5594f1c), directory
+(commits 2272d43, bc46f3f, 5594f1c, a2d400d: same argv as the Clariden k-grid run), directory
 `swissai-research-platform/models/vllm-apertus-1p5-70b-dspark-e10/`. Its README is
 the reference for the toggle, staging and start time.
 
