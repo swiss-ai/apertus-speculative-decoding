@@ -3,9 +3,7 @@
 The target's chat template controls thinking. Pick the draft head that matches
 the target size, revision and mode, then send `chat_template_kwargs` with
 `enable_thinking` on each request. The target verifies draft tokens. Acceptance
-and speed depend on the request and load. Both 8B heads drafted on the same
-64-prompt thinking-on probe at k=7. The matching head averaged 5.71 tokens per
-step and the thinking-off head averaged 4.30. [Matched and crossed probes](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
+and speed depend on the request and load. Yu trained separate 8B heads to measure how much specialization helps. Both heads drafted in both modes in the 64-prompt math/code probe at C=8/k=7. With target thinking off, the off head averaged 6.68 tokens per step and the on head averaged 6.41. With target thinking on, the on head averaged 5.71 and the off head averaged 4.30. [Matched and crossed probes](https://github.com/swiss-ai/apertus-speculative-decoding/tree/ac9c64a44f3d167aa6e8229f37859eb429305fcd/results/release/dspark/vllm/reference-8b-4083376)
 
 | Use | Model card | Starting draft length | Request setting |
 | --- | --- | ---: | --- |
