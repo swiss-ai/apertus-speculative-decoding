@@ -113,6 +113,7 @@ class StreamingChatClient:
         min_p: float | None = None,
         reasoning_effort: str | None = None,
         store_stream: bool = False,
+        skip_special_tokens: bool | None = None,
     ) -> RequestMeasurement:
         payload = {
             "model": self.model,
@@ -144,6 +145,8 @@ class StreamingChatClient:
             payload["reasoning_effort"] = reasoning_effort
         if ignore_eos:
             payload["ignore_eos"] = True
+        if skip_special_tokens is not None:
+            payload["skip_special_tokens"] = skip_special_tokens
 
         started = time.perf_counter()
         first_payload_at: float | None = None
@@ -217,8 +220,14 @@ class StreamingChatClient:
 
         ended = time.perf_counter()
         output = "".join(output_parts)
-        completion_tokens = int(usage["completion_tokens"]) if usage else None
-        prompt_tokens = int(usage["prompt_tokens"]) if usage else None
+        completion_tokens = (usage or {}).get("completion_tokens")
+        prompt_tokens = (usage or {}).get("prompt_tokens")
+        valid_usage = all(
+            isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0
+            for tokens in (completion_tokens, prompt_tokens)
+        )
+        completion_tokens = completion_tokens if valid_usage else None
+        prompt_tokens = prompt_tokens if valid_usage else None
         ttft_ms = (first_payload_at - started) * 1000 if first_payload_at else None
         e2e_ms = (ended - started) * 1000
         tpot_ms = None
@@ -228,7 +237,9 @@ class StreamingChatClient:
             (current - previous) * 1000
             for previous, current in zip(payload_times, payload_times[1:], strict=False)
         ]
-        error = None if usage else "stream completed without usage; token throughput unavailable"
+        error = (
+            None if valid_usage else "stream completed without usage; token throughput unavailable"
+        )
         reasoning = "".join(reasoning_parts)
         final = "".join(final_parts)
         details = (usage or {}).get("completion_tokens_details") or {}
@@ -236,7 +247,7 @@ class StreamingChatClient:
             request_index=request_index,
             prompt_id=prompt.id,
             workload=prompt.workload,
-            success=usage is not None,
+            success=valid_usage,
             status_code=status_code,
             e2e_ms=e2e_ms,
             ttft_ms=ttft_ms,
