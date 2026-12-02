@@ -78,6 +78,16 @@ def request_quality(
     }
 
 
+def request_artifact(measurement: RequestMeasurement) -> dict[str, Any]:
+    error = measurement.error
+    if error is not None and ": " in error:
+        # The HTTP response body may echo the current prompt.
+        error = error.partition(": ")[0]
+    return replace(
+        measurement, output=None, reasoning_output=None, final_output=None, error=error
+    ).to_dict()
+
+
 def quality_summary(rows: list[dict], has_math: bool) -> dict[str, Any]:
     counts = {
         key: sum(row[key] is True for row in rows)
@@ -185,7 +195,8 @@ async def run_cell(
         )
         for prompt in prompt_rows
     ]
-    skip_special_tokens = None if metadata["extra"].get("native_reasoning_parser") else False
+    parser = metadata["extra"].get("native_reasoning_parser", "false").lower()
+    skip_special_tokens = False if parser in {"0", "false", "none", "off"} else None
     write_json(
         out / "metadata.json",
         {
@@ -256,7 +267,15 @@ async def run_cell(
     after = await drain(checked_fetch, client.model)
     (out / "metrics_after.prom").write_text(after)
     write_jsonl(out / "metrics_timeseries.jsonl", sampler.samples)
-    write_jsonl(out / "warmup.jsonl", (row.to_dict() for row in warmup))
+    write_jsonl(out / "warmup.jsonl", (request_artifact(row) for row in warmup))
+    failures = [
+        {"phase": phase, "request_index": row.request_index, "error": row.error}
+        for phase, requests in (("warmup", warmup), ("timing", measured))
+        for row in requests
+        if row.error
+    ]
+    if failures:
+        write_jsonl(out / "restricted-request-errors.jsonl", failures)
     # Preserve decoded GSM8K sampling responses apart from numeric timing data.
     if cell.slice == "math-gsm8k" and cell.sampler == "sample":
         write_jsonl(
@@ -274,14 +293,17 @@ async def run_cell(
         )
     rows = [
         {
-            **replace(row, output=None, reasoning_output=None, final_output=None).to_dict(),
+            **request_artifact(row),
             **request_quality(row, cell.mode, references),
         }
         for row in measured
     ]
     write_jsonl(out / "requests.jsonl", rows)
     reasons = []
-    if any(row.status_code == 200 and row.completion_tokens is None for row in measured):
+    if any(
+        row.status_code == 200 and (row.completion_tokens is None or row.prompt_tokens is None)
+        for row in measured
+    ):
         reasons.append("missing token usage on HTTP 200")
     load = load_summary(sampler, before, after, client.model)
     spec: dict[str, Any] = {"enabled": False}
