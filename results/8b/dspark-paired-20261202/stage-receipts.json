@@ -1,0 +1,869 @@
+{
+  "raw_campaign": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202",
+  "smokes": {
+    "smoke": {
+      "job_id": "4088664",
+      "launch_command": "/var/spool/slurmd/job4088664/slurm_script /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-aa0a419c aa0a419c59a3ee2395a25c5bc0f592c0dac6d60b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke smoke",
+      "runtime_verified": {
+        "sha256": {
+          "/capstor/store/cscs/swissai/infra01/container-images/ci/vllm_apertus_1.5_release-arm64.sqsh": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/chat_template.jinja": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/config.json": "391963f8b992c8445f68123306c8fb4aff1df62ddb5477989efd5cd2d491b686",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/generation_config.json": "9131f56adebe0d591ba8ddc2d18d18edaf762a1ebce6750b24319c86b1d7d6d5",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00001-of-00004.safetensors": "60d31e2d767d389ba990972a21cd0524e18c1ed39b65fcc727285db613ea81dc",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00002-of-00004.safetensors": "8a0ae0ba1c37a5571276f042085c8f782b6f02c68a888acf1ae35c33b8253bd9",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00003-of-00004.safetensors": "17f4ce43b67eacee899b6f23664d6b457259b2fbc89f5561cd69831d34a412c0",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00004-of-00004.safetensors": "40bf7c8ba48bfe6748b6cf796bfe65cea0115fe74d0aa38ad5fcdb6af2cf3e0d",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-vision_tokenizer-model.safetensors": "0f358b3c908d216172675cd57184ff6ce310705e385fedfd31c6f34e8197f9c8",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-wavtokenizer-model.safetensors": "b2632390709c3cb1319d1a0c1387d5364587b8a78a00efa2e93f15185ae82c02",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model.safetensors.index.json": "d7277f7abd8d669b6711987f41c90acffadf3a36e8589d7b9172275220836818",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/special_tokens_map.json": "358c249e2fb29060c6b73157d428853b0c48710deffc8ee670ab1013880946c9",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/tokenizer.json": "1f2f6198ea5789e5a90ec7c5ec5cf0d5242cf5b8de007105537c91d777581582",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/tokenizer_config.json": "43cdc9d1f25c45ae88cd4ee6509ec63a8088a19af1dc7300d13b874a626de871",
+          "/workspace/vllm/vllm/v1/spec_decode/llm_base_proposer.py": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc",
+          "/workspace/vllm/vllm/model_executor/models/interfaces.py": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70",
+          "/workspace/vllm/vllm/v1/worker/gpu/spec_decode/dspark/utils.py": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312",
+          "/workspace/vllm/vllm/transformers_utils/configs/speculators/algos.py": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-image-token.patch": "3f4e41d37cfa187836229aafcd628766671de19ed89c006369ba7ae390587bc5",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-eagle3-aux-layers.patch": "78938e9fb90a722ad420eddfd009b7ca8992d3299bd025dacf06688b8c02c043",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-dspark-mrv2-inner.patch": "4ac3cd8c3f74207ec702fa7ddf17a6b1f958db738677f9260dbf02b4b0e64938",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-dspark-anchor-layout.patch": "3a8e5f9ec29db465056343328b9547dc4ef7668c6853dd8eaee5fb04220ac9d6",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final/config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final/model.safetensors": "002d1167be0cd49f0e3ecb04bb0978552936f04567d0ab7c7f5f2180b03eb56a",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final/config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final/model.safetensors": "6ab24c2c3cd2a0b712cb3cf9f3d4adfebdf9b0c24c60f7a9fe4fcc8f23a8ed4b"
+        },
+        "checkpoint_sha256": {
+          "think-off": "6b11d196606b1fad792247a2bcd9fe0255ea8bed2bb5463fd88a09092a394315",
+          "think-on": "1391857cf538f831693f31853b11ef42ac8c4248f7325f3ee251377aad6c4572"
+        },
+        "target_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+        "runtime_source_revision": "2b85e5e0ced17720d251b77154e4eb7bf8cafd80",
+        "campaign_revision": "aa0a419c59a3ee2395a25c5bc0f592c0dac6d60b",
+        "packages": {
+          "vllm": "0.23.1rc1.dev1029+ga601a9d99.precompiled",
+          "torch": "2.11.0+cu130",
+          "transformers": "5.14.0.dev0",
+          "httpx": "0.28.1"
+        },
+        "slurm_job_id": "4088664",
+        "node": "nid007592"
+      },
+      "raw_checksum_manifest": {
+        "path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/SHA256SUMS",
+        "sha256": "851556a9bd8e953075cd10678e89f3f4800c4052ef6856f41c5be00ad57ca1e1"
+      },
+      "accounting_receipt": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/controller/smoke-accounting.tsv",
+      "deployments": {
+        "plain-k0": {
+          "mode_check": {
+            "passed": false,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "d287f2611cfb6b64dcf377aec2dd4a5b711257ac7daa300a42bb1ebdd1b707cb",
+                "template_mode": true,
+                "completion_tokens": 373,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "d93053e0bd2cd040a91ce1e2b3b421bb1adfa3f52ad49aad3840d7b18b63dddd",
+                "template_mode": true,
+                "completion_tokens": 1024,
+                "valid_usage": true,
+                "finish_reason": "length",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 0.0,
+              "draft_tokens": 0.0,
+              "accepted_tokens": 0.0,
+              "accepted_tokens_per_position": {},
+              "enabled": false
+            }
+          },
+          "launch": {
+            "deployment_id": "4088664-plain-k0",
+            "arm": "plain",
+            "k": 0,
+            "base_url": "http://127.0.0.1:37073",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "37073",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 37073 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-081b62a7-0508-af6d-80ef-127e27efb1e0",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke/cache/plain-k0/cuda"
+            },
+            "node": "nid007592",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-081b62a7-0508-af6d-80ef-127e27efb1e0",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 198.09077070496278
+          }
+        }
+      }
+    },
+    "smoke-math4096": {
+      "job_id": "4088848",
+      "launch_command": "/var/spool/slurmd/job4088848/slurm_script /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303 16caa303e9b372b75e70cea6238df62a5cf7975b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096 smoke",
+      "runtime_verified": {
+        "sha256": {
+          "/capstor/store/cscs/swissai/infra01/container-images/ci/vllm_apertus_1.5_release-arm64.sqsh": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/chat_template.jinja": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/config.json": "391963f8b992c8445f68123306c8fb4aff1df62ddb5477989efd5cd2d491b686",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/generation_config.json": "9131f56adebe0d591ba8ddc2d18d18edaf762a1ebce6750b24319c86b1d7d6d5",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00001-of-00004.safetensors": "60d31e2d767d389ba990972a21cd0524e18c1ed39b65fcc727285db613ea81dc",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00002-of-00004.safetensors": "8a0ae0ba1c37a5571276f042085c8f782b6f02c68a888acf1ae35c33b8253bd9",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00003-of-00004.safetensors": "17f4ce43b67eacee899b6f23664d6b457259b2fbc89f5561cd69831d34a412c0",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-apertus-model-00004-of-00004.safetensors": "40bf7c8ba48bfe6748b6cf796bfe65cea0115fe74d0aa38ad5fcdb6af2cf3e0d",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-vision_tokenizer-model.safetensors": "0f358b3c908d216172675cd57184ff6ce310705e385fedfd31c6f34e8197f9c8",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model-wavtokenizer-model.safetensors": "b2632390709c3cb1319d1a0c1387d5364587b8a78a00efa2e93f15185ae82c02",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/model.safetensors.index.json": "d7277f7abd8d669b6711987f41c90acffadf3a36e8589d7b9172275220836818",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/special_tokens_map.json": "358c249e2fb29060c6b73157d428853b0c48710deffc8ee670ab1013880946c9",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/tokenizer.json": "1f2f6198ea5789e5a90ec7c5ec5cf0d5242cf5b8de007105537c91d777581582",
+          "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B/tokenizer_config.json": "43cdc9d1f25c45ae88cd4ee6509ec63a8088a19af1dc7300d13b874a626de871",
+          "/workspace/vllm/vllm/v1/spec_decode/llm_base_proposer.py": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc",
+          "/workspace/vllm/vllm/model_executor/models/interfaces.py": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70",
+          "/workspace/vllm/vllm/v1/worker/gpu/spec_decode/dspark/utils.py": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312",
+          "/workspace/vllm/vllm/transformers_utils/configs/speculators/algos.py": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-image-token.patch": "3f4e41d37cfa187836229aafcd628766671de19ed89c006369ba7ae390587bc5",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-eagle3-aux-layers.patch": "78938e9fb90a722ad420eddfd009b7ca8992d3299bd025dacf06688b8c02c043",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-dspark-mrv2-inner.patch": "4ac3cd8c3f74207ec702fa7ddf17a6b1f958db738677f9260dbf02b4b0e64938",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/patches/vllm-apertus-dspark-anchor-layout.patch": "3a8e5f9ec29db465056343328b9547dc4ef7668c6853dd8eaee5fb04220ac9d6",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final/config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final/model.safetensors": "002d1167be0cd49f0e3ecb04bb0978552936f04567d0ab7c7f5f2180b03eb56a",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final/config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+          "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final/model.safetensors": "6ab24c2c3cd2a0b712cb3cf9f3d4adfebdf9b0c24c60f7a9fe4fcc8f23a8ed4b"
+        },
+        "checkpoint_sha256": {
+          "think-off": "6b11d196606b1fad792247a2bcd9fe0255ea8bed2bb5463fd88a09092a394315",
+          "think-on": "1391857cf538f831693f31853b11ef42ac8c4248f7325f3ee251377aad6c4572"
+        },
+        "target_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+        "runtime_source_revision": "2b85e5e0ced17720d251b77154e4eb7bf8cafd80",
+        "campaign_revision": "16caa303e9b372b75e70cea6238df62a5cf7975b",
+        "packages": {
+          "vllm": "0.23.1rc1.dev1029+ga601a9d99.precompiled",
+          "torch": "2.11.0+cu130",
+          "transformers": "5.14.0.dev0",
+          "httpx": "0.28.1"
+        },
+        "vllm_origin": "/workspace/vllm/vllm/__init__.py",
+        "slurm_job_id": "4088848",
+        "node": "nid007267"
+      },
+      "raw_checksum_manifest": {
+        "path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/SHA256SUMS",
+        "sha256": "0d43ea7063e8db82f83e36447d8acb0468be9ef64e628e8c234695479f2b0630"
+      },
+      "accounting_receipt": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/controller-math4096/smoke-accounting.tsv",
+      "deployments": {
+        "plain-k0": {
+          "mode_check": {
+            "passed": true,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "bc503e951adde1d1a92549a571737ecb2cc19dea55d7db01943f2b3ddb0799ee",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 276,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "4052a4d06b12baf977680addb73ca124a088880751ed7926211cb5fbe54f6238",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 1024,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 0.0,
+              "draft_tokens": 0.0,
+              "accepted_tokens": 0.0,
+              "accepted_tokens_per_position": {},
+              "enabled": false
+            }
+          },
+          "launch": {
+            "deployment_id": "4088848-plain-k0",
+            "arm": "plain",
+            "k": 0,
+            "base_url": "http://127.0.0.1:39491",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "39491",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 39491 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/plain-k0/cuda"
+            },
+            "node": "nid007267",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 192.08708660909906
+          },
+          "teardown": {
+            "gpu": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+            "passed": true,
+            "initial_mib": 6,
+            "allowance_mib": 64,
+            "samples": [
+              {
+                "seconds": 0.1565740939695388,
+                "mib": 7
+              },
+              {
+                "seconds": 2.330357249127701,
+                "mib": 7
+              }
+            ]
+          }
+        },
+        "think-off-k3": {
+          "mode_check": {
+            "passed": true,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "bc503e951adde1d1a92549a571737ecb2cc19dea55d7db01943f2b3ddb0799ee",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 246,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "4052a4d06b12baf977680addb73ca124a088880751ed7926211cb5fbe54f6238",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 1837,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 641.0,
+              "draft_tokens": 1923.0,
+              "accepted_tokens": 1441.0,
+              "accepted_tokens_per_position": {
+                "0": 556.0,
+                "1": 478.0,
+                "2": 407.0
+              },
+              "enabled": true
+            }
+          },
+          "launch": {
+            "deployment_id": "4088848-think-off-k3",
+            "arm": "think-off",
+            "k": 3,
+            "base_url": "http://127.0.0.1:35383",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "35383",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false",
+              "--speculative-config",
+              "{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final\", \"num_speculative_tokens\": 3}"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 35383 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false --speculative-config '{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final\", \"num_speculative_tokens\": 3}'",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k3/cuda"
+            },
+            "node": "nid007267",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 216.0762386689894
+          },
+          "teardown": {
+            "gpu": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+            "passed": true,
+            "initial_mib": 7,
+            "allowance_mib": 64,
+            "samples": [
+              {
+                "seconds": 0.1547854570671916,
+                "mib": 9
+              },
+              {
+                "seconds": 2.328822855139151,
+                "mib": 9
+              }
+            ]
+          }
+        },
+        "think-off-k7": {
+          "mode_check": {
+            "passed": true,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "bc503e951adde1d1a92549a571737ecb2cc19dea55d7db01943f2b3ddb0799ee",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 276,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "4052a4d06b12baf977680addb73ca124a088880751ed7926211cb5fbe54f6238",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 909,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 246.0,
+              "draft_tokens": 1722.0,
+              "accepted_tokens": 940.0,
+              "accepted_tokens_per_position": {
+                "0": 205.0,
+                "1": 173.0,
+                "2": 153.0,
+                "3": 122.0,
+                "4": 110.0,
+                "5": 95.0,
+                "6": 82.0
+              },
+              "enabled": true
+            }
+          },
+          "launch": {
+            "deployment_id": "4088848-think-off-k7",
+            "arm": "think-off",
+            "k": 7,
+            "base_url": "http://127.0.0.1:42569",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "42569",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false",
+              "--speculative-config",
+              "{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final\", \"num_speculative_tokens\": 7}"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 42569 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false --speculative-config '{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final\", \"num_speculative_tokens\": 7}'",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-off-k7/cuda"
+            },
+            "node": "nid007267",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 208.0737073959317
+          },
+          "teardown": {
+            "gpu": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+            "passed": true,
+            "initial_mib": 9,
+            "allowance_mib": 64,
+            "samples": [
+              {
+                "seconds": 0.15675407904200256,
+                "mib": 8
+              },
+              {
+                "seconds": 2.3301538419909775,
+                "mib": 8
+              }
+            ]
+          }
+        },
+        "think-on-k3": {
+          "mode_check": {
+            "passed": true,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "bc503e951adde1d1a92549a571737ecb2cc19dea55d7db01943f2b3ddb0799ee",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 276,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "4052a4d06b12baf977680addb73ca124a088880751ed7926211cb5fbe54f6238",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 1024,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 362.0,
+              "draft_tokens": 1086.0,
+              "accepted_tokens": 937.0,
+              "accepted_tokens_per_position": {
+                "0": 339.0,
+                "1": 313.0,
+                "2": 285.0
+              },
+              "enabled": true
+            }
+          },
+          "launch": {
+            "deployment_id": "4088848-think-on-k3",
+            "arm": "think-on",
+            "k": 3,
+            "base_url": "http://127.0.0.1:34305",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "34305",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false",
+              "--speculative-config",
+              "{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final\", \"num_speculative_tokens\": 3}"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 34305 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false --speculative-config '{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final\", \"num_speculative_tokens\": 3}'",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k3/cuda"
+            },
+            "node": "nid007267",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 216.07350715901703
+          },
+          "teardown": {
+            "gpu": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+            "passed": true,
+            "initial_mib": 8,
+            "allowance_mib": 64,
+            "samples": [
+              {
+                "seconds": 0.15591974300332367,
+                "mib": 10
+              },
+              {
+                "seconds": 2.330616593826562,
+                "mib": 10
+              }
+            ]
+          }
+        },
+        "think-on-k7": {
+          "mode_check": {
+            "passed": true,
+            "difference_only_deliberation": true,
+            "modes": {
+              "off": {
+                "prompt_hash": "bc503e951adde1d1a92549a571737ecb2cc19dea55d7db01943f2b3ddb0799ee",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 276,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": false,
+                "has_final": true,
+                "has_inner_marker": false
+              },
+              "on": {
+                "prompt_hash": "4052a4d06b12baf977680addb73ca124a088880751ed7926211cb5fbe54f6238",
+                "template_mode": true,
+                "render_matches_native": true,
+                "completion_tokens": 1144,
+                "valid_usage": true,
+                "finish_reason": "stop",
+                "reasoning_markers": true,
+                "has_final": true,
+                "has_inner_marker": true
+              }
+            },
+            "speculative_metrics": {
+              "drafts": 249.0,
+              "draft_tokens": 1743.0,
+              "accepted_tokens": 1174.0,
+              "accepted_tokens_per_position": {
+                "0": 225.0,
+                "1": 198.0,
+                "2": 177.0,
+                "3": 160.0,
+                "4": 152.0,
+                "5": 137.0,
+                "6": 125.0
+              },
+              "enabled": true
+            }
+          },
+          "launch": {
+            "deployment_id": "4088848-think-on-k7",
+            "arm": "think-on",
+            "k": 7,
+            "base_url": "http://127.0.0.1:58817",
+            "command": [
+              "vllm",
+              "serve",
+              "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+              "--served-model-name",
+              "apertus-8b-paired",
+              "--host",
+              "127.0.0.1",
+              "--port",
+              "58817",
+              "--dtype",
+              "bfloat16",
+              "--tensor-parallel-size",
+              "1",
+              "--max-model-len",
+              "32768",
+              "--gpu-memory-utilization",
+              "0.8",
+              "--max-num-batched-tokens",
+              "16384",
+              "--max-num-seqs",
+              "256",
+              "--no-enable-prefix-caching",
+              "--chat-template-content-format",
+              "string",
+              "--enable-auto-tool-choice",
+              "--tool-call-parser",
+              "apertus",
+              "--compilation-config.pass_config.fuse_allreduce_rms",
+              "false",
+              "--speculative-config",
+              "{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final\", \"num_speculative_tokens\": 7}"
+            ],
+            "shell_command": "vllm serve /capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B --served-model-name apertus-8b-paired --host 127.0.0.1 --port 58817 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 32768 --gpu-memory-utilization 0.8 --max-num-batched-tokens 16384 --max-num-seqs 256 --no-enable-prefix-caching --chat-template-content-format string --enable-auto-tool-choice --tool-call-parser apertus --compilation-config.pass_config.fuse_allreduce_rms false --speculative-config '{\"method\": \"dspark\", \"model\": \"/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final\", \"num_speculative_tokens\": 7}'",
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "VLLM_CACHE_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/vllm",
+              "FLASHINFER_WORKSPACE_BASE": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/flashinfer",
+              "XDG_CACHE_HOME": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/xdg",
+              "VLLM_CONFIG_ROOT": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/config",
+              "TRITON_CACHE_DIR": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/triton",
+              "CUDA_CACHE_PATH": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096/cache/think-on-k7/cuda"
+            },
+            "node": "nid007267",
+            "gpu": {
+              "index": "0",
+              "uuid": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+              "bus_id": "00000009:01:00.0",
+              "name": "NVIDIA GH200 120GB"
+            }
+          },
+          "startup": {
+            "startup_seconds": 210.07882124604657
+          },
+          "teardown": {
+            "gpu": "GPU-ef7aab22-6f86-0f0c-bc5a-df30b4b65c45",
+            "passed": true,
+            "initial_mib": 9,
+            "allowance_mib": 64,
+            "samples": [
+              {
+                "seconds": 0.15549899195320904,
+                "mib": 9
+              },
+              {
+                "seconds": 2.3296337670180947,
+                "mib": 9
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "screen": {
+    "1": {
+      "job_id": "4089519",
+      "raw_block_path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-1-part-1",
+      "submit_command": "sbatch --parsable --account=d_research_serving --partition=normal --time=360 --job-name=paired8b-screen-b1p1 --output=/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-1-part-1/job.out /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303/experiments/system-8b/dspark-paired/run.sbatch /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303 16caa303e9b372b75e70cea6238df62a5cf7975b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-1-part-1 screen --block 1 --partition 1 --partitions 1 --corpus /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/corpus"
+    },
+    "2": {
+      "job_id": "4089520",
+      "raw_block_path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-2-part-1",
+      "submit_command": "sbatch --parsable --account=d_research_serving --partition=normal --time=360 --job-name=paired8b-screen-b2p1 --output=/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-2-part-1/job.out /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303/experiments/system-8b/dspark-paired/run.sbatch /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303 16caa303e9b372b75e70cea6238df62a5cf7975b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-2-part-1 screen --block 2 --partition 1 --partitions 1 --corpus /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/corpus"
+    }
+  },
+  "accounting": [
+    {
+      "JobIDRaw": "4088664",
+      "State": "FAILED",
+      "ExitCode": "1:0",
+      "ElapsedRaw": "260",
+      "AllocTRES": "billing=1,cpu=288,energy=177851,gres/gpu=4,mem=450G,node=1",
+      "NodeList": "nid007592",
+      "Account": "infra01",
+      "Partition": "debug",
+      "Start": "11:32:59",
+      "End": "11:37:19",
+      "allocated_gpus": 4,
+      "allocated_gpu_hours": 0.28888888888888886
+    },
+    {
+      "JobIDRaw": "4088848",
+      "State": "COMPLETED",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "1122",
+      "AllocTRES": "billing=1,cpu=288,energy=821785,gres/gpu=4,mem=450G,node=1",
+      "NodeList": "nid007267",
+      "Account": "infra01",
+      "Partition": "debug",
+      "Start": "12:07:34",
+      "End": "12:26:16",
+      "allocated_gpus": 4,
+      "allocated_gpu_hours": 1.2466666666666666
+    },
+    {
+      "JobIDRaw": "4089519",
+      "State": "PENDING",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "0",
+      "AllocTRES": "",
+      "NodeList": "None assigned",
+      "Account": "d_research_serving",
+      "Partition": "normal",
+      "Start": "Unknown",
+      "End": "Unknown",
+      "allocated_gpus": 0,
+      "allocated_gpu_hours": 0.0
+    },
+    {
+      "JobIDRaw": "4089520",
+      "State": "PENDING",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "0",
+      "AllocTRES": "",
+      "NodeList": "None assigned",
+      "Account": "d_research_serving",
+      "Partition": "normal",
+      "Start": "Unknown",
+      "End": "Unknown",
+      "allocated_gpus": 0,
+      "allocated_gpu_hours": 0.0
+    }
+  ],
+  "corpus": {
+    "manifest_path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/corpus/corpus-manifest.json",
+    "manifest_sha256": "76cc51545b80c48592e52960a17f29be857cdbb5108d831e04fd1b001619eebb",
+    "corpus_sha256": "31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b",
+    "gsm8k_references_sha256": "159c4c6beb3bb9c28d3d44176ab0f981932614380282ecdc7a83847b24b75bec"
+  },
+  "screen_batch_receipt": "revision=16caa303e9b372b75e70cea6238df62a5cf7975b\ncheckout=/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303\nstage=screen\npartitions=1\nminutes=360\nsmoke=/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/smoke-math4096\n/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303/experiments/system-8b/dspark-paired/submit-blocks.sh /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 screen initial 1 360 ''"
+}
