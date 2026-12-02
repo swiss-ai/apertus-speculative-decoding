@@ -48,16 +48,19 @@ case "$STAGE" in
     ;;
   *) echo "unknown stage: $STAGE" >&2; exit 2 ;;
 esac
-test ! -e "$OUT"
 ARGS+=(--output "$OUT")
 if [ "$STAGE" != smoke ]; then
   PYTHONPATH="$CODE/src" "$PYTHON" "$RUNNER" "$STAGE" "${ARGS[@]}" --validate-only
 fi
 printf -v RUN_ARGS '%q ' "${ARGS[@]}"
 mkdir -p "$(dirname "$LAUNCH")" "$(dirname "$OUT")"
-mkdir "$LAUNCH"
+mkdir -p "$LAUNCH"
+exec {LAUNCH_LOCK}>"$LAUNCH/.submit.lock"
+flock "$LAUNCH_LOCK"
+STAGED="$(mktemp "$LAUNCH/job.XXXXXX")"
+trap 'rm -f "$STAGED"' EXIT
 
-cat > "$LAUNCH/job.sh" <<JOB
+cat > "$STAGED" <<JOB
 #!/usr/bin/env bash
 #SBATCH --job-name=pair70b-$STAGE
 #SBATCH --account=$ACCOUNT
@@ -82,15 +85,19 @@ srun --overlap --nodes=1 --ntasks=1 --cpus-per-task=64 --environment="$ENVIRONME
   CUDA_CACHE_PATH="\$CACHE/cuda" bash -c \\
   'export PYTHONPATH="$CODE/src:\${PYTHONPATH:-}"; exec python3 "$RUNNER" "$STAGE" $RUN_ARGS'
 JOB
-bash -n "$LAUNCH/job.sh"
-{
-  printf '%s\n' "branch=$BRANCH" "revision=$REVISION" "checkout=$CODE" "account=$ACCOUNT" \
-    "partition=$PARTITION" "time=$LIMIT"
-  printf 'submit: '; printf '%q ' "$0" "$@"; printf '\n'
-} > "$LAUNCH/launch.txt"
+bash -n "$STAGED"
+if [ -e "$LAUNCH/job.sh" ]; then
+  cmp -s "$STAGED" "$LAUNCH/job.sh" || { echo "launch configuration changed: $LAUNCH" >&2; exit 2; }
+else
+  cp "$STAGED" "$LAUNCH/job.sh"
+  {
+    printf '%s\n' "branch=$BRANCH" "revision=$REVISION" "checkout=$CODE" "account=$ACCOUNT" \
+      "partition=$PARTITION" "time=$LIMIT"
+    printf 'submit: '; printf '%q ' "$0" "$@"; printf '\n'
+  } > "$LAUNCH/launch.txt"
+fi
 if [ "${VALIDATE_ONLY:-0}" = 1 ]; then
   printf 'validated %s\n' "$LAUNCH/job.sh"
   exit 0
 fi
-JOB="$(sbatch --parsable --comment "dspark-paired-70b" "$LAUNCH/job.sh")"
-printf 'job=%s\n' "$JOB" | tee -a "$LAUNCH/launch.txt"
+"$PYTHON" "$CODE/experiments/system-70b/dspark-paired/submit-allocation.py" "$LAUNCH" "$OUT"
