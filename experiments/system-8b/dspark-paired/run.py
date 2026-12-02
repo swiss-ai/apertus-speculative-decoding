@@ -6,8 +6,10 @@ import argparse
 import asyncio
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -26,10 +28,8 @@ MODEL = "apertus-8b-paired"
 INNER = "<|inner_prefix|>"
 OUTER = "<|inner_suffix|>"
 MODES = ("off", "on")
-PROBE = (
-    "A shop buys 36 books for 9 francs each. It sells 28 books for 14 francs each "
-    "and the rest for 7 francs each. What is its total profit in francs?"
-)
+PROBE = "Compute 17 multiplied by 23. Work it out, then state the final answer clearly."
+PROBE_CAP = 4096
 ARMS = [("plain", 0), ("think-off", 3), ("think-on", 7), ("think-off", 7), ("think-on", 3)]
 CORPUS_SHA256 = "31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b"
 
@@ -117,6 +117,9 @@ def verify_runtime(campaign: Path, out: Path) -> dict:
     }
     if packages["vllm"] != RUNTIME["vllm_version"]:
         raise ValueError(f"unexpected vLLM version: {packages['vllm']}")
+    module = importlib.util.find_spec("vllm")
+    if module is None or not (module.origin or "").startswith("/workspace/vllm/vllm/"):
+        raise ValueError(f"vLLM must import from the overlaid container source: {module}")
     from apertus_bench.node_sweep import _dspark_sha256
 
     report = {
@@ -128,6 +131,7 @@ def verify_runtime(campaign: Path, out: Path) -> dict:
         "runtime_source_revision": RUNTIME["runtime_source_revision"],
         "campaign_revision": os.environ.get("CAMPAIGN_REVISION"),
         "packages": packages,
+        "vllm_origin": module.origin,
         "slurm_job_id": os.environ["SLURM_JOB_ID"],
         "node": socket.gethostname(),
     }
@@ -145,6 +149,43 @@ def gpu_for_block(block: int) -> dict[str, str]:
     if len(gpus) != 4 or any("GH200" not in gpu["name"] for gpu in gpus):
         raise RuntimeError(f"expected one four-GH200 node, got: {gpus}")
     return sorted(gpus, key=lambda gpu: int(gpu["index"]))[(block - 1) % len(gpus)]
+
+
+def gpu_memory_used(gpu: str) -> int:
+    return int(
+        subprocess.check_output(
+            ["nvidia-smi", "--id", gpu, "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=10,
+        ).strip()
+    )
+
+
+def check_teardown(out: Path, gpu: str, initial_mib: int) -> None:
+    started = time.monotonic()
+    samples = []
+    idle = 0
+    while time.monotonic() - started < 120:
+        used = gpu_memory_used(gpu)
+        samples.append({"seconds": time.monotonic() - started, "mib": used})
+        idle = idle + 1 if used <= initial_mib + 64 else 0
+        if idle == 2:
+            break
+        time.sleep(2)
+    write_json(
+        out / "teardown.json",
+        {
+            "gpu": gpu,
+            "passed": idle == 2,
+            "initial_mib": initial_mib,
+            "allowance_mib": 64,
+            "samples": samples,
+        },
+    )
+    if idle != 2:
+        raise RuntimeError(
+            f"GPU retained allocations after server teardown: {out / 'teardown.json'}"
+        )
 
 
 def serve_command(arm: str, k: int, port: int) -> list[str]:
@@ -208,6 +249,7 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
         "gpu": gpu,
     }
     write_json(out / "launch.json", receipt)
+    initial_gpu_mib = gpu_memory_used(gpu["uuid"])
     start = time.monotonic()
     with (out / "server.log").open("x") as log:
         process = subprocess.Popen(
@@ -244,9 +286,10 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
-            if process.returncode is not None:
-                with suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
+            # The API can finish before a worker in its process group frees GPU memory.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            check_teardown(out, gpu["uuid"], initial_gpu_mib)
 
 
 def tokenizer():
@@ -262,15 +305,39 @@ def mode_check(url: str, out: Path, arm: str, tok) -> None:
 
     renders = {}
     checks = {}
-    with httpx.Client(timeout=180, trust_env=False) as client:
+    template = (Path(RUNTIME["target"]) / "chat_template.jinja").read_text()
+    messages = [{"role": "user", "content": PROBE}]
+    inner = tok.convert_tokens_to_ids(INNER)
+    outer = tok.convert_tokens_to_ids(OUTER)
+    if inner == outer or tok.unk_token_id in {inner, outer}:
+        raise ValueError("pinned tokenizer does not recognize the native reasoning delimiters")
+    with httpx.Client(timeout=600, trust_env=False) as client:
         for mode in MODES:
-            payload = {
+            template_kwargs = {"enable_thinking": mode == "on"}
+            common = {
                 "model": MODEL,
-                "messages": [{"role": "user", "content": PROBE}],
-                "chat_template_kwargs": {"enable_thinking": mode == "on"},
+                "messages": messages,
+                "chat_template_kwargs": template_kwargs,
+                "add_generation_prompt": True,
+            }
+            native = tok.apply_chat_template(
+                messages,
+                chat_template=template,
+                tokenize=False,
+                add_generation_prompt=True,
+                **template_kwargs,
+            )
+            expected_tokens = tok.encode(native, add_special_tokens=False)
+            rendered = client.post(url + "/tokenize", json=common)
+            rendered.raise_for_status()
+            served_render = rendered.json()
+            write_json(out / f"mode-{mode}-render-raw.json", served_render)
+            payload = {
+                **common,
                 "temperature": 0,
+                "top_p": 1,
                 "seed": 1,
-                "max_tokens": 1024,
+                "max_tokens": PROBE_CAP,
                 "return_token_ids": True,
                 "skip_special_tokens": False,
             }
@@ -281,25 +348,27 @@ def mode_check(url: str, out: Path, arm: str, tok) -> None:
             prompt = result["prompt_token_ids"]
             choice = result["choices"][0]
             tokens = choice["token_ids"]
-            rendered = tok.decode(prompt, skip_special_tokens=False)
-            completion = tok.decode(tokens, skip_special_tokens=False)
-            renders[mode] = (prompt, rendered)
+            rendered_text = tok.decode(prompt, skip_special_tokens=False)
+            renders[mode] = (prompt, rendered_text)
             expected = "enabled" if mode == "on" else "disabled"
-            thought, marker, final = completion.partition(OUTER)
-            reasoning = thought.partition(INNER)[2].strip()
+            reasoning = ""
+            final = tok.decode(tokens, skip_special_tokens=True)
+            if inner in tokens and outer in tokens:
+                start, end = tokens.index(inner), tokens.index(outer)
+                reasoning = tok.decode(tokens[start + 1 : end], skip_special_tokens=True).strip()
+                final = tok.decode(tokens[end + 1 :], skip_special_tokens=True)
             usage = result["usage"]
             checks[mode] = {
                 "prompt_hash": hashlib.sha256(json.dumps(prompt).encode()).hexdigest(),
-                "template_mode": f"Deliberation: {expected}\n" in rendered,
+                "template_mode": f"Deliberation: {expected}\n" in rendered_text,
+                "render_matches_native": served_render["tokens"] == prompt == expected_tokens,
                 "completion_tokens": usage["completion_tokens"],
                 "valid_usage": usage["prompt_tokens"] == len(prompt)
-                and usage["completion_tokens"] > 0,
+                and usage["completion_tokens"] == len(tokens) > 0,
                 "finish_reason": choice["finish_reason"],
-                "reasoning_markers": bool(reasoning and marker),
-                "has_final": bool(final.replace("<|assistant_end|>", "").strip())
-                if marker
-                else bool(completion.strip()),
-                "has_inner_marker": INNER in completion,
+                "reasoning_markers": bool(reasoning),
+                "has_final": bool(re.search(r"\b391\b", final)),
+                "has_inner_marker": inner in tokens or outer in tokens,
             }
         metrics = client.get(url + "/metrics")
         metrics.raise_for_status()
@@ -314,6 +383,7 @@ def mode_check(url: str, out: Path, arm: str, tok) -> None:
         matched_render
         and all(
             check["template_mode"]
+            and check["render_matches_native"]
             and check["valid_usage"]
             and check["has_final"]
             and check["finish_reason"] == "stop"
@@ -359,18 +429,19 @@ async def stream_check(url: str, out: Path) -> None:
     from apertus_bench.workloads import Prompt
 
     results = []
-    async with StreamingChatClient(url, MODEL, None, timeout_seconds=180) as client:
+    async with StreamingChatClient(url, MODEL, None, timeout_seconds=600) as client:
         for mode in MODES:
             prompt = Prompt(
                 f"native-stream-{mode}",
                 "gsm8k",
                 [{"role": "user", "content": PROBE}],
-                1024,
+                PROBE_CAP,
                 {"enable_thinking": mode == "on"},
             )
             measurement = await client.request(
                 prompt, 0, temperature=0.7, top_p=0.8, top_k=20, seed=11,
-                max_tokens=1024, ignore_eos=False, store_output=True, skip_special_tokens=False,
+                max_tokens=PROBE_CAP, ignore_eos=False, store_output=True,
+                skip_special_tokens=False,
             )  # fmt: skip
             text = measurement.reasoning_output or measurement.output or ""
             results.append(
