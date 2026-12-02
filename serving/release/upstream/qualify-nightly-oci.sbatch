@@ -22,8 +22,9 @@ printf 'job=%s nodes=%s\n' "$SLURM_JOB_ID" "$SLURM_JOB_NODELIST" > "${output}/sl
 printf '%q ' "$0" "$@" > "${output}/command.txt"
 printf '\n' >> "${output}/command.txt"
 config_digest="$(jq -er .config.digest "${transfer}/manifest.json")"
+image="${config_digest#sha256:}"
 printf '%s  %s\n' "${digest}" "${transfer}/manifest.json" \
-    "${config_digest#sha256:}" "${transfer}/config.json" \
+    "${image}" "${transfer}/config.json" \
     | sha256sum -c - > "${output}/oci-verification.txt"
 sha256sum "${recipe}"/{check-apertus-dspark.py,prepare-nightly-overlay.sh,vllm-apertus-dspark-loader.patch} \
     "${wrapper}" > "${output}/sources.sha256"
@@ -36,7 +37,7 @@ sha256sum "${target}"/{.revision,config.json,chat_template.jinja} > "${output}/t
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader > "${output}/gpu.txt"
 
 store="$(mktemp -d /dev/shm/dspark-nightly-oci.XXXXXXXX)"
-pc=(podman --root "${store}/root" --runroot "${store}/run")
+pc=(podman --cgroup-manager=cgroupfs --root "${store}/root" --runroot "${store}/run")
 # This private store exists only within the allocation.
 cleanup() {
     "${pc[@]}" system prune -a -f >/dev/null 2>&1 || true
@@ -45,46 +46,63 @@ cleanup() {
 trap cleanup EXIT
 
 "${pc[@]}" --version > "${output}/podman-version.txt"
+echo "Loading the verified ARM64 vLLM image"
 "${pc[@]}" load --input "${transfer}/oci.tar" > "${output}/podman-load.log" 2>&1
-"${pc[@]}" image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "${config_digest}" \
+"${pc[@]}" image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "${image}" \
     > "${output}/image-id.txt"
-grep -Fx "${config_digest} linux/arm64" "${output}/image-id.txt"
+read -r installed_id installed_platform < "${output}/image-id.txt"
+if [[ "${installed_id#sha256:}" != "${image}" || "${installed_platform}" != linux/arm64 ]]; then
+    printf 'Unexpected image: %s %s\n' "${installed_id}" "${installed_platform}" >&2
+    exit 1
+fi
 
 base="${store}/source"
 mkdir "${base}"
-"${pc[@]}" run --rm --entrypoint tar "${config_digest}" -c -C / \
+"${pc[@]}" run --pull=never --network=none --cgroups=disabled --rm --entrypoint tar "${image}" -c -C / \
     "${pkg}/vllm/config" "${pkg}/vllm/model_executor/models" \
-    "${pkg}/vllm/v1/worker/gpu/spec_decode/dspark" | tar -x -C "${base}"
+    "${pkg}/vllm/v1/worker/gpu/spec_decode/dspark" 2> "${output}/podman-extract.log" | tar -x -C "${base}"
+
+prepare() {
+    local name="$1"
+    bash "${recipe}/prepare-nightly-overlay.sh" "${base}" "${wrapper}" "${output}/${name}.source" "${name}" \
+        > "${output}/${name}.mounts" 2> "${output}/${name}.prepare.log"
+}
 
 run() {
     local name="$1" status=0 mount
     local volumes=(-v /capstor:/capstor:ro -v "${recipe}:${recipe}:ro" -v "${output}:${output}")
-    bash "${recipe}/prepare-nightly-overlay.sh" "${base}" "${wrapper}" "${output}/${name}.source" "${name}" \
-        > "${output}/${name}.mounts" 2> "${output}/${name}.prepare.log"
     while IFS= read -r mount; do
         volumes+=(-v "${mount}")
     done < "${output}/${name}.mounts"
 
-    "${pc[@]}" run --rm --entrypoint bash --device nvidia.com/gpu=0 \
+    local command=("${pc[@]}" run --pull=never --network=none --cgroups=disabled --rm \
+        --entrypoint bash --device nvidia.com/gpu=0 \
         --security-opt label=disable --ipc=host "${volumes[@]}" \
         -e HF_HUB_OFFLINE=1 -e VLLM_NO_USAGE_STATS=1 -e CUDA_VISIBLE_DEVICES=0 \
         -e "XDG_CACHE_HOME=${output}/${name}-cache" -e "VLLM_CACHE_ROOT=${output}/${name}-cache/vllm" \
-        "${config_digest}" -c '
+        "${image}" -c '
         set -euo pipefail
         python3 - <<PY
+import torch
 import transformers
 import vllm
+print("gpu", torch.cuda.get_device_name(0))
 print("transformers", transformers.__version__)
 print("vllm", vllm.__version__)
 from vllm.model_executor.models.apertus_mm import Apertus1p5ForConditionalGeneration
 print(Apertus1p5ForConditionalGeneration.__name__)
 PY
         exec python3 "$1" "$2" "$3" --k 3
-    ' bash "${recipe}/check-apertus-dspark.py" "${target}" "${draft}" \
-        > "${output}/${name}.log" 2>&1 || status=$?
+    ' bash "${recipe}/check-apertus-dspark.py" "${target}" "${draft}")
+    printf '%q ' "${command[@]}" > "${output}/${name}.command"
+    printf '\n' >> "${output}/${name}.command"
+    echo "Running ${name} with the frozen 8B thinking-off checkpoint at k=3"
+    "${command[@]}" > "${output}/${name}.log" 2>&1 || status=$?
     printf '%s\n' "${status}" > "${output}/${name}.exit"
     return "${status}"
 }
 
+prepare model-pr
+prepare loader-patch
 run model-pr || true
 run loader-patch
