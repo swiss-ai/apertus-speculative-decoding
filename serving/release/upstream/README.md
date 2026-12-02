@@ -53,6 +53,13 @@ and across the restart. Compare accepting a proposal by its position in the
 three-token draft.
 [Nightly requirements](https://github.com/vllm-project/vllm/blob/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/requirements/common.txt) · [PR module](https://github.com/swiss-ai/vllm/blob/92dfc94c3177d6866634fe18581c704569e50f84/vllm/model_executor/models/apertus_mm.py)
 
+The native 8B thinking-off k=3 text check reproduced the unpatched loader
+error. With the patch, two independent launches accepted 1,734 of 2,010
+proposals. The first launch exceeded the plain-calibrated greedy limit on one
+synthetic Python prompt, and the restart passed. The multimodal target loader
+also hit a vision checkpoint naming mismatch in both arms. See the
+[GPU results and provenance](../../../results/release/dspark/vllm/native-nightly/README.md).
+
 | Contract | Current source | Remaining check |
 | --- | --- | --- |
 | Target wrapper | PR #22 returns the inner decoder from `get_language_model()`. The V2 DSpark loader still dereferences `.model`. | Accept the inner decoder directly and verify actual embedding sharing. |

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "criterion": "calibrated_greedy_divergence",
+  "tolerance": {
+    "normalized_edit_distance_margin": 0.05,
+    "common_prefix_fraction_margin": 0.05,
+    "completion_token_difference_margin": 2
+  },
+  "treatment": {
+    "baseline_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+    "candidate_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+    "same_deployment": false,
+    "total_cases": 3,
+    "comparable_cases": 3,
+    "exact_matches": 3,
+    "worst_case": {
+      "minimum_common_prefix_characters": 313.0,
+      "minimum_common_prefix_fraction": 1.0,
+      "maximum_normalized_edit_distance": 0.0,
+      "maximum_completion_token_difference": 0.0
+    },
+    "captures": [
+      "plain-restart/capture-1.json",
+      "loader-patch-restart/capture-1.json"
+    ]
+  },
+  "controls": [
+    {
+      "baseline_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "candidate_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "same_deployment": true,
+      "total_cases": 3,
+      "comparable_cases": 3,
+      "exact_matches": 3,
+      "worst_case": {
+        "minimum_common_prefix_characters": 313.0,
+        "minimum_common_prefix_fraction": 1.0,
+        "maximum_normalized_edit_distance": 0.0,
+        "maximum_completion_token_difference": 0.0
+      },
+      "captures": [
+        "plain/capture-1.json",
+        "plain/capture-2.json"
+      ]
+    },
+    {
+      "baseline_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "candidate_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "same_deployment": true,
+      "total_cases": 3,
+      "comparable_cases": 3,
+      "exact_matches": 3,
+      "worst_case": {
+        "minimum_common_prefix_characters": 313.0,
+        "minimum_common_prefix_fraction": 1.0,
+        "maximum_normalized_edit_distance": 0.0,
+        "maximum_completion_token_difference": 0.0
+      },
+      "captures": [
+        "plain-restart/capture-1.json",
+        "plain-restart/capture-2.json"
+      ]
+    },
+    {
+      "baseline_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "candidate_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+      "same_deployment": false,
+      "total_cases": 3,
+      "comparable_cases": 3,
+      "exact_matches": 3,
+      "worst_case": {
+        "minimum_common_prefix_characters": 313.0,
+        "minimum_common_prefix_fraction": 1.0,
+        "maximum_normalized_edit_distance": 0.0,
+        "maximum_completion_token_difference": 0.0
+      },
+      "captures": [
+        "plain/capture-1.json",
+        "plain-restart/capture-1.json"
+      ]
+    }
+  ],
+  "control_envelope": {
+    "pairs": 3,
+    "cross_deployment_pairs": 1,
+    "comparable_cases": 9,
+    "exact_matches": 9,
+    "minimum_common_prefix_fraction": 1.0,
+    "maximum_normalized_edit_distance": 0.0,
+    "maximum_completion_token_difference": 0.0
+  },
+  "checks": [
+    {
+      "name": "all_cases_comparable",
+      "treatment": 3,
+      "allowance": 3,
+      "passed": true
+    },
+    {
+      "name": "minimum_common_prefix_fraction",
+      "treatment": 1.0,
+      "allowance": 0.95,
+      "passed": true
+    },
+    {
+      "name": "maximum_normalized_edit_distance",
+      "treatment": 0.0,
+      "allowance": 0.05,
+      "passed": true
+    },
+    {
+      "name": "maximum_completion_token_difference",
+      "treatment": 0.0,
+      "allowance": 2.0,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "verdict": "within_control_envelope",
+  "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+}
