@@ -38,11 +38,19 @@ adds the PR #22 module and registry entry to both arms, and applies the
 DSpark loader patch only to the treatment. Both arms use the same
 compiled kernels. The [nightly submitter](qualify-nightly.sbatch)
 verifies the frozen assets, checks the dependency import and tests
-8B thinking-off k=3 with each overlay. It writes the image receipt,
+8B thinking-off text generation at k=3 with each overlay. Both arms use
+the native text decoder in `language_model_only` mode. It writes the image receipt,
 source hashes, environment, logs and exit status for each arm.
 The [OCI submitter](qualify-nightly-oci.sbatch) runs the same comparison
 from the verified transfer archive using a private Podman store on
-the compute node if squashfs packing is unavailable.
+the compute node if squashfs packing is unavailable. Once the patched arm
+records positive proposals and per-position acceptance, the job independently
+restarts it and launches two plain controls on the same GPU. Each of the four
+successful deployments captures the same three synthetic prompts twice.
+Judge each matched speculative and plain capture using the repository's
+default calibrated greedy gate and the three plain comparisons across repeats
+and across the restart. Compare accepting a proposal by its position in the
+three-token draft.
 [Nightly requirements](https://github.com/vllm-project/vllm/blob/94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1/requirements/common.txt) · [PR module](https://github.com/swiss-ai/vllm/blob/92dfc94c3177d6866634fe18581c704569e50f84/vllm/model_executor/models/apertus_mm.py)
 
 | Contract | Current source | Remaining check |
@@ -96,7 +104,7 @@ PY
 )
 vllm serve "$TARGET_8B_SNAPSHOT" \
   --model-impl vllm --dtype bfloat16 --tensor-parallel-size 1 \
-  --chat-template-content-format string --no-enable-prefix-caching \
+  --language-model-only --chat-template-content-format string --no-enable-prefix-caching \
   --speculative-config "$spec"
 ```
 
