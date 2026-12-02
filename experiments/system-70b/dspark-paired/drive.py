@@ -159,6 +159,8 @@ def drive(args: argparse.Namespace, deadline: Deadline) -> None:
         ]
         for path in args.source:
             command.extend(["--source", path])
+        for path in args.failed_smoke:
+            command.extend(["--failed-smoke", path])
         run(*command)
     print(f"confirmation report complete={complete} archive={args.archive}", flush=True)
     if not complete:
@@ -170,6 +172,7 @@ def main() -> None:
     for key in ("smoke", "corpus", "campaign", "archive", "shareable"):
         parser.add_argument(f"--{key}", required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--source", action="append", default=[], type=Path)
+    parser.add_argument("--failed-smoke", action="append", default=[], type=Path)
     parser.add_argument("--smoke-job", required=True)
     parser.add_argument("--wait-hours", type=float, default=48)
     parser.add_argument("--poll-seconds", type=float, default=60)

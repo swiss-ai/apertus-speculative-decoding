@@ -10,9 +10,11 @@ import os
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from itertools import product
@@ -108,9 +110,17 @@ def check_smoke(path: Path) -> dict[str, Any]:
     for name in ("plain", "think-off-k3"):
         report = json.loads((path / name / "native-smoke.json").read_text())
         status = json.loads((path / name / "status.json").read_text())
-        if status["state"] != "completed" or not all(report["checks"].values()):
+        drain = json.loads((path / name / "cleanup.json").read_text())
+        if (
+            status["state"] != "completed"
+            or not all(report["checks"].values())
+            or not drain["drained"]
+        ):
             raise ValueError(f"{name} has no passing native smoke")
-        proof[name] = {"deployment_id": status["deployment_id"], "checks": report["checks"]}
+        proof[name] = {
+            "deployment_id": status["deployment_id"], "checks": report["checks"],
+            "gpu_memory_drained": True,
+        }
     if not recheck["passed"]:
         raise ValueError("native smoke runtime recheck failed")
     return {"path": str(path), "deployments": proof, "runtime_recheck": recheck["passed"]}
@@ -191,7 +201,7 @@ async def smoke(base: str, model: str, out: Path) -> None:
                     "temperature": 0,
                     "top_p": 1,
                     "seed": 1,
-                    "max_tokens": 512,
+                    "max_tokens": 2048,
                 },
             )
             completion.raise_for_status()
@@ -297,6 +307,76 @@ async def time_deployment(
                 await client.wait()
 
 
+def gpu_memory() -> list[int]:
+    command = [
+        "nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits",
+    ]
+    output = subprocess.check_output(command, text=True, timeout=15)
+    return [int(line) for line in output.splitlines()]
+
+
+def process_start(pid: int) -> str:
+    stat = Path(f"/proc/{pid}/stat").read_text()
+    # The process name can contain spaces and parentheses. Field 22 is start time.
+    return stat.rpartition(")")[2].split()[19]
+
+
+def process_identities(pid: int) -> dict[int, str]:
+    listing = subprocess.check_output(["ps", "-eo", "pid=,ppid=,sid="], text=True, timeout=10)
+    tasks = [tuple(map(int, line.split())) for line in listing.splitlines()]
+    owned = {proc for proc, _, session in tasks if session == pid} | {pid}
+    while related := {proc for proc, parent, _ in tasks if parent in owned} - owned:
+        owned.update(related)
+    identities = {}
+    for proc in owned:
+        with suppress(FileNotFoundError, ProcessLookupError):
+            identities[proc] = process_start(proc)
+    return identities
+
+
+async def wait_for_gpu_drain(baseline: list[int], timeout: float) -> tuple[list[int], bool]:
+    start = time.monotonic()
+    while True:
+        memory = gpu_memory()
+        if all(used <= before + 512 for used, before in zip(memory, baseline, strict=True)):
+            return memory, True
+        if time.monotonic() - start >= timeout:
+            return memory, False
+        await asyncio.sleep(2)
+
+
+async def stop_and_drain(
+    process: asyncio.subprocess.Process, baseline: list[int], out: Path,
+) -> None:
+    started = time.monotonic()
+    identities = process_identities(process.pid)
+    forced = []
+    await _stop(process)
+    memory, drained = await wait_for_gpu_drain(baseline, 15)
+    if not drained:
+        # The API server can exit while TP workers keep the GPU allocation.
+        # Check each original process's start time to reject reused PIDs.
+        for pid, started_at in identities.items():
+            with suppress(FileNotFoundError, ProcessLookupError):
+                if process_start(pid) == started_at:
+                    os.kill(pid, signal.SIGKILL)
+                    forced.append(pid)
+        memory, drained = await wait_for_gpu_drain(baseline, 60)
+    RUNTIME.write_json(
+        out / "cleanup.json",
+        {
+            "tracked_pids": sorted(identities),
+            "forced_pids": sorted(forced),
+            "baseline_mib": baseline,
+            "final_mib": memory,
+            "drained": drained,
+            "elapsed_seconds": time.monotonic() - started,
+        },
+    )
+    if not drained:
+        raise RuntimeError(f"GPU memory failed to return near startup levels: {memory}")
+
+
 async def serve(
     args: argparse.Namespace,
     deployment: Deployment,
@@ -328,6 +408,9 @@ async def serve(
     status_path = out / "status.json"
     RUNTIME.write_json(status_path, status)
     started = time.monotonic()
+    baseline = gpu_memory()
+    if len(baseline) != RUNTIME.TP or any(used > 1024 for used in baseline):
+        raise RuntimeError(f"allocation GPUs are not idle at startup: {baseline}")
     with (out / "replica.out").open("wb") as log:
         process = await asyncio.create_subprocess_exec(
             *argv, stdout=log, stderr=asyncio.subprocess.STDOUT,
@@ -371,9 +454,15 @@ async def serve(
             status["error"] = str(exc)
             raise
         finally:
-            await _stop(process)
-            status["elapsed_seconds"] = time.monotonic() - started
-            RUNTIME.write_json(status_path, status)
+            try:
+                await stop_and_drain(process, baseline, out)
+            except Exception as exc:
+                status["state"] = "failed"
+                status["cleanup_error"] = str(exc)
+                raise
+            finally:
+                status["elapsed_seconds"] = time.monotonic() - started
+                RUNTIME.write_json(status_path, status)
     return status
 
 
