@@ -1,0 +1,45 @@
+# Paired DSpark on Apertus-v1.5-70B TP4
+
+Compare the epoch-10 thinking-off head with newly served Apertus-v1.5-70B plain on the same four-GH200 node per allocation. The pinned model, checkpoint, image and overlays match the December 1 k-grid. Every server uses the target's native chat template. A smoke allocation checks the served render against local native token IDs in each request mode and verifies a real reasoning and final completion before timing.
+
+The campaign tests whether the existing head delivers at least 1.10× thinking-on reasoning throughput over plain. A passing decision requires a deployment-level 95% interval excluding parity, passing calibrated greedy controls, and p95 TTFT and TPOT within 10% of plain. A drop of five percentage points in GSM8K accuracy or final-answer completion triggers review. A mixed-training pilot requires a repeatable shortfall attributable to low draft acceptance. The expectation is that the head helps throughput in its training mode and that thinking-on gains may be smaller.
+
+The screen uses two blocks with fresh plain, DSpark k=3 and DSpark k=7 deployments. The confirmation uses five independent blocks with frozen screen selections. Preserve same-node plain pairing if a block needs multiple allocations. Keep restricted prompts and raw decoded captures on Clariden. Historical December 1 jobs remain independent of this campaign.
+
+## Clariden launch
+
+Use a source archive on `/iopsstor` with `REVISION`, `SOURCE_BRANCH`, and `SOURCE_MANIFEST` as in the k-grid runner. For timed jobs, include `SHARED_REVISION` with the original commit for the shared client and matrix. The local source commit pins the integrated code. The archive needs `src/`, this directory, the k-grid runner, `workloads/smoke.jsonl`, and `experiments/smoke-70b/experiment.yaml`.
+
+```bash
+export PYTHONPATH=src
+runner=experiments/system-70b/dspark-paired/run-paired.py
+submit=experiments/system-70b/dspark-paired/submit.sh
+py=~/venvs/apertus-bench/bin/python
+"$py" "$runner" prepare --campaign "$SMOKE" --preflight "$PREFLIGHT"
+"$submit" "$SMOKE" smoke
+# Once the smoke allocation passes:
+"$py" "$runner" prepare --campaign "$CAMPAIGN" --preflight "$PREFLIGHT" \
+  --corpus "$FROZEN" --native-smoke "$SMOKE/smoke"
+for block in 1 2; do
+  "$submit" "$CAMPAIGN" screen "$block"
+done
+# Once both screen blocks have completed and their artifacts are verified:
+"$py" -m apertus_bench.dspark_paired select --size 70b --root "$CAMPAIGN/screen" \
+  --out "$CAMPAIGN/selection.json"
+"$py" "$runner" project --campaign "$CAMPAIGN" --selection "$CAMPAIGN/selection.json" \
+  --output "$CAMPAIGN/confirmation-projection.json"
+# Set PARTS to recommended_partitions, which includes the independent plain restart.
+for block in 1 2 3 4 5; do
+  for part in $(seq 1 "$PARTS"); do
+    "$submit" "$CAMPAIGN" confirm "$block" "$part" "$PARTS" "$CAMPAIGN/selection.json"
+  done
+done
+```
+
+Each allocation starts the independent plain control and then the measured engines in the matrix order. Each deployment runs native mode validation and captures both modes twice on the project smoke set before timed cells. The correctness comparison applies the protocol margins to both capture pairs against independent plain and within-deployment controls. The raw captures, per-pair calibration reports and aggregate gates are under the corresponding block and partition. Each part has an independent plain timing arm on the same node as its corresponding DSpark arms.
+
+The raw campaign holds corpus and reference digests, pinned runtime rechecks, exact commands, engine logs, client requests and metric snapshots, and launch and GPU logs by allocation. Record Slurm accounting including GPU time for all jobs before publishing the aggregate results.
+
+After both stages, run the shared `report` command on `$CAMPAIGN/confirm` with the frozen selection and save `$CAMPAIGN/confirmation-report.json`. From Clariden, run `archive.py --smoke "$SMOKE" --campaign "$CAMPAIGN" --archive "$RAW_ARCHIVE" --shareable "$AGGREGATE_ARCHIVE"`, passing each source archive with `--source TAR_FILE`. Use a new raw archive directory under `/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive`. The raw copy excludes JIT caches and verifies the per-allocation hashes. The shareable copy includes aggregate results and provenance. Both contain accounting for the submitted jobs and an archive checksum manifest.
+
+`drive.py` advances these stages on the Clariden login node. Pass the smoke root and job ID, the frozen corpus, the new campaign and archive paths, and the source archives. It checks Slurm and the run artifacts, polls at most once per 60 seconds by default, and exits after 48 hours if the stages are still waiting. Set `--wait-hours` to change that bound. Rerunning it with the same configuration reuses recorded job IDs. Submission receipts are stored beside each launch script. After a submission cap rejection, the next attempt checks the active queue and accounting for the unique launch tag or submit command before sending another request.
