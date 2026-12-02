@@ -216,8 +216,10 @@ def matrix(
         raise ValueError(f"{stage} block must be in 1..{BLOCKS[stage]}")
     if not 1 <= partition <= partitions:
         raise ValueError("partition must be in 1..partitions")
-    if stage == "confirm" and (not selection or selection.get("size") != size):
-        raise ValueError("confirmation requires the frozen selection for this size")
+    if stage == "confirm" and (
+        not selection or not selection.get("complete") or selection.get("size") != size
+    ):
+        raise ValueError("confirmation requires the complete frozen selection for this size")
     cells = stage_cells(stage, block)
     if partitions > 1:
         # Keep both modes for a shape together. Assign shapes to identical
@@ -228,7 +230,9 @@ def matrix(
     arms = [("plain", 0), *((arm, k) for arm in HEADS[size] for k in K_VALUES)]
     if stage == "smoke":
         arms = [("plain", 0), *((arm, 3) for arm in HEADS[size])]
-    rotation = (block + partition - 2) % len(arms)
+    if stage == "screen" and block == 2:
+        arms.reverse()
+    rotation = (partition - 1 + (block - 1 if stage == "confirm" else 0)) % len(arms)
     arms = arms[rotation:] + arms[:rotation]
     deployments = []
     for arm, k in arms:
@@ -321,7 +325,10 @@ def main() -> None:
         operation.add_argument("--root", type=Path, required=True)
         operation.add_argument("--out", type=Path, required=True)
         operation.add_argument("--size", choices=HEADS)
-        operation.add_argument("--selection", type=Path, required=name == "project")
+        operation.add_argument("--selection", type=Path, required=name != "select")
+        if name == "project":
+            operation.add_argument("--hour-budget", type=float, default=10.5)
+            operation.add_argument("--launch-overhead-seconds", type=float, default=1200)
     args = parser.parse_args()
     if args.command == "freeze":
         freeze(args)
