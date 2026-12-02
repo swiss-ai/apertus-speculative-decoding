@@ -23,5 +23,7 @@ printf '%q ' "$0" "${repo}" "${revision}" "${campaign}" "${out}" "$@" > "${out}/
 printf '\n' >> "${out}/slurm-command.txt"
 cp "${campaign}/environment.toml" "${out}/environment.toml"
 srun --nodes=1 --ntasks=1 --environment="${out}/environment.toml" \
-    env PYTHONPATH="${repo}/src" CAMPAIGN_REVISION="${revision}" \
-    python3 "${runner}" "${campaign}" "${out}" "$@"
+    env CAMPAIGN_REVISION="${revision}" bash -c '
+        export PYTHONPATH="$1/src:${PYTHONPATH:-}"
+        exec python3 "${@:2}"
+    ' bash "${repo}" "${runner}" "${campaign}" "${out}" "$@"

@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import shlex
@@ -117,6 +118,9 @@ def verify_runtime(campaign: Path, out: Path) -> dict:
     }
     if packages["vllm"] != RUNTIME["vllm_version"]:
         raise ValueError(f"unexpected vLLM version: {packages['vllm']}")
+    module = importlib.util.find_spec("vllm")
+    if module is None or not (module.origin or "").startswith("/workspace/vllm/vllm/"):
+        raise ValueError(f"vLLM must import from the overlaid container source: {module}")
     from apertus_bench.node_sweep import _dspark_sha256
 
     report = {
@@ -128,6 +132,7 @@ def verify_runtime(campaign: Path, out: Path) -> dict:
         "runtime_source_revision": RUNTIME["runtime_source_revision"],
         "campaign_revision": os.environ.get("CAMPAIGN_REVISION"),
         "packages": packages,
+        "vllm_origin": module.origin,
         "slurm_job_id": os.environ["SLURM_JOB_ID"],
         "node": socket.gethostname(),
     }
@@ -145,6 +150,43 @@ def gpu_for_block(block: int) -> dict[str, str]:
     if len(gpus) != 4 or any("GH200" not in gpu["name"] for gpu in gpus):
         raise RuntimeError(f"expected one four-GH200 node, got: {gpus}")
     return sorted(gpus, key=lambda gpu: int(gpu["index"]))[(block - 1) % len(gpus)]
+
+
+def gpu_memory_used(gpu: str) -> int:
+    return int(
+        subprocess.check_output(
+            ["nvidia-smi", "--id", gpu, "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=10,
+        ).strip()
+    )
+
+
+def check_teardown(out: Path, gpu: str, initial_mib: int) -> None:
+    started = time.monotonic()
+    samples = []
+    idle = 0
+    while time.monotonic() - started < 120:
+        used = gpu_memory_used(gpu)
+        samples.append({"seconds": time.monotonic() - started, "mib": used})
+        idle = idle + 1 if used <= initial_mib + 64 else 0
+        if idle == 2:
+            break
+        time.sleep(2)
+    write_json(
+        out / "teardown.json",
+        {
+            "gpu": gpu,
+            "passed": idle == 2,
+            "initial_mib": initial_mib,
+            "allowance_mib": 64,
+            "samples": samples,
+        },
+    )
+    if idle != 2:
+        raise RuntimeError(
+            f"GPU retained allocations after server teardown: {out / 'teardown.json'}"
+        )
 
 
 def serve_command(arm: str, k: int, port: int) -> list[str]:
@@ -208,6 +250,7 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
         "gpu": gpu,
     }
     write_json(out / "launch.json", receipt)
+    initial_gpu_mib = gpu_memory_used(gpu["uuid"])
     start = time.monotonic()
     with (out / "server.log").open("x") as log:
         process = subprocess.Popen(
@@ -244,9 +287,10 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
-            if process.returncode is not None:
-                with suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
+            # The API can finish before a worker in its process group frees GPU memory.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            check_teardown(out, gpu["uuid"], initial_gpu_mib)
 
 
 def tokenizer():
