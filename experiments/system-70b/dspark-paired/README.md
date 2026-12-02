@@ -26,9 +26,9 @@ done
 # Once both screen blocks have completed and their artifacts are verified:
 "$py" -m apertus_bench.dspark_paired select --size 70b --root "$CAMPAIGN/screen" \
   --out "$CAMPAIGN/selection.json"
-"$py" -m apertus_bench.dspark_paired project --size 70b --root "$CAMPAIGN/screen" \
-  --selection "$CAMPAIGN/selection.json" --out "$CAMPAIGN/confirmation-projection.json"
-# Set PARTS from the projection, allowing for the independent plain restart in each allocation.
+"$py" "$runner" project --campaign "$CAMPAIGN" --selection "$CAMPAIGN/selection.json" \
+  --output "$CAMPAIGN/confirmation-projection.json"
+# Set PARTS to recommended_partitions, which includes the independent plain restart.
 for block in 1 2 3 4 5; do
   for part in $(seq 1 "$PARTS"); do
     "$submit" "$CAMPAIGN" confirm "$block" "$part" "$PARTS" "$CAMPAIGN/selection.json"

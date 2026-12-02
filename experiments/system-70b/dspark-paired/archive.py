@@ -21,7 +21,8 @@ TERMINAL = {
 }
 SHAREABLE = {
     "allocation-status.json", "admitted-smoke.json", "artifact-manifest.json",
-    "client-command.json", "confirmation-projection.json", "confirmation-report.json",
+    "client-command.json", "confirmation-projection.json", "confirmation-projection-inputs.json",
+    "confirmation-report.json",
     "correctness.json", "correctness-protocol.yaml", "corpus-manifest.json", "environment.toml",
     "job.sh", "launch.txt", "matrix.json", "metadata.json", "preflight.json",
     "provenance.json", "runtime-recheck.json", "selection.json", "slurm.txt", "summary.json",

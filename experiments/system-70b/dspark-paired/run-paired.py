@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import re
 import runpy
@@ -23,7 +24,7 @@ import yaml
 
 from apertus_bench.client import StreamingChatClient
 from apertus_bench.correctness import GateTolerance, capture_greedy_outputs, run_correctness_gate
-from apertus_bench.dspark_paired import load_corpus, matrix
+from apertus_bench.dspark_paired import load_corpus, matrix, write_json
 from apertus_bench.node_sweep import _stop, _wait_ready, build_plan
 from apertus_bench.task_speed import controlled_spec
 from apertus_bench.workloads import load_prompts
@@ -437,6 +438,51 @@ def correctness(
     }
 
 
+def project(args: argparse.Namespace) -> None:
+    screen = args.campaign / "screen"
+    restart_seconds = []
+    measured_overhead_seconds = []
+    for path in sorted(screen.glob("block-*/partition-*/*/status.json")):
+        status = json.loads(path.read_text())
+        if status["state"] != "completed" or status.get("timing_exit_code", 0):
+            raise ValueError(f"screen deployment is incomplete: {path.parent}")
+        if path.parent.name == "plain-restart":
+            restart_seconds.append(status["elapsed_seconds"])
+        else:
+            summaries = [
+                json.loads(item.read_text())
+                for item in path.parent.glob("cells/*/summary.json")
+            ]
+            if not summaries or not all(summary["valid"] for summary in summaries):
+                raise ValueError(f"screen measurements are invalid: {path.parent}")
+            wall = sum(summary["full_cell_wall_seconds"] for summary in summaries)
+            measured_overhead_seconds.append(max(0, status["elapsed_seconds"] - wall))
+    if not restart_seconds or not measured_overhead_seconds:
+        raise ValueError("screen allocation timings are required for confirmation")
+    # Allow 25% above the slowest observed startup and control times. The 90-minute
+    # buffer below absorbs runtime rechecks, finishing work and timing uncertainty.
+    restart_reserve = max(1200, math.ceil(1.25 * max(restart_seconds)))
+    launch_reserve = max(1200, math.ceil(1.25 * max(measured_overhead_seconds)))
+    budget = 10.5 - restart_reserve / 3600
+    command = [
+        sys.executable, "-m", "apertus_bench.dspark_paired", "project", "--size", "70b",
+        "--root", str(screen), "--selection", str(args.selection), "--out", str(args.output),
+        "--hour-budget", str(budget), "--launch-overhead-seconds", str(launch_reserve),
+    ]
+    write_json(
+        args.output.with_name(f"{args.output.stem}-inputs.json"),
+        {
+            "argv": command,
+            "plain_restart_seconds": restart_seconds,
+            "measured_non_cell_seconds": measured_overhead_seconds,
+            "plain_restart_reserve_seconds": restart_reserve,
+            "launch_overhead_seconds": launch_reserve,
+            "hour_budget_excluding_plain_restart": budget,
+        },
+    )
+    subprocess.run(command, check=True)
+
+
 async def run(args: argparse.Namespace) -> None:
     root, out = args.campaign, args.output
     stages = deployments(args)
@@ -518,6 +564,10 @@ def main() -> None:
     prep.add_argument("--preflight", required=True, type=Path)
     prep.add_argument("--corpus", type=Path)
     prep.add_argument("--native-smoke", type=Path)
+    plan = commands.add_parser("project")
+    plan.add_argument("--campaign", required=True, type=Path)
+    plan.add_argument("--selection", required=True, type=Path)
+    plan.add_argument("--output", required=True, type=Path)
     for stage in ("smoke", "screen", "confirm"):
         job = commands.add_parser(stage)
         job.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
@@ -531,6 +581,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args)
+    elif args.command == "project":
+        project(args)
     elif getattr(args, "validate_only", False):
         deployments(args)
     else:
