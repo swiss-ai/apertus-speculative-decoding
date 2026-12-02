@@ -19,7 +19,6 @@ from typing import Any
 
 import yaml
 
-from .load import parse_load_sample
 from .workloads import file_sha256
 
 CLASSES = ("id", "near-id", "ood-task", "ood-language")
@@ -436,6 +435,8 @@ def traffic_guard(
     tokens (``completion_tokens`` known); fewer finished requests than sent, or a
     counter that goes down (engine restart), always invalidate the cell.
     """
+    from .load import parse_load_sample
+
     first, last = parse_load_sample(before, model), parse_load_sample(after, model)
     detail = {"before": first, "after": last, "requests": requests}
     busy = (first.get("running") or 0) + (first.get("waiting") or 0)
