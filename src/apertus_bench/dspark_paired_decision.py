@@ -233,24 +233,38 @@ def summarize(report: dict, gates: dict) -> dict:
 
 def chart(reports: list[dict], path: Path) -> None:
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
 
     colors = {"think-on": "#176b70", "think-off": "#a14c23"}
     fig, axes = plt.subplots(1, 2, figsize=(12, 6.2), layout="constrained", sharex=True)
     for ax, report in zip(axes, reports, strict=True):
         size = report["size"]
-        rows = [r for r in report["comparisons"] if r["denominator"] == "plain"]
+        rows = [
+            r
+            for r in report["comparisons"]
+            if r["denominator"] == "plain" or r["concurrency"] == 32
+        ]
         ax.axvline(1.0, color="#3e464e", lw=1)
         ax.axvline(1.10, color="#727981", lw=0.9, ls=":")
         labels = []
         for index, row in enumerate(rows):
             mode, arm = row["mode"], row["numerator"].removeprefix("think-")
-            labels.append(f"Mode {mode} · head {arm} · C={row['concurrency']}")
+            direct = row["denominator"] != "plain"
+            label = f"Mode {mode} · head {arm} · C={row['concurrency']}"
+            if direct:
+                label = "Mode off · off head / on head · C=32"
+                ax.axhline(index - 0.5, color="#c7ccd0", lw=0.7)
+            labels.append(label)
             if row["effects"]:
                 low, high = row["interval_95"]
-                color = colors[row["numerator"]]
+                color = "#694d88" if direct else colors[row["numerator"]]
                 ax.plot([low, high], [index, index], color=color, lw=1.8)
                 ax.scatter(
-                    row["effects"], [index] * len(row["effects"]), s=14, color=color, alpha=0.4
+                    row["effects"],
+                    [index + (block - 2) * 0.046 for block in range(5)],
+                    s=14,
+                    color=color,
+                    alpha=0.55,
                 )
                 ax.scatter(row["median"], index, marker="D", color=color, s=36)
             else:
@@ -266,18 +280,18 @@ def chart(reports: list[dict], path: Path) -> None:
         ax.invert_yaxis()
         ax.set_xscale("log", base=2)
         ax.set_title("8B TP1 · six slices" if size == "8b" else "70B TP4 · math and code")
-        ax.set_xlabel("Output tokens/s relative to matched plain")
+        ax.set_xlabel("Paired output throughput ratio")
         ax.grid(axis="x", color="#e1e5e8", linewidth=0.65)
         ax.spines[["right", "top", "left"]].set_visible(False)
         ax.tick_params(axis="y", length=0)
     fig.suptitle("DSpark throughput across five deployment blocks", fontsize=15)
     fig.supxlabel(
-        "Points show individual blocks. Diamonds show medians. Lines span the 95% "
-        "deployment bootstrap interval.",
+        "Each head is paired with plain serving in the same request mode. "
+        "The last 8B row compares the two heads directly.\n"
+        "Points show blocks, diamonds show medians, and bars span the 95% deployment interval. "
+        "Vertical guides mark 1× and 1.10×.",
         fontsize=9,
     )
-    from matplotlib.ticker import FuncFormatter
-
     axes[0].xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}×"))
     fig.savefig(path, dpi=180)
     plt.close(fig)
