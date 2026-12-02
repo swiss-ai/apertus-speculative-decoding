@@ -22,6 +22,8 @@ In a follow-up 8B thinking-off k=7 trace, the first divergence on each of four p
 
 The ARM64 Dockerfile built from the staged snapshot with Podman 5.8.9. A shell inside that image verified the executable launcher and all four applied patches. The serving measurements above used the pinned CSCS runtime. [Build receipt](../../../results/release/dspark/portable-build-4083959)
 
+On the upstream nightly with the Swiss model PR, text-only 8B thinking-off at k=3 reproduced the loader error. The candidate fix allowed drafting on both deployments, with 1,734 of 2,010 proposals accepted (3.59 tokens/step). On the three-prompt greedy comparison, the first launch matched two of three and missed the 95% common-prefix threshold on the Python prompt. The restarted launch matched all three. Multimodal loading encountered a separate vision checkpoint mismatch. The cards continue to use the pinned Swiss AI release runtime. [Native GPU comparison and regression tests](../../../results/release/dspark/vllm/native-nightly)
+
 ## Meeting handoff
 
 - The [one-page runtime guide](runtime-guide.md) lists the pinned vLLM recipe, SGLang, the experimental local port, Transformers, LM Studio and native MLX. Each card contains its matching request and operating limits.
