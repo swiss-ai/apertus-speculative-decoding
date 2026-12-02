@@ -65,6 +65,22 @@ suffix (72) also observed. Length-stopped replies can lack a terminal EOS,
 and clipping can remove it. The observed role boundaries used system IDs
 61/62, developer 63/64, user 65/66 and assistant 67/68. [Target token contract](https://github.com/swiss-ai/apertus-speculative-decoding/blob/2f03e07d4ddac6fd3e7c2be9bfd24a52509ac5e9/targets/8b/contract.json)
 
+### Reconstructing 8B row relationships
+
+The audit independently joined two source examples across these stages. The
+trainer described the reconstruction method for both modes.
+
+| Relationship | Recorded evidence and reconstruction |
+| --- | --- |
+| Original Open-PerfectBlend row to conversation ID | `make_opb_shards.py` reads the pinned parquet files in sorted order, keeps conversations with at least two messages and a nonempty leading user turn, then shuffles with seed 0. `opb-NNNNNNN` reflects the resulting position. The original row can be recovered by rerunning the filter and shuffle and checking conversation text. |
+| Conversation to regenerated assistant turn | Each saved row has an `id` in the form `opb-NNNNNNN_genK`, a `primary_id` identifying the conversation, and the rendered `input_ids`. Each row represents one assistant turn. |
+| Regenerated row to prepared example | `val_rows.tsv` records the validation mapping. `val_ids.py` uses the fixed preparation order, which the trainer checked token by token. That order can also be used to reconstruct the full training-row map. |
+
+The release archive is awaiting the complete original-row and training-row
+tables. The audit verified the validation membership and reconstructed the
+prepared rows using the saved JSONL loss masks. The trainer extracted hidden
+states on the fly, without persisting them.
+
 ## 70B prepared data
 
 The audit read all 75 saved Arrow shards used in the 70B epoch-10 run. The
