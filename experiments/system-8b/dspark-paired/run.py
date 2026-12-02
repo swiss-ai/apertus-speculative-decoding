@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import importlib.metadata
 import json
@@ -12,6 +13,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -29,6 +31,7 @@ PROBE = (
     "and the rest for 7 francs each. What is its total profit in francs?"
 )
 ARMS = [("plain", 0), ("think-off", 3), ("think-on", 7), ("think-off", 7), ("think-on", 3)]
+CORPUS_SHA256 = "31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b"
 
 
 def write_json(path: Path, data: object) -> None:
@@ -179,7 +182,7 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
         port = listen.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     argv = serve_command(arm, k, port)
-    cache = out.parent / "cache" / f"{arm}-k{k}"
+    cache = out.parent / "cache" / out.name
     overrides = {
         "CUDA_VISIBLE_DEVICES": gpu["uuid"],
         "VLLM_CACHE_ROOT": str(cache / "vllm"),
@@ -351,16 +354,236 @@ def smoke(campaign: Path, out: Path) -> None:
     write_json(out / "smoke.json", {"passed": True, "gpu": gpu, "arms": ARMS})
 
 
+async def stream_check(url: str, out: Path) -> None:
+    from apertus_bench.client import StreamingChatClient
+    from apertus_bench.workloads import Prompt
+
+    results = []
+    async with StreamingChatClient(url, MODEL, None, timeout_seconds=180) as client:
+        for mode in MODES:
+            prompt = Prompt(
+                f"native-stream-{mode}",
+                "gsm8k",
+                [{"role": "user", "content": PROBE}],
+                1024,
+                {"enable_thinking": mode == "on"},
+            )
+            measurement = await client.request(
+                prompt, 0, temperature=0.7, top_p=0.8, top_k=20, seed=11,
+                max_tokens=1024, ignore_eos=False, store_output=True, skip_special_tokens=False,
+            )  # fmt: skip
+            text = measurement.reasoning_output or measurement.output or ""
+            results.append(
+                {
+                    "mode": mode,
+                    "passed": measurement.success and bool(measurement.completion_tokens),
+                    "has_reasoning": bool(measurement.reasoning_output)
+                    or (INNER in text and OUTER in text),
+                    "completion_tokens": measurement.completion_tokens,
+                    "finish_reason": measurement.finish_reason,
+                }
+            )
+            write_json(out / f"stream-{mode}-raw.json", measurement.to_dict())
+    write_json(out / "stream-check.json", results)
+    if not all(result["passed"] for result in results):
+        raise RuntimeError(f"sampled streaming probe failed: {out / 'stream-check.json'}")
+
+
+def capture(url: str, deployment_id: str, out: Path, prompts: list, modes: tuple, tok) -> dict:
+    import httpx
+
+    records = {}
+    capture_dir = out / "correctness-raw"
+    capture_dir.mkdir(mode=0o700)
+    with httpx.Client(timeout=180, trust_env=False) as client:
+        for mode in modes:
+            repeats = []
+            for repeat in (1, 2):
+                cases = []
+                for index, prompt in enumerate(prompts):
+                    response = client.post(
+                        url + "/v1/chat/completions",
+                        json={
+                            "model": MODEL,
+                            "messages": prompt.messages,
+                            "chat_template_kwargs": {"enable_thinking": mode == "on"},
+                            "temperature": 0,
+                            "top_p": 1,
+                            "seed": 1 + index,
+                            "max_tokens": 384,
+                            "return_token_ids": True,
+                            "skip_special_tokens": False,
+                        },
+                    )
+                    raw = response.json() if response.is_success else {"body": response.text}
+                    choice = (raw.get("choices") or [{}])[0]
+                    tokens = choice.get("token_ids")
+                    output = tok.decode(tokens, skip_special_tokens=False) if tokens else ""
+                    usage = raw.get("usage") or {}
+                    cases.append(
+                        {
+                            "prompt_id": prompt.id,
+                            "workload": prompt.workload,
+                            "response": raw,
+                            "measurement": {
+                                "success": bool(
+                                    response.is_success
+                                    and output
+                                    and usage.get("prompt_tokens")
+                                    and usage.get("completion_tokens")
+                                    and choice.get("finish_reason") in ("stop", "length")
+                                ),
+                                "completion_tokens": usage.get("completion_tokens"),
+                                "finish_reason": choice.get("finish_reason"),
+                                "output": output,
+                                "output_sha256": hashlib.sha256(output.encode()).hexdigest(),
+                            },
+                        }
+                    )
+                record = {
+                    "model": MODEL,
+                    "base_url": url,
+                    "deployment_id": deployment_id,
+                    "sampling": {"temperature": 0, "top_p": 1, "seed": 1, "mode": mode},
+                    "cases": cases,
+                }
+                write_json(capture_dir / f"{mode}-{repeat}.json", record)
+                repeats.append(record)
+            records[mode] = repeats
+    return records
+
+
+def correctness(captured: dict, block: int, partition: int) -> dict:
+    from apertus_bench.correctness import calibrate_gate, compare_captures
+
+    plain = captured[("plain", 0)]
+    restart = captured[("plain-restart", 0)]
+    controls = {}
+    for mode in MODES:
+        original, relaunched = plain[mode], restart[mode]
+        controls[mode] = [
+            compare_captures(*original),
+            compare_captures(*relaunched),
+            *(compare_captures(a, b) for a in original for b in relaunched),
+        ]
+    rows = []
+    for (arm, k), modes in captured.items():
+        if arm.startswith("plain"):
+            continue
+        for mode, repeats in modes.items():
+            repeated = compare_captures(*repeats)
+            control_ok = all(
+                row["comparable_cases"] == row["total_cases"] for row in controls[mode]
+            )
+            comparisons = [
+                calibrate_gate(compare_captures(a, b), controls[mode])
+                for a, b in zip(plain[mode], repeats, strict=True)
+            ]
+            rows.append(
+                {
+                    "block": block,
+                    "partition": partition,
+                    "arm": arm,
+                    "k": k,
+                    "mode": mode,
+                    "passed": control_ok and all(row["passed"] for row in comparisons),
+                    "deployment_id": repeats[0]["deployment_id"],
+                    "plain_deployment_id": plain[mode][0]["deployment_id"],
+                    "plain_restart_deployment_id": restart[mode][0]["deployment_id"],
+                    "within_deployment": repeated,
+                    "plain_control_succeeded": control_ok,
+                    "comparisons": comparisons,
+                }
+            )
+    return {"gates": rows, "plain_controls": controls}
+
+
+def benchmark(campaign: Path, out: Path, args: argparse.Namespace) -> None:
+    from apertus_bench.dspark_paired import SLICES, load_corpus, matrix
+
+    manifest, prompts, _ = load_corpus(args.corpus)
+    if manifest["corpus_sha256"] != CORPUS_SHA256:
+        raise ValueError("campaign corpus does not match its frozen digest")
+    selection = json.loads(args.selection.read_text()) if args.selection else None
+    deployments = matrix("8b", args.stage, args.block, selection, args.partition, args.partitions)
+    write_json(out / "matrix.json", deployments)
+    runtime = verify_runtime(campaign, out)
+    tok = tokenizer()
+    gpu = gpu_for_block(args.block)
+    correctness_prompts = [prompts[label][0] for label in SLICES]
+    modes = MODES if (args.block + args.partition) % 2 == 0 else MODES[::-1]
+    captured = {}
+    outcomes = []
+    restart = out / "plain-restart-k0"
+    with server(restart, gpu, "plain", 0) as (url, identifier):
+        mode_check(url, restart, "plain", tok)
+        captured[("plain-restart", 0)] = capture(
+            url, identifier, restart, correctness_prompts, modes, tok
+        )
+    for entry in deployments:
+        arm, k = entry["arm"], entry["k"]
+        deployment = out / f"{arm}-k{k}"
+        print(f"{args.stage} block={args.block} partition={args.partition} {arm} k={k}", flush=True)
+        with server(deployment, gpu, arm, k) as (url, identifier):
+            mode_check(url, deployment, arm, tok)
+            asyncio.run(stream_check(url, deployment))
+            captured[(arm, k)] = capture(
+                url, identifier, deployment, correctness_prompts, modes, tok
+            )
+            metadata = {
+                "target_model": RUNTIME["target_model"],
+                "target_revision": RUNTIME["target_revision"],
+                "target_tensor_parallel_size": "1",
+                "node": runtime["node"],
+                "physical_gpu": gpu["uuid"],
+                "gpu_index": gpu["index"],
+                "slurm_job_id": runtime["slurm_job_id"],
+                "deployment_id": identifier,
+                "container_image": RUNTIME["image"],
+                "container_image_sha256": RUNTIME["image_sha256"],
+                "native_reasoning_parser": "false",
+            }
+            if arm != "plain":
+                metadata["checkpoint_sha256"] = runtime["checkpoint_sha256"][arm]
+            argv = [
+                sys.executable, "-m", "apertus_bench.dspark_paired", "run",
+                "--size", "8b", "--stage", args.stage, "--block", str(args.block),
+                "--partition", str(args.partition), "--partitions", str(args.partitions),
+                "--arm", arm, "--k", str(k), "--corpus", str(args.corpus),
+                "--base-url", url, "--model", MODEL, "--out", str(deployment),
+            ]  # fmt: skip
+            if args.selection:
+                argv += ["--selection", str(args.selection)]
+            for key, value in metadata.items():
+                argv += ["--metadata", f"{key}={value}"]
+            timing = subprocess.run(argv, cwd=HERE.parents[2], check=False)
+            outcomes.append({"deployment_id": identifier, "timing_exit_code": timing.returncode})
+    write_json(out / "correctness.json", correctness(captured, args.block, args.partition))
+    complete = all(outcome["timing_exit_code"] == 0 for outcome in outcomes)
+    write_json(out / "block-status.json", {"complete": complete, "outcomes": outcomes})
+    if not complete:
+        raise SystemExit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("campaign", type=lambda path: Path(path).resolve())
     parser.add_argument("out", type=lambda path: Path(path).resolve())
-    parser.add_argument("stage", choices=("prepare", "smoke"))
+    parser.add_argument("stage", choices=("prepare", "smoke", "screen", "confirm"))
+    parser.add_argument("--block", type=int, default=1)
+    parser.add_argument("--partition", type=int, default=1)
+    parser.add_argument("--partitions", type=int, default=1)
+    parser.add_argument("--selection", type=Path)
+    parser.add_argument("--corpus", type=Path)
     args = parser.parse_args()
     if args.stage == "prepare":
         prepare(args.campaign)
-    else:
+    elif args.stage == "smoke":
         smoke(args.campaign, args.out)
+    else:
+        if args.corpus is None:
+            parser.error("measurement stages require --corpus")
+        benchmark(args.campaign, args.out, args)
 
 
 if __name__ == "__main__":
