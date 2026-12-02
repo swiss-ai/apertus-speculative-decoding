@@ -69,11 +69,12 @@ prepare() {
 }
 
 run() {
-    local name="$1" status=0 mount
+    local name="$1" overlay="$2" status=0 mount
+    shift 2
     local volumes=(-v /capstor:/capstor:ro -v "${recipe}:${recipe}:ro" -v "${output}:${output}")
     while IFS= read -r mount; do
         volumes+=(-v "${mount}")
-    done < "${output}/${name}.mounts"
+    done < "${output}/${overlay}.mounts"
 
     local command=("${pc[@]}" run --pull=never --network=none --cgroups=disabled --rm \
         --entrypoint bash --device nvidia.com/gpu=0 \
@@ -92,11 +93,11 @@ print("vllm", vllm.__version__)
 from vllm.model_executor.models.apertus_mm import Apertus1p5ForConditionalGeneration
 print(Apertus1p5ForConditionalGeneration.__name__)
 PY
-        exec python3 "$1" "$2" "$3" --k 3
-    ' bash "${recipe}/check-apertus-dspark.py" "${target}" "${draft}")
+        exec python3 "$@"
+    ' bash "${recipe}/check-apertus-dspark.py" "${target}" "${draft}" --k 3 "$@")
     printf '%q ' "${command[@]}" > "${output}/${name}.command"
     printf '\n' >> "${output}/${name}.command"
-    echo "Running ${name} with the frozen 8B thinking-off checkpoint at k=3"
+    echo "Running ${name} on the frozen 8B target"
     "${command[@]}" > "${output}/${name}.log" 2>&1 || status=$?
     printf '%s\n' "${status}" > "${output}/${name}.exit"
     return "${status}"
@@ -104,5 +105,8 @@ PY
 
 prepare model-pr
 prepare loader-patch
-run model-pr || true
-run loader-patch
+run model-pr model-pr || true
+run loader-patch loader-patch --capture-dir "${output}/loader-patch"
+run loader-patch-restart loader-patch --capture-dir "${output}/loader-patch-restart"
+run plain loader-patch --plain --capture-dir "${output}/plain"
+run plain-restart loader-patch --plain --capture-dir "${output}/plain-restart"
