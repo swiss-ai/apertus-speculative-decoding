@@ -33,3 +33,12 @@ Use two greedy captures per deployment plus independently restarted plain contro
 ## Archival
 
 Archive shareable measurements, decisions and provenance on the respective campaign branches. Record all Slurm allocations, including failed attempts, in GPU-hours using the resources allocated by Slurm. Keep restricted inputs, gold answers and decoded captures in the original Clariden run directory. Historical runs have different design and request-mode controls and appear only as context. They contribute zero blocks to the new estimates.
+
+Generate both grouped decision records and the side-by-side figure from the shareable confirmation reports. Pass the correctness file for every confirmation block and partition belonging to the corresponding report. The command checks the corpus identities and joins greedy controls to individual deployment IDs. The JSON includes block effects and reasons for each verdict.
+
+```bash
+PYTHONPATH=src python -m apertus_bench.dspark_paired_decision \
+  --report-8b "$EIGHT"/confirmation-report.json --gates-8b "$EIGHT"/confirm/block-*/partition-*/correctness.json \
+  --report-70b "$SEVENTY"/confirmation-report.json --gates-70b "$SEVENTY"/confirm/block-*/partition-*/correctness.json \
+  --out "$REPORT"
+```
