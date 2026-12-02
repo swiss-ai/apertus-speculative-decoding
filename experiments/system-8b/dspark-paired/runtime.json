@@ -1,0 +1,53 @@
+{
+  "image": "/capstor/store/cscs/swissai/infra01/container-images/ci/vllm_apertus_1.5_release-arm64.sqsh",
+  "image_sha256": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+  "vllm_version": "0.23.1rc1.dev1029+ga601a9d99.precompiled",
+  "runtime_source_revision": "2b85e5e0ced17720d251b77154e4eb7bf8cafd80",
+  "runtime_source": "/iopsstor/scratch/cscs/faruk_zahiragic/dsr-vllm-2b85e5e0",
+  "runtime_overlays": {
+    "workspace/vllm/vllm/v1/spec_decode/llm_base_proposer.py": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc",
+    "workspace/vllm/vllm/model_executor/models/interfaces.py": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70",
+    "workspace/vllm/vllm/v1/worker/gpu/spec_decode/dspark/utils.py": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312",
+    "workspace/vllm/vllm/transformers_utils/configs/speculators/algos.py": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96"
+  },
+  "runtime_patches": {
+    "vllm-apertus-image-token.patch": "3f4e41d37cfa187836229aafcd628766671de19ed89c006369ba7ae390587bc5",
+    "vllm-apertus-eagle3-aux-layers.patch": "78938e9fb90a722ad420eddfd009b7ca8992d3299bd025dacf06688b8c02c043",
+    "vllm-apertus-dspark-mrv2-inner.patch": "4ac3cd8c3f74207ec702fa7ddf17a6b1f958db738677f9260dbf02b4b0e64938",
+    "vllm-apertus-dspark-anchor-layout.patch": "3a8e5f9ec29db465056343328b9547dc4ef7668c6853dd8eaee5fb04220ac9d6"
+  },
+  "target_model": "swiss-ai/Apertus-v1.5-8B",
+  "target": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-8B",
+  "target_revision": "a411d838600baf0e3635a3daf66fb7c55fc97bb6",
+  "target_files": {
+    "chat_template.jinja": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
+    "config.json": "391963f8b992c8445f68123306c8fb4aff1df62ddb5477989efd5cd2d491b686",
+    "generation_config.json": "9131f56adebe0d591ba8ddc2d18d18edaf762a1ebce6750b24319c86b1d7d6d5",
+    "model-apertus-model-00001-of-00004.safetensors": "60d31e2d767d389ba990972a21cd0524e18c1ed39b65fcc727285db613ea81dc",
+    "model-apertus-model-00002-of-00004.safetensors": "8a0ae0ba1c37a5571276f042085c8f782b6f02c68a888acf1ae35c33b8253bd9",
+    "model-apertus-model-00003-of-00004.safetensors": "17f4ce43b67eacee899b6f23664d6b457259b2fbc89f5561cd69831d34a412c0",
+    "model-apertus-model-00004-of-00004.safetensors": "40bf7c8ba48bfe6748b6cf796bfe65cea0115fe74d0aa38ad5fcdb6af2cf3e0d",
+    "model-vision_tokenizer-model.safetensors": "0f358b3c908d216172675cd57184ff6ce310705e385fedfd31c6f34e8197f9c8",
+    "model-wavtokenizer-model.safetensors": "b2632390709c3cb1319d1a0c1387d5364587b8a78a00efa2e93f15185ae82c02",
+    "model.safetensors.index.json": "d7277f7abd8d669b6711987f41c90acffadf3a36e8589d7b9172275220836818",
+    "special_tokens_map.json": "358c249e2fb29060c6b73157d428853b0c48710deffc8ee670ab1013880946c9",
+    "tokenizer.json": "1f2f6198ea5789e5a90ec7c5ec5cf0d5242cf5b8de007105537c91d777581582",
+    "tokenizer_config.json": "43cdc9d1f25c45ae88cd4ee6509ec63a8088a19af1dc7300d13b874a626de871"
+  },
+  "heads": {
+    "think-off": {
+      "path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-off_2026-10-04_epoch10_final",
+      "files": {
+        "config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+        "model.safetensors": "002d1167be0cd49f0e3ecb04bb0978552936f04567d0ab7c7f5f2180b03eb56a"
+      }
+    },
+    "think-on": {
+      "path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/DSpark_Apertus_1.5_8B/dspark_apertus15-8b_open-perfectblend_thinking-on_2026-10-10_epoch10_final",
+      "files": {
+        "config.json": "7da65275c084673689a3afd1c36f4f131c9aa64f6959caf53ff95c1d733b3498",
+        "model.safetensors": "6ab24c2c3cd2a0b712cb3cf9f3d4adfebdf9b0c24c60f7a9fe4fcc8f23a8ed4b"
+      }
+    }
+  }
+}
