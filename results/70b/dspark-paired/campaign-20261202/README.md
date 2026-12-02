@@ -4,15 +4,23 @@ The study compares the epoch-10 thinking-off head with independently served plai
 
 ## Native-template smoke
 
-The initial allocation proved that the plain endpoint rendered two distinct 83-token prompt sequences with the pinned native template. The synthetic arithmetic probe produced 147 output tokens with thinking off and 419 with thinking on. Both requests stopped naturally, returned the expected answer, and reported exact token usage. The thinking-on result contained a reasoning segment. These are smoke observations.
+The plain and k=3 endpoints both rendered two distinct 83-token prompt sequences with the pinned native template. Each endpoint's synthetic arithmetic probe produced 147 output tokens with thinking off and 419 with thinking on. The requests stopped naturally, returned the expected answer, and reported exact token usage. The thinking-on results contained a reasoning segment. [Native admission record](admitted-smoke.json)
 
 | Job | Stage | Account | Node | State | Allocated GPU-hours |
 |---|---|---|---|---|---:|
 | 4088643 | Native smoke, first attempt | d_research_serving | nid007651 | Failed at k=3 startup | 1.070 |
-| 4088841 | Native smoke retry | d_research_serving | Pending at submission | Submitted | Pending |
+| 4088841 | Native smoke retry | d_research_serving | nid007653 | Passed | 1.480 |
 
-Two plain TP worker processes retained GPU allocations after the plain API exited in 4088643. The k=3 launch found only 17.86 GiB free on each affected GPU against a 76 GiB startup budget. The retry uses a bounded GPU memory drain check between engines and cleans up surviving processes from that deployment. The memory utilization settings and DSpark runtime pins carry over.
+Two plain TP worker processes retained GPU allocations after the plain API exited in 4088643. The k=3 launch found 17.86 GiB free on each affected GPU against a 76 GiB startup budget. The retry checked GPU memory after each engine and tracked processes from the deployment for cleanup. The plain and k=3 drains took 13.8 and 20.1 seconds respectively and passed with 2–3 MiB in use per GPU. Both attempts used the pinned DSpark runtime and 0.8 GPU memory utilization. The retry passed its target, head, and image digest recheck.
 
-The first smoke ran `d198fda1ca7fe5989c3830519a5d522bf8dab7da`. The retry runs `f9db7c0e155fa794c0b1b764983a6ed32b4953b5`. Timed-stage code is `76518c0954e7742952d80b6c7bf5cef2e2a76e82`, which integrates shared client and analysis source `12e86cbdb85c146795f20791c548d28f9e136337`. The frozen six-slice corpus SHA-256 is `31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b`.
+The first smoke ran `d198fda1ca7fe5989c3830519a5d522bf8dab7da`. The retry runs `f9db7c0e155fa794c0b1b764983a6ed32b4953b5`. Timed-stage code is `b704f9f975212bb99e4c6219063f61985d0918ca`, which integrates shared client and analysis source `12e86cbdb85c146795f20791c548d28f9e136337`. The frozen six-slice corpus SHA-256 is `31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b`.
 
-The controller admits timing after the retry completes both native mode checks, both GPU drain checks, and the runtime recheck. On Clariden, the controller log and preserved smoke attempts are under `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b`. The first attempt contributed zero timed cells. Its accounting covers 963 elapsed seconds on four allocated GPUs. The earlier k-grid jobs 4083894–4083897 and 4083971 belong to the historical comparison.
+The smoke stage used 2.550 allocated GPU-hours across both attempts. The earlier k-grid jobs 4083894–4083897 and 4083971 are historical comparisons.
+
+## Screen
+
+The controller admitted timing after 4088841 passed both native mode checks, both GPU drains, and its runtime recheck. It submitted screen blocks 1 and 2 as jobs 4089101 and 4089103 on the normal partition under `d_research_serving`. Each has an exclusive four-GH200 allocation and a 12-hour wall limit. Both were pending at the first queue check after submission.
+
+The original account reached its group node limit. At 12:12 CET, Slurm test-only submissions of the same job script estimated starts of 22:29 under `d_research_serving` and 18:42 under `infra01`. The previous 70B plain restart 4083971 used `infra01`. The scheduler accepted changing both pending screen jobs to `infra01` and retained their job IDs. Each launch receipt records the account change command and the active scheduler account.
+
+The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.follow-controller.out`.
