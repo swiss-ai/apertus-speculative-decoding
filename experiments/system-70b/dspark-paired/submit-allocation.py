@@ -32,7 +32,7 @@ def reconcile(launch: Path, tag: str, since: str) -> str | None:
     accepted = set()
     script = str(launch / "job.sh")
     active = subprocess.check_output(
-        ["squeue", "--me", "--noheader", "--format=%i|%k"], text=True,
+        ["squeue", "--me", "--noheader", "--format=%i|%k"], text=True, timeout=30,
     )
     for row in active.splitlines():
         ident, _, comment = row.partition("|")
@@ -43,7 +43,7 @@ def reconcile(launch: Path, tag: str, since: str) -> str | None:
             "sacct", "-X", "--noheader", "--parsable2", "--user", os.environ["USER"],
             "--starttime", since, "--format", "JobIDRaw,Comment,SubmitLine,StdOut",
         ],
-        text=True,
+        text=True, timeout=30,
     )
     for row in history.splitlines():
         ident, _, comment_and_command = row.partition("|")
@@ -65,6 +65,14 @@ def record(launch: Path, ident: str) -> None:
     print(f"job={ident}", flush=True)
 
 
+def check_scheduler(launch: Path, tag: str, since: str) -> str | None:
+    try:
+        return reconcile(launch, tag, since)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        print(f"scheduler receipt lookup will be retried for {tag}: {exc}", flush=True)
+        raise SystemExit(RECONCILE) from exc
+
+
 def submit(launch: Path, output: Path) -> None:
     launch_info = (launch / "launch.txt").read_text()
     if found := re.search(r"(?m)^job=(\d+)$", launch_info):
@@ -80,7 +88,7 @@ def submit(launch: Path, output: Path) -> None:
             if stdout.is_file() and (ident := receipt_id(stdout.read_text())):
                 record(launch, ident)
                 return
-        if ident := reconcile(launch, tag, since):
+        if ident := check_scheduler(launch, tag, since):
             record(launch, ident)
             return
         previous = attempts[-1]
@@ -102,8 +110,12 @@ def submit(launch: Path, output: Path) -> None:
     attempt.mkdir()
     command = ["sbatch", "--parsable", "--comment", tag, str(launch / "job.sh")]
     (attempt / "argv.json").write_text(json.dumps(command, indent=2) + "\n")
-    with (attempt / "stdout").open("wb") as stdout, (attempt / "stderr").open("wb") as stderr:
-        result = subprocess.run(command, stdout=stdout, stderr=stderr, check=False)
+    try:
+        with (attempt / "stdout").open("wb") as stdout, (attempt / "stderr").open("wb") as stderr:
+            result = subprocess.run(command, stdout=stdout, stderr=stderr, check=False, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        print(f"Slurm submit timed out. The receipt is available for {tag}", flush=True)
+        raise SystemExit(RECONCILE) from exc
     (attempt / "returncode").write_text(str(result.returncode) + "\n")
     if result.returncode == 0:
         ident = receipt_id((attempt / "stdout").read_text())
@@ -114,7 +126,7 @@ def submit(launch: Path, output: Path) -> None:
     if can_retry(message):
         print(f"temporary submission limit for {tag}: {message}", flush=True)
         raise SystemExit(TEMPFAIL)
-    if ident := reconcile(launch, tag, since):
+    if ident := check_scheduler(launch, tag, since):
         record(launch, ident)
         return
     raise RuntimeError(f"submission outcome requires review: {attempt}: {message}")

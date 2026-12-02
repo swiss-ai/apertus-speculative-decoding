@@ -22,6 +22,10 @@ ALL_TERMINAL = {
 }
 
 
+class WaitWindowExpired(TimeoutError):
+    pass
+
+
 class Deadline:
     def __init__(self, hours: float, poll: float) -> None:
         self.deadline = time.monotonic() + hours * 3600
@@ -30,7 +34,7 @@ class Deadline:
     def remaining(self) -> float:
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
-            raise TimeoutError("controller wait budget reached; existing allocations remain active")
+            raise WaitWindowExpired("controller wait window ended; allocations remain active")
         return remaining
 
     def wait(self) -> None:
@@ -176,13 +180,21 @@ def main() -> None:
     parser.add_argument("--smoke-job", required=True)
     parser.add_argument("--wait-hours", type=float, default=48)
     parser.add_argument("--poll-seconds", type=float, default=60)
+    parser.add_argument("--follow", action="store_true", help="resume after each queue wait window")
     args = parser.parse_args()
     if not args.smoke_job.isdigit() or not (0 < args.poll_seconds <= 60 and args.wait_hours > 0):
         raise ValueError("provide a numeric smoke job, positive wait, and poll of up to 60 seconds")
     args.selection = args.campaign / "selection.json"
     with args.campaign.with_suffix(".controller.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        drive(args, Deadline(args.wait_hours, args.poll_seconds))
+        while True:
+            try:
+                drive(args, Deadline(args.wait_hours, args.poll_seconds))
+                return
+            except WaitWindowExpired:
+                if not args.follow:
+                    raise
+                print("wait window ended; resuming from existing launch receipts", flush=True)
 
 
 if __name__ == "__main__":
