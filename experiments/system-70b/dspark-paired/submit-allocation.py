@@ -72,7 +72,7 @@ def submit(launch: Path, output: Path) -> None:
         return
     label = hashlib.sha256(str(launch).encode()).hexdigest()[:20]
     tag = f"dspark-paired-70b-{label}"
-    attempts = sorted(launch.glob("submission-*"))
+    attempts = sorted(path for path in launch.glob("submission-[0-9]*") if path.is_dir())
     if attempts:
         since = (launch / "submission-start.txt").read_text().strip()
         for attempt in attempts:

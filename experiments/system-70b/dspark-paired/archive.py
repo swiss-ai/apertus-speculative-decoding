@@ -20,7 +20,7 @@ TERMINAL = {
     "OUT_OF_MEMORY", "PREEMPTED", "REVOKED", "TIMEOUT",
 }
 SHAREABLE = {
-    "allocation-status.json", "admitted-smoke.json", "artifact-manifest.json",
+    "allocation-status.json", "admitted-smoke.json", "artifact-manifest.json", "cleanup.json",
     "client-command.json", "confirmation-projection.json", "confirmation-projection-inputs.json",
     "confirmation-report.json",
     "correctness.json", "correctness-protocol.yaml", "corpus-manifest.json", "environment.toml",
@@ -136,25 +136,30 @@ def manifest(path: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", required=True, type=lambda path: Path(path).resolve())
+    parser.add_argument("--failed-smoke", action="append", default=[], type=Path)
     parser.add_argument("--campaign", required=True, type=lambda path: Path(path).resolve())
     parser.add_argument("--archive", required=True, type=lambda path: Path(path).resolve())
     parser.add_argument("--shareable", required=True, type=lambda path: Path(path).resolve())
     parser.add_argument("--source", action="append", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
     sources = args.source or []
+    roots = [
+        (args.smoke, "smoke"), (args.campaign, "campaign"),
+        *((path.resolve(), f"failed-smoke-{i}") for i, path in enumerate(args.failed_smoke, 1)),
+    ]
     if args.shareable.is_relative_to(args.archive) or args.archive.is_relative_to(args.shareable):
         raise ValueError("raw and shareable archives must have separate paths")
     for out in (args.archive, args.shareable):
         if out.exists():
             raise FileExistsError(out)
-        if any(out.is_relative_to(root) for root in (args.smoke, args.campaign)):
+        if any(out.is_relative_to(root) for root, _ in roots):
             raise ValueError("archive path must be outside the result tree")
     if len(set(path.name for path in sources)) != len(sources):
         raise ValueError("source archives must have distinct file names")
-    usage = accounting(jobs([args.smoke, args.campaign]))
+    usage = accounting(jobs([root for root, _ in roots]))
     args.archive.mkdir(mode=0o700)
     args.shareable.mkdir(mode=0o700)
-    for root, name in ((args.smoke, "smoke"), (args.campaign, "campaign")):
+    for root, name in roots:
         raw = args.archive / name
         archive_raw(root, raw)
         archive_shareable(raw, args.shareable / name)
@@ -162,7 +167,18 @@ def main() -> None:
         shutil.copy2(path, args.archive / path.name)
     for out in (args.archive, args.shareable):
         write_json(out / "slurm-accounting.json", usage)
-        manifest(out)
+    manifest(args.archive)
+    raw_manifest = args.archive / "archive-sha256.json"
+    shutil.copy2(raw_manifest, args.shareable / "raw-archive-sha256.json")
+    write_json(
+        args.shareable / "raw-archive-receipt.json",
+        {
+            "path": str(args.archive),
+            "manifest": str(raw_manifest),
+            "sha256": file_sha256(raw_manifest),
+        },
+    )
+    manifest(args.shareable)
     print(f"archived {len(usage['jobs'])} jobs and {usage['allocated_gpu_hours']:.3f} GPU-hours")
 
 
