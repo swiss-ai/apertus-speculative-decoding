@@ -84,6 +84,8 @@ async def _execute_requests(
     generation: GenerationSettings,
     *,
     store_output: bool,
+    increment_seed: bool = True,
+    skip_special_tokens: bool | None = None,
 ) -> list[RequestMeasurement]:
     queue: asyncio.Queue[int] = asyncio.Queue()
     for request_index in range(count):
@@ -106,10 +108,15 @@ async def _execute_requests(
                 top_k=generation.top_k,
                 min_p=generation.min_p,
                 reasoning_effort=generation.reasoning_effort,
-                seed=generation.seed + request_index,
+                seed=generation.seed + (request_index if increment_seed else 0),
                 max_tokens=generation.max_tokens,
                 ignore_eos=generation.ignore_eos,
                 store_output=store_output,
+                **(
+                    {"skip_special_tokens": skip_special_tokens}
+                    if skip_special_tokens is not None
+                    else {}
+                ),
             )
             async with result_lock:
                 results.append(measurement)
