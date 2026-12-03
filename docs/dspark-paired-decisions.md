@@ -44,3 +44,7 @@ PYTHONPATH=src python -m apertus_bench.dspark_paired_decision \
 ```
 
 For the recovered Clariden campaign, `experiments/dspark-paired/finalize-after-archive.sh` waits for the 8B archive receipt and the 70B shareable archive manifest. It reads the 8B controller's accepted confirmation blocks and the 70B campaign's confirmation blocks, then writes the decisions, figure, input hashes, command, and output checksums together. Run it with the 8B recovery controller directory, 70B campaign directory, 70B shareable archive directory, and destination directory, in that order.
+
+## December 2026 Clariden campaign
+
+The [8B run record](../results/8b/dspark-paired-20261202/README.md) and [70B run record](../results/70b/dspark-paired/campaign-20261202/README.md) track the independent allocations, smoke checks, and interrupted attempts. After both confirmation archives finish, the finalizer writes `decisions.json`, `dspark-paired-speedup.png`, input hashes, the producing command, and output checksums to `/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-comparison-20261202/results-b4c202f9c`. The parent directory contains the finalizer log and the source archive at revision `b4c202f9c84e87daa3603fb71226ea4646e8f893` (tarball SHA-256 `f6260551373ea1461ee7e94076dabf84ec1157c7a21c165746144beaa3a8400c`).
