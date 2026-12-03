@@ -42,3 +42,5 @@ PYTHONPATH=src python -m apertus_bench.dspark_paired_decision \
   --report-70b "$SEVENTY"/confirmation-report.json --gates-70b "$SEVENTY"/confirm/block-*/partition-*/correctness.json \
   --out "$REPORT"
 ```
+
+For the recovered Clariden campaign, `experiments/dspark-paired/finalize-after-archive.sh` waits for the 8B archive receipt and the 70B shareable archive manifest. It reads the 8B controller's accepted confirmation blocks and the 70B campaign's confirmation blocks, then writes the decisions, figure, input hashes, command, and output checksums together. Run it with the 8B recovery controller directory, 70B campaign directory, 70B shareable archive directory, and destination directory, in that order.
