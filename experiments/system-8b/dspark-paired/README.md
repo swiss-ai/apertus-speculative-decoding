@@ -34,4 +34,13 @@ Each partition has a dedicated plain restart on the allocated GPU before measure
 
 `supervise.sh` can follow a submitted smoke from a persistent Clariden shell. It submits the screen only after Slurm and the native mode check succeed. It then freezes the selected draft lengths, projects the partition count from the screen, and submits the five confirmation blocks. Its controller directory keeps the Slurm accounting, selection, projection and quantitative report. Use direct submission in place of the supervisor when recovering a failed attempt.
 
+Slurm preemption terminates these allocations because the launcher sets `--no-requeue`. After confirming an interrupted job is terminal, invoke `recover.py` with its job ID. It submits the same full logical block or partition from the original pinned checkout into a fresh directory. It preserves the interrupted attempt and refuses to submit a duplicate. Once the replacement completes, assemble an analysis view on project storage. It contains one complete successful attempt per block or partition and an accounting receipt for every attempt.
+
+```bash
+python3 "$RUNNER/recover.py" "$CAMPAIGN" screen submit "$INTERRUPTED_JOB_ID"
+python3 "$RUNNER/recover.py" "$CAMPAIGN" screen view "$CAMPAIGN/controller-recovery/screen"
+```
+
+Pass the recovered view to `select` and `project`, then resume confirmation using the original pinned launcher and the newly frozen selection. For interrupted confirmation, use `confirm` in the recovery commands and pass the recovered view to `report` with the original selection.
+
 After the jobs reach terminal states, `archive.py --raw "$CAMPAIGN" --out "$SHAREABLE"` builds a shareable mirror. It preserves original cell summaries and metadata, and gzip-compresses sanitized request rows and metric samples. `archive-receipt.json` records the cluster source, runtime and corpus manifests, launch receipts, and fresh Slurm accounting including failed attempts. `SHAREABLE-SHA256SUMS` verifies the mirror. The original stage checksum manifests identify the full cluster artifacts.
