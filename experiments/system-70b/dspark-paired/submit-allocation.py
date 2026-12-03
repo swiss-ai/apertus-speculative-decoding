@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -28,9 +28,8 @@ def can_retry(stderr: str) -> bool:
     return "qos" in text and any(reason in text for reason in expected)
 
 
-def reconcile(launch: Path, tag: str, since: str) -> str | None:
+def reconcile(tag: str, since: str) -> str | None:
     accepted = set()
-    script = str(launch / "job.sh")
     active = subprocess.check_output(
         ["squeue", "--me", "--noheader", "--format=%i|%k"], text=True, timeout=30,
     )
@@ -41,18 +40,13 @@ def reconcile(launch: Path, tag: str, since: str) -> str | None:
     history = subprocess.check_output(
         [
             "sacct", "-X", "--noheader", "--parsable2", "--user", os.environ["USER"],
-            "--starttime", since, "--format", "JobIDRaw,Comment,SubmitLine,StdOut",
+            "--starttime", since, "--format", "JobIDRaw,Comment,SubmitLine",
         ],
         text=True, timeout=30,
     )
     for row in history.splitlines():
-        ident, _, comment_and_command = row.partition("|")
-        comment, _, command_and_log = comment_and_command.partition("|")
-        command, _, log = command_and_log.rpartition("|")
-        if ident.isdigit() and (
-            tag == comment or tag in command.split() or log == str(launch / "job.out")
-            or script in command
-        ):
+        ident, comment, command = row.split("|", 2)
+        if ident.isdigit() and (tag == comment or tag in command.split()):
             accepted.add(ident)
     if len(accepted) > 1:
         raise ValueError(f"multiple Slurm jobs with launch tag {tag}: {sorted(accepted)}")
@@ -65,9 +59,9 @@ def record(launch: Path, ident: str) -> None:
     print(f"job={ident}", flush=True)
 
 
-def check_scheduler(launch: Path, tag: str, since: str) -> str | None:
+def check_scheduler(tag: str, since: str) -> str | None:
     try:
-        return reconcile(launch, tag, since)
+        return reconcile(tag, since)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
         print(f"scheduler receipt lookup will be retried for {tag}: {exc}", flush=True)
         raise SystemExit(RECONCILE) from exc
@@ -78,9 +72,15 @@ def submit(launch: Path, output: Path) -> None:
     if found := re.search(r"(?m)^job=(\d+)$", launch_info):
         print(f"job={found.group(1)}", flush=True)
         return
-    label = hashlib.sha256(str(launch).encode()).hexdigest()[:20]
-    tag = f"dspark-paired-70b-{label}"
     attempts = sorted(path for path in launch.glob("submission-[0-9]*") if path.is_dir())
+    tag_file = launch / "submission-tag.txt"
+    if not tag_file.exists():
+        if attempts:
+            raise ValueError(f"refusing to replace an existing submission tag in {launch}")
+        tag_file.write_text(f"dspark-paired-70b-{secrets.token_hex(10)}\n")
+    tag = tag_file.read_text().strip()
+    if not re.fullmatch(r"dspark-paired-70b-[0-9a-f]{20}", tag):
+        raise ValueError(f"invalid submission tag in {tag_file}")
     if attempts:
         since = (launch / "submission-start.txt").read_text().strip()
         for attempt in attempts:
@@ -88,7 +88,7 @@ def submit(launch: Path, output: Path) -> None:
             if stdout.is_file() and (ident := receipt_id(stdout.read_text())):
                 record(launch, ident)
                 return
-        if ident := check_scheduler(launch, tag, since):
+        if ident := check_scheduler(tag, since):
             record(launch, ident)
             return
         previous = attempts[-1]
@@ -126,7 +126,7 @@ def submit(launch: Path, output: Path) -> None:
     if can_retry(message):
         print(f"temporary submission limit for {tag}: {message}", flush=True)
         raise SystemExit(TEMPFAIL)
-    if ident := check_scheduler(launch, tag, since):
+    if ident := check_scheduler(tag, since):
         record(launch, ident)
         return
     raise RuntimeError(f"submission outcome requires review: {attempt}: {message}")

@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from apertus_bench.dspark_paired import BLOCKS, read_json
+from apertus_bench.dspark_paired import BLOCKS, read_json, write_json
 
 HERE = Path(__file__).resolve().parent
 RUNNER = HERE / "run-paired.py"
@@ -109,15 +109,99 @@ def submit(
         return match.group(1)
 
 
+def allocation_path(stage_name: str, block: int, part: int) -> Path:
+    return Path(stage_name) / f"block-{block}" / f"partition-{part}"
+
+
+def recorded_job(campaign: Path, relative: Path) -> str | None:
+    receipt = campaign / "launch" / relative / "launch.txt"
+    if not receipt.is_file():
+        return None
+    matches = re.findall(r"(?m)^job=([0-9]+)$", receipt.read_text())
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous job IDs in {receipt}")
+    return matches[0] if matches else None
+
+
+def preserve_preemption(campaign: Path, relative: Path, ident: str) -> None:
+    out = campaign / relative
+    launch = campaign / "launch" / relative
+    if recorded_job(campaign, relative) != ident:
+        raise ValueError(f"recorded job for {relative} differs from preempted job {ident}")
+    archived = campaign / "interrupted" / relative / f"job-{ident}"
+    archived_launch = campaign / "launch" / "interrupted" / relative / f"job-{ident}"
+    archived.mkdir(parents=True, exist_ok=True)
+    archived_launch.parent.mkdir(parents=True, exist_ok=True)
+    if archived_launch.exists():
+        raise FileExistsError(archived_launch)
+    if out.exists():
+        if (archived / "results").exists():
+            raise FileExistsError(archived / "results")
+        out.rename(archived / "results")
+    record = archived / "interrupted-attempt.json"
+    if not record.exists():
+        temporary = record.with_suffix(".tmp")
+        if temporary.exists():
+            temporary.unlink()
+        write_json(
+            temporary,
+            {
+                "job_id": ident,
+                "state": "PREEMPTED",
+                "original_launch": str(launch),
+                "original_results": str(out),
+                "preserved_launch": str(archived_launch),
+                "preserved_results": str(archived / "results") if (archived / "results").exists()
+                else None,
+            },
+        )
+        temporary.replace(record)
+    # Move the receipt last. A restarted controller will finish preservation before
+    # a fresh submission can acquire the canonical allocation path.
+    launch.rename(archived_launch)
+    print(f"preserved interrupted allocation {ident} at {archived}", flush=True)
+
+
 def stage(args: argparse.Namespace, name: str, count: int, deadline: Deadline) -> None:
-    ids, allocations = [], []
+    active = {}
     for block in range(1, BLOCKS[name] + 1):
         for part in range(1, count + 1):
-            ident = submit(args.campaign, name, block, part, count, args.selection, deadline)
-            ids.append(ident)
-            allocations.append(args.campaign / name / f"block-{block}" / f"partition-{part}")
-    wait_for(ids, name, deadline)
-    for allocation in allocations:
+            relative = allocation_path(name, block, part)
+            ident = recorded_job(args.campaign, relative) or submit(
+                args.campaign, name, block, part, count, args.selection, deadline,
+            )
+            if ident in active:
+                raise ValueError(f"Slurm job {ident} has multiple launch receipts")
+            active[ident] = (block, part)
+    previous = {}
+    while True:
+        deadline.remaining()
+        try:
+            current = allocation_state(list(active))
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+            print(f"{name} accounting lookup will be retried: {exc}", flush=True)
+            deadline.wait()
+            continue
+        if current != previous:
+            print(f"{name} Slurm states {current}", flush=True)
+            previous = current
+        for ident, state in current.items():
+            if name == "screen" and state == "PREEMPTED" and args.retry_preempted_screen:
+                block, part = active.pop(ident)
+                preserve_preemption(args.campaign, allocation_path(name, block, part), ident)
+                replacement = submit(
+                    args.campaign, name, block, part, count, args.selection, deadline,
+                )
+                if replacement == ident or replacement in active:
+                    raise ValueError(f"unexpected replacement Slurm job {replacement}")
+                active[replacement] = (block, part)
+            elif state in ALL_TERMINAL and state != "COMPLETED":
+                raise RuntimeError(f"{name} allocation {ident} needs review: {state}")
+        if all(current.get(ident) == "COMPLETED" for ident in active):
+            break
+        deadline.wait()
+    for block, part in active.values():
+        allocation = args.campaign / allocation_path(name, block, part)
         status = read_json(allocation / "allocation-status.json")
         if not status["timing_valid"] or not status["runtime_passed"]:
             raise RuntimeError(f"{name} has invalid measurements: {allocation}")
@@ -181,6 +265,10 @@ def main() -> None:
     parser.add_argument("--wait-hours", type=float, default=48)
     parser.add_argument("--poll-seconds", type=float, default=60)
     parser.add_argument("--follow", action="store_true", help="resume after each queue wait window")
+    parser.add_argument(
+        "--retry-preempted-screen", action="store_true",
+        help="preserve interrupted screens and submit complete replacement allocations",
+    )
     args = parser.parse_args()
     if not args.smoke_job.isdigit() or not (0 < args.poll_seconds <= 60 and args.wait_hours > 0):
         raise ValueError("provide a numeric smoke job, positive wait, and poll of up to 60 seconds")
