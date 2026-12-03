@@ -88,6 +88,10 @@ def archive_raw(root: Path, out: Path) -> None:
 
     shutil.copytree(root, out, ignore=exclude)
     for path in out.rglob("artifact-manifest.json"):
+        if "interrupted" in path.relative_to(out).parts:
+            # Slurm may have stopped the writer partway through a file. The
+            # raw archive manifest records the bytes that actually survived.
+            continue
         manifest = json.loads(path.read_text())
         for name, digest in manifest.items():
             if file_sha256(path.parent / name) != digest:
@@ -101,12 +105,14 @@ def archive_shareable(root: Path, out: Path) -> None:
         relative = path.relative_to(root)
         if "cache" in relative.parts:
             continue
+        if relative.parts[0] == "interrupted" and path.name != "interrupted-attempt.json":
+            continue
         dest = out / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, dest)
     for path in root.rglob("status.json"):
         relative = path.relative_to(root)
-        if "cache" in relative.parts:
+        if "cache" in relative.parts or "interrupted" in relative.parts:
             continue
         dest = out / relative
         status = json.loads(path.read_text())
@@ -114,7 +120,7 @@ def archive_shareable(root: Path, out: Path) -> None:
         write_json(dest, {key: value for key, value in status.items() if key != "error"})
     for path in root.rglob("native-smoke.json"):
         relative = path.relative_to(root)
-        if "cache" in relative.parts:
+        if "cache" in relative.parts or "interrupted" in relative.parts:
             continue
         dest = out / relative
         smoke = json.loads(path.read_text())
