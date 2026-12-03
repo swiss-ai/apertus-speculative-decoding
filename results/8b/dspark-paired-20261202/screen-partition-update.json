@@ -1,0 +1,39 @@
+{
+  "test_only_start_projections_cet": {
+    "normal_360_minutes": "2026-12-03T22:45:04+01:00",
+    "preemptable_360_minutes": "2026-12-03T16:47:06+01:00",
+    "preemptable_240_minutes": "2026-12-03T16:47:10+01:00"
+  },
+  "test_only_combined": "Clariden submission CLI rejected the comma-separated partition argument",
+  "initial_in_place_combined_estimate_cet": "2026-12-03T10:41:45+01:00",
+  "updates": [
+    {
+      "job_id": "4089519",
+      "command_receipt": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-1-part-1/partition-update-20261203.txt",
+      "command": "2026-12-03T10:28:59+01:00 scontrol update JobId=4089519 Partition=normal,preemptable",
+      "scheduler": {
+        "JobId": "4089519",
+        "QOS": "normal",
+        "JobState": "PENDING",
+        "Reason": "None",
+        "Requeue": "0",
+        "TimeLimit": "06:00:00",
+        "Partition": "normal,preemptable"
+      }
+    },
+    {
+      "job_id": "4089520",
+      "command_receipt": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-2-part-1/partition-update-20261203.txt",
+      "command": "2026-12-03T10:28:59+01:00 scontrol update JobId=4089520 Partition=normal,preemptable",
+      "scheduler": {
+        "JobId": "4089520",
+        "QOS": "normal",
+        "JobState": "PENDING",
+        "Reason": "QOSGrpNodeLimit",
+        "Requeue": "0",
+        "TimeLimit": "06:00:00",
+        "Partition": "normal,preemptable"
+      }
+    }
+  ]
+}
