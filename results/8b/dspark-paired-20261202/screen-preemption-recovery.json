@@ -1,0 +1,83 @@
+{
+  "jobs": {
+    "4089519": {
+      "logical_block": "block-1-part-1",
+      "interrupted_archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-1-part-1",
+      "recorded_partial_cells": 2,
+      "valid_partial_cells": 2,
+      "recovery_job": "4097108",
+      "recovery_archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089519/block-1-part-1",
+      "recovery_submit_command": "sbatch --parsable --account=infra01 --partition=normal --time=360 --job-name=paired8b-screen-b1p1-retry --output=/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089519/block-1-part-1/job.out /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303/experiments/system-8b/dspark-paired/run.sbatch /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303 16caa303e9b372b75e70cea6238df62a5cf7975b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089519/block-1-part-1 screen --block 1 --partition 1 --partitions 1 --corpus /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/corpus"
+    },
+    "4089520": {
+      "logical_block": "block-2-part-1",
+      "interrupted_archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/block-2-part-1",
+      "recorded_partial_cells": 19,
+      "valid_partial_cells": 19,
+      "recovery_job": "4097125",
+      "recovery_archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089520/block-2-part-1",
+      "recovery_submit_command": "sbatch --parsable --account=infra01 --partition=normal --time=360 --job-name=paired8b-screen-b2p1-retry --output=/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089520/block-2-part-1/job.out /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303/experiments/system-8b/dspark-paired/run.sbatch /iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-8b-20261202/code-16caa303 16caa303e9b372b75e70cea6238df62a5cf7975b /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202 /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/retry-4089520/block-2-part-1 screen --block 2 --partition 1 --partitions 1 --corpus /capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/corpus"
+    }
+  },
+  "interrupted_raw_checksums": {
+    "path": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/screen/initial/SHA256SUMS",
+    "sha256": "cf5bee584cc9156392bc823f1b55e42f353efbc894260bc7562f689fcf541726"
+  },
+  "allocated_gpu_hours_of_preempted_jobs": 1.5877777777777777,
+  "sacct": [
+    {
+      "JobIDRaw": "4089519",
+      "State": "PREEMPTED",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "624",
+      "AllocTRES": "billing=1,cpu=288,energy=500571,gres/gpu=4,mem=450G,node=1",
+      "NodeList": "nid006227",
+      "Account": "infra01",
+      "Partition": "preemptable",
+      "Start": "10:33:25",
+      "End": "10:43:49",
+      "allocated_gpu_hours": 0.6933333333333334
+    },
+    {
+      "JobIDRaw": "4089520",
+      "State": "PREEMPTED",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "805",
+      "AllocTRES": "billing=1,cpu=288,energy=671484,gres/gpu=4,mem=450G,node=1",
+      "NodeList": "nid006673",
+      "Account": "infra01",
+      "Partition": "preemptable",
+      "Start": "10:33:25",
+      "End": "10:46:50",
+      "allocated_gpu_hours": 0.8944444444444445
+    },
+    {
+      "JobIDRaw": "4097108",
+      "State": "PENDING",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "0",
+      "AllocTRES": "",
+      "NodeList": "None assigned",
+      "Account": "infra01",
+      "Partition": "normal",
+      "Start": "Unknown",
+      "End": "Unknown",
+      "allocated_gpu_hours": 0
+    },
+    {
+      "JobIDRaw": "4097125",
+      "State": "PENDING",
+      "ExitCode": "0:0",
+      "ElapsedRaw": "0",
+      "AllocTRES": "",
+      "NodeList": "None assigned",
+      "Account": "infra01",
+      "Partition": "normal",
+      "Start": "Unknown",
+      "End": "Unknown",
+      "allocated_gpu_hours": 0
+    }
+  ],
+  "recovery_controller": "/capstor/store/cscs/swissai/infra01/speculative-decoding/paired-dspark-8b-20261202/controller-recovered-screen",
+  "recovery_source_revision": "43bda7f3a1dcfabbb273ffadbd81103891d66706"
+}

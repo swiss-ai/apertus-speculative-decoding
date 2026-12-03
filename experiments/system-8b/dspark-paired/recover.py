@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -20,6 +21,10 @@ JOB = re.compile(r"([0-9]+)(?:;[a-zA-Z0-9_-]+)?")
 RECOVERABLE = {"PREEMPTED", "CANCELLED", "NODE_FAIL", "BOOT_FAIL", "TIMEOUT"}
 ACTIVE = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "SUSPENDED"}
 ACCOUNTING = "JobIDRaw,State,ExitCode,ElapsedRaw,AllocTRES,NodeList,Account,Partition,Start,End"
+
+
+class AccountingPending(RuntimeError):
+    """Slurm has accepted receipts its accounting service has not reported yet."""
 
 
 @dataclass(frozen=True)
@@ -61,7 +66,7 @@ def attempts(stage_dir: Path) -> tuple[list[Attempt], str]:
                 Attempt(paths.pop(identifier), identifier, row["State"].split()[0], row["ExitCode"])
             )
     if paths:
-        raise ValueError(f"missing Slurm accounting for jobs {', '.join(paths)}")
+        raise AccountingPending(f"missing Slurm accounting for jobs {', '.join(paths)}")
     return result, raw
 
 
@@ -197,6 +202,35 @@ def build_view(stage_dir: Path, out: Path) -> None:
     )
 
 
+def watch(stage_dir: Path, out: Path) -> None:
+    """Wait for every logical block and recover a confirmed preemption once."""
+    while True:
+        try:
+            jobs, _ = attempts(stage_dir)
+            groups = {}
+            for job in jobs:
+                groups.setdefault(job.path.name, []).append(job)
+            for name, group in groups.items():
+                if any(job.completed or job.state in ACTIVE for job in group):
+                    continue
+                if len(group) != 1 or group[0].state != "PREEMPTED":
+                    states = ", ".join(f"{job.job}={job.state}" for job in group)
+                    raise RuntimeError(f"{name} needs inspection after {states}")
+                with (stage_dir / "recovery.lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    submit(stage_dir, group[0].job)
+                break
+            else:
+                if all(any(job.completed for job in group) for group in groups.values()):
+                    build_view(stage_dir, out)
+                    return
+        except (AccountingPending, subprocess.CalledProcessError) as error:
+            if isinstance(error, subprocess.CalledProcessError) and error.cmd[0] != "sacct":
+                raise
+            print(error, flush=True)
+        time.sleep(30)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign", type=Path)
@@ -204,14 +238,17 @@ def main() -> None:
     action = parser.add_subparsers(dest="command", required=True)
     action.add_parser("submit").add_argument("job")
     action.add_parser("view").add_argument("out", type=Path)
+    action.add_parser("watch").add_argument("out", type=Path)
     args = parser.parse_args()
     stage_dir = args.campaign.resolve(strict=True) / args.stage
     if args.command == "submit":
         with (stage_dir / "recovery.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             submit(stage_dir, args.job)
-    else:
+    elif args.command == "view":
         build_view(stage_dir, args.out.resolve())
+    else:
+        watch(stage_dir, args.out.resolve())
 
 
 if __name__ == "__main__":
