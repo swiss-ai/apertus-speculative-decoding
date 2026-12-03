@@ -23,4 +23,10 @@ The controller admitted timing after 4088841 passed both native mode checks, bot
 
 The original account reached its group node limit. At 12:12 CET, Slurm test-only submissions of the same job script estimated starts of 22:29 under `d_research_serving` and 18:42 under `infra01`. The previous 70B plain restart 4083971 used `infra01`. The scheduler accepted changing both pending screen jobs to `infra01` and retained their job IDs. Each launch receipt records the account change command and the active scheduler account.
 
-The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.follow-controller.out`.
+On December 3, the normal partition's 350-node group limit was holding both allocations. Test-only submissions at 12 and 8 hours gave the same normal-queue estimate at 10:26 CET. A full-cap projection based on December 1 step rates for the same six slices gave 7.69 hours before engine startup and calibration. It includes timed and warmup requests in both modes and models one generated token per speculative step. The current jobs request 12 hours.
+
+At 10:27 CET, identical 12-hour test-only submissions projected starts at 22:44 on normal and 16:46 on preemptable. Slurm accepted combined `normal,preemptable` eligibility on both pending IDs. The jobs charge `infra01` and have scheduler requeue disabled. The original launch receipts record the exact update, and their sibling scheduler records preserve the before and after fields.
+
+The live controller uses `58a2be4eaa782851d94614b8648539ab776c64fc` and reconciled both original screen IDs. A Slurm-confirmed preemption triggers archival of the interrupted attempt and a full-block retry on normal, including the plain timing arm and calibration restart. The active results tree contains the accepted attempt for each block. Attempt-specific raw files and Slurm accounting enter the final archive.
+
+The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.preempt-controller.out`.
