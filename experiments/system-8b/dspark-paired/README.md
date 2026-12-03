@@ -43,4 +43,6 @@ python3 "$RUNNER/recover.py" "$CAMPAIGN" screen view "$CAMPAIGN/controller-recov
 
 Pass the recovered view to `select` and `project`, then resume confirmation using the original pinned launcher and the newly frozen selection. For interrupted confirmation, use `confirm` in the recovery commands and pass the recovered view to `report` with the original selection.
 
+`follow-recovery.sh` follows an interrupted screen from a persistent Clariden shell. It waits for the original controller to finish its accounting, follows any accepted replacement, and retries a confirmed preemption once on the normal partition. When the recovered screen is complete, it selects draft lengths, launches confirmation from the original benchmark checkout, and verifies the final archive. Other terminal failures stop the controller for inspection.
+
 After the jobs reach terminal states, `archive.py --raw "$CAMPAIGN" --out "$SHAREABLE"` builds a shareable mirror. It preserves original cell summaries and metadata, and gzip-compresses sanitized request rows and metric samples. `archive-receipt.json` records the cluster source, runtime and corpus manifests, launch receipts, and fresh Slurm accounting including failed attempts. `SHAREABLE-SHA256SUMS` verifies the mirror. The original stage checksum manifests identify the full cluster artifacts.

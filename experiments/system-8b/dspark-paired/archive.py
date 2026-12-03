@@ -16,8 +16,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 CONTROL_FILES = {
-    "accounting.tsv", "exit-code.txt", "gpu-hours.json", "projection.json", "report.json",
-    "revision.txt", "selected-attempts.json", "selection.json", "smoke-job-id.txt",
+    "accounting.tsv", "benchmark-revision.txt", "exit-code.txt", "gpu-hours.json",
+    "projection.json", "recovery-revision.txt", "report.json", "revision.txt",
+    "selected-attempts.json", "selection.json", "smoke-job-id.txt",
 }  # fmt: skip
 JOB_FILES = {
     "SHA256SUMS", "account-update.txt", "batch.txt", "block-status.json", "correctness.json",
