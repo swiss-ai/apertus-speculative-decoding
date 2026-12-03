@@ -24,7 +24,8 @@ SHAREABLE = {
     "client-command.json", "confirmation-projection.json", "confirmation-projection-inputs.json",
     "confirmation-report.json",
     "correctness.json", "correctness-protocol.yaml", "corpus-manifest.json", "environment.toml",
-    "job.sh", "launch.txt", "matrix.json", "metadata.json", "preflight.json",
+    "interrupted-attempt.json", "job.sh", "launch.txt", "matrix.json", "metadata.json",
+    "preflight.json", "submission-tag.txt",
     "provenance.json", "runtime-recheck.json", "selection.json", "slurm.txt", "summary.json",
     "timing.json",
 }
