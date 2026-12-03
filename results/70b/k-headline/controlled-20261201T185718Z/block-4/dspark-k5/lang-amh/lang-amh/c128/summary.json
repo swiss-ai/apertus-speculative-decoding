@@ -1,0 +1,94 @@
+{
+  "requests": {
+    "attempted": 256,
+    "successful": 256,
+    "failed": 0,
+    "success_rate": 1.0,
+    "requests_per_second": 4.690632284208669
+  },
+  "tokens": {
+    "prompt": 40344,
+    "completion": 120254,
+    "output_tokens_per_second": 2203.3878699423017,
+    "total_tokens_per_second": 2942.602201481812
+  },
+  "latency_ms": {
+    "e2e": {
+      "count": 256,
+      "mean": 25103.327740220266,
+      "p50": 26380.965832155198,
+      "p95": 31351.404422486667,
+      "p99": 32086.960382794496
+    },
+    "ttft": {
+      "count": 256,
+      "mean": 1111.0035550736939,
+      "p50": 648.3923114137724,
+      "p95": 2038.8275238219649,
+      "p99": 2070.2551544993185
+    },
+    "tpot": {
+      "count": 256,
+      "mean": 51.4981289996062,
+      "p50": 52.09205574365132,
+      "p95": 58.854421313078404,
+      "p99": 62.926851036076904
+    },
+    "stream_event_gap": {
+      "count": 40603,
+      "mean": 150.91656844883624,
+      "p50": 164.6228029858321,
+      "p95": 251.64314289577305,
+      "p99": 280.81484490539884
+    }
+  },
+  "wall_seconds": 54.57686394685879,
+  "speculative_decoding": {
+    "enabled": true,
+    "drafts": 76466.0,
+    "draft_tokens": 382330.0,
+    "accepted_tokens": 43621.0,
+    "acceptance_rate": 0.1140925378599639,
+    "mean_acceptance_length": 1.5704626892998195,
+    "acceptance_rate_per_position": {
+      "0": 0.44517824915648785,
+      "1": 0.10660947349148642,
+      "2": 0.01118144011717626,
+      "3": 0.006107289514293935,
+      "4": 0.0013862370203750686
+    }
+  },
+  "warmup": {
+    "requests": 128,
+    "failed": 0
+  },
+  "load": {
+    "samples": 55,
+    "scrape_errors": 0,
+    "duration_s": 54.037,
+    "kv_cache_size_tokens": 423582,
+    "kv_cache_usage": {
+      "mean": 0.11361220567073904,
+      "p50": 0.11392056311490706,
+      "p95": 0.17888852351200268,
+      "max": 0.18765164375161092
+    },
+    "kv_cache_tokens_peak": 79486,
+    "seconds_kv_above_90pct": 0.0,
+    "running": {
+      "mean": 114.18181818181819,
+      "p50": 127.0,
+      "p95": 128.0,
+      "max": 128.0
+    },
+    "waiting": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.0
+    },
+    "preemptions": 0.0,
+    "prompt_tokens": 40344.0,
+    "generation_tokens": 119681.0
+  }
+}

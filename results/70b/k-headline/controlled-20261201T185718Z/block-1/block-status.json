@@ -1,0 +1,580 @@
+[
+  {
+    "block": 1,
+    "arm": "plain",
+    "gpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "port": 8100,
+    "serve_argv": [
+      "/opt/venv/bin/python3",
+      "-m",
+      "vllm.entrypoints.openai.api_server",
+      "--model",
+      "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B",
+      "--served-model-name",
+      "swiss-ai/Apertus-v1.5-70B-plain",
+      "--host",
+      "127.0.0.1",
+      "--chat-template-content-format",
+      "string",
+      "--tensor-parallel-size",
+      "4",
+      "--enable-auto-tool-choice",
+      "--tool-call-parser",
+      "apertus",
+      "--compilation-config.pass_config.fuse_allreduce_rms",
+      "false",
+      "--gpu-memory-utilization",
+      "0.8",
+      "--no-enable-prefix-caching",
+      "--max-model-len",
+      "32768",
+      "--max-num-batched-tokens",
+      "16384",
+      "--max-num-seqs",
+      "256",
+      "--dtype",
+      "bfloat16",
+      "--no-enable-log-requests",
+      "--chat-template",
+      "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/results/70b/k-headline/controlled-20261201T185718Z/chat_template.jinja",
+      "--chat-template-content-format",
+      "string"
+    ],
+    "servers": [],
+    "env": {},
+    "deployment_id": "k-headline-70b-block-1-plain",
+    "tests": {
+      "prewarm": {
+        "exit_code": 0
+      },
+      "opb": {
+        "exit_code": 0
+      },
+      "math-gsm8k": {
+        "exit_code": 0
+      },
+      "probe-math": {
+        "exit_code": 0
+      },
+      "probe-humaneval": {
+        "exit_code": 0
+      },
+      "multi-turn": {
+        "exit_code": 0
+      },
+      "code-multi": {
+        "exit_code": 0
+      },
+      "json-schema": {
+        "exit_code": 0
+      },
+      "tool-call": {
+        "exit_code": 0
+      },
+      "lang-eng": {
+        "exit_code": 0
+      },
+      "arena-hard-clean": {
+        "exit_code": 0
+      },
+      "arena-hard-contaminated": {
+        "exit_code": 0
+      },
+      "chat": {
+        "exit_code": 0
+      },
+      "summarization": {
+        "exit_code": 0
+      },
+      "long-context": {
+        "exit_code": 0
+      },
+      "translate-to-en": {
+        "exit_code": 0
+      },
+      "translate-from-en": {
+        "exit_code": 0
+      },
+      "lang-deu": {
+        "exit_code": 0
+      },
+      "lang-fra": {
+        "exit_code": 0
+      },
+      "lang-ita": {
+        "exit_code": 0
+      },
+      "lang-spa": {
+        "exit_code": 0
+      },
+      "lang-roh": {
+        "exit_code": 0
+      },
+      "lang-zho": {
+        "exit_code": 0
+      },
+      "lang-jpn": {
+        "exit_code": 0
+      },
+      "lang-hin": {
+        "exit_code": 0
+      },
+      "lang-ara": {
+        "exit_code": 0
+      },
+      "lang-swa": {
+        "exit_code": 0
+      },
+      "lang-yor": {
+        "exit_code": 0
+      },
+      "lang-amh": {
+        "exit_code": 0
+      }
+    },
+    "started": "2026-12-03T15:33:00+0100",
+    "ready_seconds": 638.8,
+    "status": "ok",
+    "finished": "2026-12-03T17:53:25+0100"
+  },
+  {
+    "block": 1,
+    "arm": "dspark-k3",
+    "gpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "port": 8101,
+    "serve_argv": [
+      "/opt/venv/bin/python3",
+      "-m",
+      "vllm.entrypoints.openai.api_server",
+      "--model",
+      "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B",
+      "--served-model-name",
+      "swiss-ai/Apertus-v1.5-70B-dspark-k3",
+      "--host",
+      "127.0.0.1",
+      "--chat-template-content-format",
+      "string",
+      "--tensor-parallel-size",
+      "4",
+      "--enable-auto-tool-choice",
+      "--tool-call-parser",
+      "apertus",
+      "--compilation-config.pass_config.fuse_allreduce_rms",
+      "false",
+      "--gpu-memory-utilization",
+      "0.8",
+      "--no-enable-prefix-caching",
+      "--max-model-len",
+      "32768",
+      "--max-num-batched-tokens",
+      "16384",
+      "--max-num-seqs",
+      "256",
+      "--speculative-config",
+      "{\"method\": \"dspark\", \"model\": \"/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10\", \"num_speculative_tokens\": 3}",
+      "--dtype",
+      "bfloat16",
+      "--no-enable-log-requests",
+      "--chat-template",
+      "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/results/70b/k-headline/controlled-20261201T185718Z/chat_template.jinja",
+      "--chat-template-content-format",
+      "string"
+    ],
+    "servers": [],
+    "env": {},
+    "deployment_id": "k-headline-70b-block-1-dspark-k3",
+    "tests": {
+      "prewarm": {
+        "exit_code": 0
+      },
+      "opb": {
+        "exit_code": 0
+      },
+      "math-gsm8k": {
+        "exit_code": 0
+      },
+      "probe-math": {
+        "exit_code": 0
+      },
+      "probe-humaneval": {
+        "exit_code": 0
+      },
+      "multi-turn": {
+        "exit_code": 0
+      },
+      "code-multi": {
+        "exit_code": 0
+      },
+      "json-schema": {
+        "exit_code": 0
+      },
+      "tool-call": {
+        "exit_code": 0
+      },
+      "lang-eng": {
+        "exit_code": 0
+      },
+      "arena-hard-clean": {
+        "exit_code": 0
+      },
+      "arena-hard-contaminated": {
+        "exit_code": 0
+      },
+      "chat": {
+        "exit_code": 0
+      },
+      "summarization": {
+        "exit_code": 0
+      },
+      "long-context": {
+        "exit_code": 0
+      },
+      "translate-to-en": {
+        "exit_code": 0
+      },
+      "translate-from-en": {
+        "exit_code": 0
+      },
+      "lang-deu": {
+        "exit_code": 0
+      },
+      "lang-fra": {
+        "exit_code": 0
+      },
+      "lang-ita": {
+        "exit_code": 0
+      },
+      "lang-spa": {
+        "exit_code": 0
+      },
+      "lang-roh": {
+        "exit_code": 0
+      },
+      "lang-zho": {
+        "exit_code": 0
+      },
+      "lang-jpn": {
+        "exit_code": 0
+      },
+      "lang-hin": {
+        "exit_code": 0
+      },
+      "lang-ara": {
+        "exit_code": 0
+      },
+      "lang-swa": {
+        "exit_code": 0
+      },
+      "lang-yor": {
+        "exit_code": 0
+      },
+      "lang-amh": {
+        "exit_code": 0
+      }
+    },
+    "started": "2026-12-03T17:53:25+0100",
+    "ready_seconds": 540.5,
+    "status": "ok",
+    "finished": "2026-12-03T19:28:23+0100"
+  },
+  {
+    "block": 1,
+    "arm": "dspark-k5",
+    "gpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "port": 8102,
+    "serve_argv": [
+      "/opt/venv/bin/python3",
+      "-m",
+      "vllm.entrypoints.openai.api_server",
+      "--model",
+      "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B",
+      "--served-model-name",
+      "swiss-ai/Apertus-v1.5-70B-dspark-k5",
+      "--host",
+      "127.0.0.1",
+      "--chat-template-content-format",
+      "string",
+      "--tensor-parallel-size",
+      "4",
+      "--enable-auto-tool-choice",
+      "--tool-call-parser",
+      "apertus",
+      "--compilation-config.pass_config.fuse_allreduce_rms",
+      "false",
+      "--gpu-memory-utilization",
+      "0.8",
+      "--no-enable-prefix-caching",
+      "--max-model-len",
+      "32768",
+      "--max-num-batched-tokens",
+      "16384",
+      "--max-num-seqs",
+      "256",
+      "--speculative-config",
+      "{\"method\": \"dspark\", \"model\": \"/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10\", \"num_speculative_tokens\": 5}",
+      "--dtype",
+      "bfloat16",
+      "--no-enable-log-requests",
+      "--chat-template",
+      "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/results/70b/k-headline/controlled-20261201T185718Z/chat_template.jinja",
+      "--chat-template-content-format",
+      "string"
+    ],
+    "servers": [],
+    "env": {},
+    "deployment_id": "k-headline-70b-block-1-dspark-k5",
+    "tests": {
+      "prewarm": {
+        "exit_code": 0
+      },
+      "opb": {
+        "exit_code": 0
+      },
+      "math-gsm8k": {
+        "exit_code": 0
+      },
+      "probe-math": {
+        "exit_code": 0
+      },
+      "probe-humaneval": {
+        "exit_code": 0
+      },
+      "multi-turn": {
+        "exit_code": 0
+      },
+      "code-multi": {
+        "exit_code": 0
+      },
+      "json-schema": {
+        "exit_code": 0
+      },
+      "tool-call": {
+        "exit_code": 0
+      },
+      "lang-eng": {
+        "exit_code": 0
+      },
+      "arena-hard-clean": {
+        "exit_code": 0
+      },
+      "arena-hard-contaminated": {
+        "exit_code": 0
+      },
+      "chat": {
+        "exit_code": 0
+      },
+      "summarization": {
+        "exit_code": 0
+      },
+      "long-context": {
+        "exit_code": 0
+      },
+      "translate-to-en": {
+        "exit_code": 0
+      },
+      "translate-from-en": {
+        "exit_code": 0
+      },
+      "lang-deu": {
+        "exit_code": 0
+      },
+      "lang-fra": {
+        "exit_code": 0
+      },
+      "lang-ita": {
+        "exit_code": 0
+      },
+      "lang-spa": {
+        "exit_code": 0
+      },
+      "lang-roh": {
+        "exit_code": 0
+      },
+      "lang-zho": {
+        "exit_code": 0
+      },
+      "lang-jpn": {
+        "exit_code": 0
+      },
+      "lang-hin": {
+        "exit_code": 0
+      },
+      "lang-ara": {
+        "exit_code": 0
+      },
+      "lang-swa": {
+        "exit_code": 0
+      },
+      "lang-yor": {
+        "exit_code": 0
+      },
+      "lang-amh": {
+        "exit_code": 0
+      }
+    },
+    "started": "2026-12-03T19:28:23+0100",
+    "ready_seconds": 550.6,
+    "status": "ok",
+    "finished": "2026-12-03T21:04:34+0100"
+  },
+  {
+    "block": 1,
+    "arm": "dspark-k7",
+    "gpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "port": 8103,
+    "serve_argv": [
+      "/opt/venv/bin/python3",
+      "-m",
+      "vllm.entrypoints.openai.api_server",
+      "--model",
+      "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B",
+      "--served-model-name",
+      "swiss-ai/Apertus-v1.5-70B-dspark-k7",
+      "--host",
+      "127.0.0.1",
+      "--chat-template-content-format",
+      "string",
+      "--tensor-parallel-size",
+      "4",
+      "--enable-auto-tool-choice",
+      "--tool-call-parser",
+      "apertus",
+      "--compilation-config.pass_config.fuse_allreduce_rms",
+      "false",
+      "--gpu-memory-utilization",
+      "0.8",
+      "--no-enable-prefix-caching",
+      "--max-model-len",
+      "32768",
+      "--max-num-batched-tokens",
+      "16384",
+      "--max-num-seqs",
+      "256",
+      "--speculative-config",
+      "{\"method\": \"dspark\", \"model\": \"/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark70b/heads/dspark-70b-opb-thinkoff-16n-alps-10epoch-e10\", \"num_speculative_tokens\": 7}",
+      "--dtype",
+      "bfloat16",
+      "--no-enable-log-requests",
+      "--chat-template",
+      "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/results/70b/k-headline/controlled-20261201T185718Z/chat_template.jinja",
+      "--chat-template-content-format",
+      "string"
+    ],
+    "servers": [],
+    "env": {},
+    "deployment_id": "k-headline-70b-block-1-dspark-k7",
+    "tests": {
+      "prewarm": {
+        "exit_code": 0
+      },
+      "opb": {
+        "exit_code": 0
+      },
+      "math-gsm8k": {
+        "exit_code": 0
+      },
+      "probe-math": {
+        "exit_code": 0
+      },
+      "probe-humaneval": {
+        "exit_code": 0
+      },
+      "multi-turn": {
+        "exit_code": 0
+      },
+      "code-multi": {
+        "exit_code": 0
+      },
+      "json-schema": {
+        "exit_code": 0
+      },
+      "tool-call": {
+        "exit_code": 0
+      },
+      "lang-eng": {
+        "exit_code": 0
+      },
+      "arena-hard-clean": {
+        "exit_code": 0
+      },
+      "arena-hard-contaminated": {
+        "exit_code": 0
+      },
+      "chat": {
+        "exit_code": 0
+      },
+      "summarization": {
+        "exit_code": 0
+      },
+      "long-context": {
+        "exit_code": 0
+      },
+      "translate-to-en": {
+        "exit_code": 0
+      },
+      "translate-from-en": {
+        "exit_code": 0
+      },
+      "lang-deu": {
+        "exit_code": 0
+      },
+      "lang-fra": {
+        "exit_code": 0
+      },
+      "lang-ita": {
+        "exit_code": 0
+      },
+      "lang-spa": {
+        "exit_code": 0
+      },
+      "lang-roh": {
+        "exit_code": 0
+      },
+      "lang-zho": {
+        "exit_code": 0
+      },
+      "lang-jpn": {
+        "exit_code": 0
+      },
+      "lang-hin": {
+        "exit_code": 0
+      },
+      "lang-ara": {
+        "exit_code": 0
+      },
+      "lang-swa": {
+        "exit_code": 0
+      },
+      "lang-yor": {
+        "exit_code": 0
+      },
+      "lang-amh": {
+        "exit_code": 0
+      }
+    },
+    "started": "2026-12-03T21:04:34+0100",
+    "ready_seconds": 530.5,
+    "status": "ok",
+    "finished": "2026-12-03T22:44:11+0100"
+  }
+]

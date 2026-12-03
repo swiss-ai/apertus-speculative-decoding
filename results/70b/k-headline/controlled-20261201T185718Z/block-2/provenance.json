@@ -1,0 +1,49 @@
+{
+  "branch": "eval/dspark-70b-kgrid-clariden-20261201",
+  "revision": "d0541178443253526ba5c1b117c24f19cd4f5f06",
+  "argv": [
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/experiments/system-70b/dspark-kgrid/run-block.py",
+    "block",
+    "--campaign",
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-kgrid/code-d0541178/results/70b/k-headline/controlled-20261201T185718Z",
+    "--block",
+    "2"
+  ],
+  "slurm_job_id": "4083895",
+  "node": "nid007319",
+  "block": 2,
+  "gpus": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "arm_order": [
+    "dspark-k3",
+    "dspark-k5",
+    "dspark-k7",
+    "plain"
+  ],
+  "gpu_inventory": "index, uuid, name, memory.total [MiB], clocks.max.sm [MHz], power.limit [W]\n0, GPU-dfa94cae-bfba-d950-d3c7-5c4e632605ff, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n1, GPU-6ad159aa-3bfd-5797-a01a-11b3c2c1dae0, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n2, GPU-768fffa5-ec65-2604-e08e-55a6197d4535, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n3, GPU-b547c8d8-917f-46fb-8377-5a3895dfc9fd, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n",
+  "mounted_overlays": {
+    "workspace/vllm/vllm/v1/spec_decode/llm_base_proposer.py": {
+      "expected": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc",
+      "actual": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc"
+    },
+    "workspace/vllm/vllm/model_executor/models/interfaces.py": {
+      "expected": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70",
+      "actual": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70"
+    },
+    "workspace/vllm/vllm/v1/worker/gpu/spec_decode/dspark/utils.py": {
+      "expected": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312",
+      "actual": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312"
+    },
+    "workspace/vllm/vllm/transformers_utils/configs/speculators/algos.py": {
+      "expected": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96",
+      "actual": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96"
+    }
+  },
+  "checkpoint_sha256": "b3107c84eb21490e4435bac198dedce545ae026b9738da6238dede9652c7a297",
+  "python": "/opt/venv/bin/python3",
+  "design": "one block per Slurm job on one 4-GPU GH200 node; plain and one DSpark arm per k, one after the other, each a fresh TP4 engine on all four GPUs; arm order rotated by block (8B run's Latin square)"
+}
