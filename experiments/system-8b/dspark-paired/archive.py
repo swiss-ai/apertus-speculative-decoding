@@ -16,14 +16,15 @@ from collections.abc import Iterator
 from pathlib import Path
 
 CONTROL_FILES = {
-    "exit-code.txt", "gpu-hours.json", "projection.json", "report.json", "revision.txt",
-    "selection.json", "smoke-job-id.txt",
+    "accounting.tsv", "exit-code.txt", "gpu-hours.json", "projection.json", "report.json",
+    "revision.txt", "selected-attempts.json", "selection.json", "smoke-job-id.txt",
 }  # fmt: skip
 JOB_FILES = {
-    "SHA256SUMS", "batch.txt", "block-status.json", "correctness.json", "environment.toml",
-    "job-id.txt", "jobs.tsv", "launch.json", "matrix.json", "mode-check.json", "ready.json",
-    "runtime-verified.json", "selection.json", "slurm-command.txt", "smoke.json",
-    "stream-check.json", "submit-command.txt", "teardown.json", "timing.json",
+    "SHA256SUMS", "account-update.txt", "batch.txt", "block-status.json", "correctness.json",
+    "environment.toml", "job-id.txt", "jobs.tsv", "launch.json", "matrix.json", "mode-check.json",
+    "prior-accounting.tsv", "ready.json", "runtime-verified.json", "selection.json",
+    "slurm-command.txt", "smoke.json", "stream-check.json", "submit-command.txt",
+    "teardown.json", "timing.json",
 }  # fmt: skip
 CELL_FILES = {
     "metadata.json", "metrics_after.prom", "metrics_before.prom", "metrics_timeseries.jsonl",
@@ -51,7 +52,11 @@ def allowed_file(relative: Path) -> bool:
     if category.startswith("controller"):
         return filename in CONTROL_FILES or filename.endswith(("-accounting.tsv", "-states.tsv"))
     if category in {"screen", "confirm"} or category.startswith("smoke"):
-        return ("cells" in relative.parts and filename in CELL_FILES) or filename in JOB_FILES
+        return (
+            ("cells" in relative.parts and filename in CELL_FILES)
+            or filename in JOB_FILES
+            or (filename.startswith("partition-update-") and relative.suffix == ".txt")
+        )
     return False
 
 
