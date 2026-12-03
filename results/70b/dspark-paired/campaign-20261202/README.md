@@ -27,6 +27,13 @@ On December 3, the normal partition's 350-node group limit was holding both allo
 
 At 10:27 CET, identical 12-hour test-only submissions projected starts at 22:44 on normal and 16:46 on preemptable. Slurm accepted combined `normal,preemptable` eligibility on both pending IDs. The jobs charge `infra01` and have scheduler requeue disabled. The original launch receipts record the exact update, and their sibling scheduler records preserve the before and after fields.
 
-The live controller uses `58a2be4eaa782851d94614b8648539ab776c64fc` and reconciled both original screen IDs. A Slurm-confirmed preemption triggers archival of the interrupted attempt and a full-block retry on normal, including the plain timing arm and calibration restart. The active results tree contains the accepted attempt for each block. Attempt-specific raw files and Slurm accounting enter the final archive.
+Both original screen jobs started on preemptable and were interrupted during engine startup. Slurm recorded no timed cells. The controller preserved both interrupted attempts and submitted complete replacements on normal, including the plain timing arm and calibration restart.
+
+| Block | Original job | Node | Elapsed seconds | Allocated GPU-hours | Replacement job |
+|---|---:|---|---:|---:|---:|
+| 1 | 4089101 | nid007547 | 175 | 0.194 | 4097099 |
+| 2 | 4089103 | nid006993 | 172 | 0.191 | 4097100 |
+
+The two preemptions used 0.386 GPU-hours combined. The replacement jobs charge `infra01` on normal and request 12 hours. Their pinned source is `58a2be4eaa782851d94614b8648539ab776c64fc`. Both were pending at the first confirmation of their launch receipts. The interrupted result and launch directories have job-specific paths, and their bytes and accounting enter the final archive.
 
 The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.preempt-controller.out`.
