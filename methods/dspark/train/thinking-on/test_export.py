@@ -4,10 +4,37 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from export_training import audit_consumption
+from export_training import audit_consumption, verified_final_scan
+from regenerate import digest
 
 
 class ExportTest(unittest.TestCase):
+    def test_same_size_weight_substitution_after_finite_scan_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ckpt = root / "checkpoints" / "0"
+            ckpt.mkdir(parents=True)
+            job = root / "deployments" / "111"
+            job.mkdir(parents=True)
+            marker = {"finite": True, "global_step": 2}
+            (ckpt / "verified-finite.json").write_text(json.dumps(marker))
+            names = ("model.safetensors", "config.json", "training_state.json")
+            for name in names:
+                (ckpt / name).write_text("aaa")
+            scan = {
+                "finite": True,
+                "verified_finite_marker": marker,
+                "checkpoint": str(ckpt),
+                "sha256": {name: digest(ckpt / name) for name in names},
+            }
+            (job / "finiteness-scan.json").write_text(json.dumps(scan))
+            path, hashes = verified_final_scan(job.parent, ckpt, 2)
+            self.assertEqual(hashes["model.safetensors"], scan["sha256"]["model.safetensors"])
+            self.assertEqual(path.parent, job)
+            (ckpt / "model.safetensors").write_text("aab")
+            with self.assertRaisesRegex(ValueError, "independent final scan"):
+                verified_final_scan(job.parent, ckpt, 2)
+
     def test_only_verified_successful_optimizer_batches_count(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

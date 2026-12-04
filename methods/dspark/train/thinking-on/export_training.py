@@ -63,6 +63,29 @@ def audit_consumption(deployments, packfile, steps):
     }
 
 
+def verified_final_scan(deployments, checkpoint, steps):
+    marker = json.loads((checkpoint / "verified-finite.json").read_text())
+    if marker["finite"] is not True or marker["global_step"] != steps:
+        raise ValueError("checkpoint has no final finite marker at the expected step")
+    matches = []
+    for path in sorted(deployments.glob("*/finiteness-scan.json")):
+        scan = json.loads(path.read_text())
+        if (
+            Path(scan["checkpoint"]).resolve() == checkpoint.resolve()
+            and scan.get("verified_finite_marker") == marker
+        ):
+            if scan["finite"] is not True:
+                raise ValueError(f"final independent checkpoint scan was nonfinite: {path}")
+            matches.append((path, scan["sha256"]))
+    if not matches:
+        raise ValueError("no independent post-training scan of the final checkpoint")
+    names = ("config.json", "model.safetensors", "training_state.json")
+    actual = {name: digest(checkpoint / name) for name in names}
+    if any(any(pins.get(name) != actual[name] for name in names) for _, pins in matches):
+        raise ValueError("source checkpoint bytes disagree with the independent final scan")
+    return matches[-1][0], actual
+
+
 def export(campaign, arm, run):
     matched = campaign / "matched"
     report = json.loads((matched / "comparison.json").read_text())
@@ -98,9 +121,11 @@ def export(campaign, arm, run):
     with tempfile.TemporaryDirectory(dir=final.parent) as stage:
         stage = Path(stage)
         head = stage / "exported"
+        scan, scanned_hashes = verified_final_scan(run / "deployments", src, steps)
         source_proof = {
-            "sha256": {f: digest(src / f) for f in ("config.json", "model.safetensors")},
+            "sha256": {f: scanned_hashes[f] for f in ("config.json", "model.safetensors")},
             "validated_completion_sha256": digest(ckpts / "single-epoch-complete.json"),
+            "final_scan_sha256": digest(scan),
         }
         pin = stage / "source-checkpoint-sha256.json"
         pin.write_text(json.dumps(source_proof, indent=2) + "\n")
@@ -109,6 +134,9 @@ def export(campaign, arm, run):
             check=True,
         )
         head.chmod(0o750)
+        shutil.copyfile(scan, head / "finiteness-scan.json")
+        if digest(head / "finiteness-scan.json") != source_proof["final_scan_sha256"]:
+            raise ValueError("final scan changed during export")
         shutil.copyfile(matched / "comparison.json", head / "comparison.json")
         shutil.copyfile(folder / "dataset-manifest.json", head / "dataset-manifest.json")
         aggregate = checkpoint_manifest_sha256(head, sorted(head.glob("*.safetensors")))
@@ -129,6 +157,8 @@ def export(campaign, arm, run):
             "extra_training_truncation": report["extra_training_truncation"],
             "full_coverage_manifest_sha256": report["on_corpus_coverage_sha256"],
             "comparison_manifest_sha256": digest(head / "comparison.json"),
+            "final_scan_sha256": source_proof["final_scan_sha256"],
+            "final_scan_file": "finiteness-scan.json",
             "complete_record_sha256": source_proof["validated_completion_sha256"],
             "validation": complete["validation"],
             "job": os.getenv("SLURM_JOB_ID"),
