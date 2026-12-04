@@ -45,10 +45,10 @@ bash "$runner" "$EDF" round-4-r0 "$SMOKE_JOB"
 
 Both phases use `d_research_serving` / `preemptable`. A duplicate invocation prints the recorded job ID. For a known terminal failure, give its ID as the optional fourth argument to request a fresh allocation with a new run directory.
 
-After preemption, retry the entire matched block on `normal` to keep all arm timings on one node. If the controller has moved on, pin the retry to the original source revision so it can reuse the existing smoke result. Give the terminal job ID for that block as the fourth argument.
+After preemption, retry the entire matched block on one node. Use `debug` when the full block fits the 90-minute limit, or `normal` for a two-hour allocation. If the controller has moved on, pin the retry to the original source revision so it can reuse the existing smoke result. Give the terminal job ID for that block as the fourth argument.
 
 ```bash
-CHONK_LONG_PARTITION=normal CHONK_LONG_SOURCE="$SERVING_SHA" \
+CHONK_LONG_PARTITION=debug CHONK_LONG_SOURCE="$SERVING_SHA" \
     bash "$runner" "$EDF" round-6-r0 "$SMOKE_JOB" "$PREEMPTED_JOB"
 ```
 

@@ -29,6 +29,7 @@ elif [[ "$pair_kind" == long ]]; then
     esac
     partition=${CHONK_LONG_PARTITION:-preemptable}
     case "$partition" in
+        debug) wall=01:30:00 ;;
         preemptable|normal) ;;
         *) echo "Unknown long-study partition: $partition" >&2; exit 2 ;;
     esac
