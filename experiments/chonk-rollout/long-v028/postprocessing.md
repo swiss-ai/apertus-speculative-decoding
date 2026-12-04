@@ -26,6 +26,6 @@ python3 "$tools/report_matrix.py" "$new_aggregate" "$new_report"
 python3 "$tools/plot_matrix.py" "$new_aggregate" "$new_chart"
 ```
 
-The Markdown and plot can be generated from the aggregate on any machine with Python. The chart uses Matplotlib. If CPU grading or the serial validation are still running, omit their respective arguments to get a timing preview. The recommendation requires both inputs.
+The Markdown and plot can be generated from the aggregate on any machine with Python. The chart uses Matplotlib. If CPU grading or the serial validation are still running, omit their respective arguments to get a timing preview. A recommendation to promote a longer draft also needs the separate full-target score check on forced accepted prefixes.
 
 Keep the request rows, prompt manifest, token log probabilities, parser sources and scoring logs in protected storage. The aggregate includes measured durations and counts along with the hashes needed to match them to the original runs. The round 6 repeats share 16 prompt clusters in the paired answer analysis. The other rounds contribute 48 separate clusters. The result records the two observed slow-round gains, their range, the replication wins and pooled replication time. The fixed-work diagnostics record whether both arms observed the intended simultaneous running batch and zero preemptions.

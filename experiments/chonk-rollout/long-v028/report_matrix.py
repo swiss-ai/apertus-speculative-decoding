@@ -14,9 +14,14 @@ def table(out, titles, rows):
 
 
 def decision(row):
-    if row["recommend_promotion"] is None:
-        return "Pending grading or serial validation"
-    return "Passes both promotion gates" if row["recommend_promotion"] else "Keep compact k=3"
+    if row["recommend_promotion"] is True:
+        return "Passes promotion gates"
+    if row["recommend_promotion"] is False:
+        failed = [gate for gate in ("timing", "quality") if row[f"{gate}_gate"] is False]
+        return f"Misses the {' and '.join(failed)} requirement"
+    if row["quality_gate"] is None:
+        return "Pending grading and correctness checks"
+    return "Pending full-target forced-prefix validation"
 
 
 def markdown(data):
@@ -83,7 +88,7 @@ def markdown(data):
         out,
         (
             "Arm",
-            "Median running per GPU",
+            "Running / queued on GPU 0, 1, 2, 3",
             "Running across four GPUs",
             "Full-offer scrapes",
             "Advertised KV tokens per GPU",
@@ -93,7 +98,10 @@ def markdown(data):
         (
             (
                 arm,
-                f"{row['simultaneous_running_per_node']['median'] / 4:g} of 64",
+                " · ".join(
+                    f"{stats['running_median']:g}/{stats['waiting_median']:g}"
+                    for _, stats in sorted(row["running_waiting_by_engine"].items())
+                ),
                 f"{row['simultaneous_running_per_node']['median']:g} of 256",
                 row["simultaneous_full_offer_scrapes"],
                 row["cache"]["kv_cache_size_tokens"],
@@ -106,6 +114,20 @@ def markdown(data):
             for row in (data["smoke"][arm]["admission"],)
             for fixed in (data["smoke"][arm]["fixed_work"]["cells"],)
         ),
+    )
+    admission_gains = []
+    for k in (5, 7):
+        snapshots = data["smoke"][f"snapshot-k{k}"]["admission"]["running_waiting_by_engine"]
+        compact = data["smoke"][f"compact-k{k}"]["admission"]["running_waiting_by_engine"]
+        gains = [
+            compact[rank]["running_median"] - snapshots[rank]["running_median"]
+            for rank in sorted(snapshots)
+        ]
+        admission_gains.append((k, ", ".join(f"{gain:+g}" for gain in gains)))
+    table(
+        out,
+        ("Draft length", "More running on GPU 0, 1, 2, 3 with compact replay"),
+        admission_gains,
     )
     out.extend(
         [
@@ -220,8 +242,9 @@ def markdown(data):
     out.extend(
         [
             "The aggregate includes each arm's self-repeat agreement and the top-two margins "
-            "at measured sequence splits. Greedy agreement is a diagnostic. The trained-weight "
-            "forced-prefix check is a separate correctness gate.",
+            "at measured sequence splits. The trained-weight checks cover per-layer state, "
+            "convolution history and outputs after each forced accepted prefix. Promotion also "
+            "requires next-token scores on the matching prefixes from the full target model.",
             "",
         ]
     )

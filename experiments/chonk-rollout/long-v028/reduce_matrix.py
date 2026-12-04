@@ -605,8 +605,9 @@ def reduce(smoke, roots, grades=None, serial_run=None):
         verdict[arm] = {
             "timing_gate": timing_pass,
             "quality_gate": quality_pass,
+            "forced_prefix_target_score_gate": None,
             "recommend_promotion": (
-                timing_pass and quality_pass if quality and serial_run is not None else None
+                False if quality_pass is not None and not (timing_pass and quality_pass) else None
             ),
         }
     return {
