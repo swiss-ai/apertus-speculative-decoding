@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -221,3 +222,66 @@ def test_matched_heads_share_reference_depths_and_all_heldout_cells():
                     seen[arm, cell["id"]] += 1
         assert len(seen) == 4 * 24
         assert set(seen.values()) == {1}
+
+
+def test_matched_report_binds_checkpoints_and_correctness_to_same_node_pairs(tmp_path):
+    import runpy
+
+    folder = Path(__file__).resolve().parents[1] / "experiments/system-70b/dspark-paired"
+    summarize = runpy.run_path(str(folder / "report-matched.py"))["summarize"]
+    old = runpy.run_path(str(folder.parent / "dspark-kgrid/run-block.py"))[
+        "DRAFTER_CHECKPOINT_SHA256"
+    ]
+    pin_path = tmp_path / "candidate-heads.json"
+    pins = {arm: {"checkpoint_sha256": arm} for arm in ("on-only", "mixed")}
+    write_json(pin_path, pins)
+    selection = tmp_path / "selection.json"
+    write_json(
+        selection,
+        {
+            "size": "70b",
+            "complete": True,
+            "corpus_sha256": "frozen",
+            "selected": {
+                f"think-off/{m}/c{c}": k for m in ("on", "off") for c, k in [(1, 7), (32, 3)]
+            },
+        },
+    )
+    root = tmp_path / "matched"
+    fixture_cells(root, "70b", "matched", selection)
+    for block in (1, 2):
+        folder = root / f"block-{block}/partition-1"
+        folder.parent.mkdir()
+        (root / str(block) / "1").rename(folder)
+        gate_rows = {}
+        for path in folder.rglob("metadata.json"):
+            m = read_json(path)
+            arm, k, mode = m["arm"], m["k"], m["cell"]["mode"]
+            m["extra"]["candidate_heads_sha256"] = file_sha256(pin_path)
+            if arm != "plain":
+                m["extra"]["checkpoint_sha256"] = old if arm == "think-off" else arm
+                gate_rows[arm, k, mode] = {
+                    "arm": arm,
+                    "k": k,
+                    "mode": mode,
+                    "deployment_id": m["extra"]["deployment_id"],
+                    "plain_deployment_id": f"{block}-1-plain-0",
+                    "passed": not (block == 2 and arm == "mixed" and mode == "off"),
+                }
+            path.write_text(json.dumps(m))
+        write_json(folder / "correctness.json", {"gates": list(gate_rows.values())})
+        write_json(
+            folder / "allocation-status.json", {"timing_valid": True, "runtime_passed": True}
+        )
+    result = summarize(tmp_path, selection)
+    assert len(result["pairs"]) == 2 * 24 * 6
+    assert len(result["summary"]) == 24
+    for group in result["summary"]:
+        expected = group["numerator"] != "mixed" or group["mode"] != "off"
+        assert group["all_correctness_gates_passed"] == expected
+    path = next(root.glob("block-1/partition-1/mixed-*/cells/*/metadata.json"))
+    changed = read_json(path)
+    changed["extra"]["checkpoint_sha256"] = old
+    path.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="wrong mixed checkpoint"):
+        summarize(tmp_path, selection)

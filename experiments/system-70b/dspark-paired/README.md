@@ -49,3 +49,25 @@ Pass each failed smoke root with `--failed-smoke` to include its logs and alloca
 `drive.py` advances these stages on the Clariden login node. Pass the smoke root and job ID, the frozen corpus, the new campaign and archive paths, and the source archives. It checks Slurm and the run artifacts and polls once per 60 seconds by default. The default wait window is 48 hours. With `--follow`, the controller reconciles existing launches and resumes polling after a wait window ends. Rerunning it with the same configuration also reuses recorded job IDs. Submission receipts are stored beside each launch script. After a submission cap rejection, the next attempt checks the active queue and accounting for the unique launch tag or submit command before sending another request.
 
 When a screen has been admitted to Clariden's preemptable partition with scheduler requeue disabled, use `--retry-preempted-screen` and set the submitter to use the normal partition for replacements. A Slurm-confirmed preemption moves the interrupted output and launch receipt to job-specific archive paths. The replacement runs the complete logical partition on one new allocation, including its plain engine and calibration restart. The unchanged control and data files from the interrupted attempt remain in the raw archive and its Slurm accounting.
+
+## Matched training-data comparison
+
+Compare one epoch of on-only training with one epoch on mixed data, then compare each with the existing ten-epoch thinking-off reference. Only the two one-epoch heads isolate the training-data mixture. Use the same 70B target, TP4 runtime, native template, prompt order, maximum tokens and seeds across arms. The primary comparison is mixed versus on-only, reported separately for thinking on and off at C=1 and C=32. The secondary comparisons place each trained head against the existing reference and fresh plain serving. Report both repeated blocks, six-slice geometric means, latency, speculative acceptance, final-answer completion, GSM8K quality and calibrated greedy gates. Preserve any failed gate next to its timing result.
+
+Freeze the candidate identities from the completed training exports. `candidate-heads.json` maps the keys `on-only` and `mixed` to objects containing `path` (absolute directory) and `checkpoint_sha256` (the project digest over config.json and all sorted safetensor files). Retain the two export reports and training-budget receipts with the run. Use the [screen selection](../../../results/70b/dspark-paired/campaign-20261202/screen/selection.json) for all three heads. It gives k=7 at C=1 and k=3 at C=32 for both modes. This tests the same speculative work settings across heads.
+
+The matched stage uses the 24 held-out prompts per slice after the eight screening prompts. It runs two fresh blocks with reversed deployment order. Both rendering modes and every head for a workload/load pair always share an allocation with plain and its independent correctness restart. Partition by load and slice as needed to stay inside the allocation wall limit. At `PARTS=2` each allocation contains three workloads at each concurrency. There are 192 timed cells across all blocks. Before launch, verify the training and export receipts, the reference selection SHA-256 and the frozen evaluation corpus. The job rehashes both exported checkpoints before and after timing.
+
+```bash
+"$py" "$runner" prepare --campaign "$MATCHED" --preflight "$PREFLIGHT" \
+  --corpus "$FROZEN" --native-smoke "$SMOKE/smoke" --candidate-heads "$HEAD_PINS"
+for block in 1 2; do
+  for part in $(seq 1 "$PARTS"); do
+    "$submit" "$MATCHED" matched "$block" "$part" "$PARTS" "$SELECTION"
+  done
+done
+PYTHONPATH=src "$py" experiments/system-70b/dspark-paired/report-matched.py \
+  "$MATCHED" "$SELECTION" "$MATCHED/matched-report.json"
+```
+
+The reducer checks input hashes, paired deployments, correctness gate identity, counts and repeat independence. Its 288 pair records contain per-cell rates, latencies, quality and absolute speculative metrics for all six pairings of the four arms. Each summary flags whether all contributing speculative deployments passed greedy correctness. With two independent blocks, quote their observed effects and show the range. Keep request rows and decoded captures in the protected run archive.
