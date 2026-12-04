@@ -1,0 +1,26 @@
+{
+  "purpose": "Check the released model forward and feature extraction on the first 32 generated tokens of one archived HumanEval prompt using each target.",
+  "job": 4107624,
+  "code": "cb44b2ca172f3fab066560276996ed43355d1aef",
+  "date": "2026-12-04",
+  "elapsed_seconds": 85,
+  "allocated_cpus": 16,
+  "allocated_gpus": 0,
+  "slurm_state": "COMPLETED",
+  "slurm_exit_code": "0:0",
+  "node": "nid001306",
+  "partition": "xfer",
+  "runtime": {"torch": "2.11.0+cpu", "transformers": "4.57.3", "dtype": "bfloat16"},
+  "archive": "/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04/runs/4107624",
+  "archive_sha256": {
+    "artifacts.sha256": "b0d02e7d5317e7eb501478f4d5b92918da07364017210e0071f4ebb29e8fbcd6",
+    "packages.txt": "fd80f2c8570e6ec76cf9f818f9e24fbc165024810ad7b1f387cfe230f7785152",
+    "cpu.txt": "c0b0e96d324b9d170d32ff4fea5960edeb20a7f68aa539cb574beed1e24fe5ba",
+    "slurm.txt": "d5de70734878faaf43dcbdc054ff6a278c17e03454fe9979e6b98dd39f6a8753",
+    "4107624.launch": "28bf2e1132ab04f23aa05266629bcbb5aedbb6731308ff17e3840914de7e9f5b"
+  },
+  "targets": {
+    "4b": {"eligible_steps": 3, "all_anchor_and_successors_agree_steps": 3, "target_argmax_agree": 32, "target_tokens": 32, "pre_context_feature_dim": 1710, "all_features_finite": true},
+    "8b": {"eligible_steps": 4, "all_anchor_and_successors_agree_steps": 1, "target_argmax_agree": 31, "target_tokens": 32, "pre_context_feature_dim": 1710, "all_features_finite": true}
+  }
+}
