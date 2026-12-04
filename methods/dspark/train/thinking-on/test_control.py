@@ -91,3 +91,100 @@ class ControlTest(unittest.TestCase):
             driver = Driver(SimpleNamespace(campaign=Path(temp), role="beverin"))
             with patch("control.command", side_effect=AssertionError("premature job")):
                 self.assertIn("waiting", driver.beverin())
+
+    def test_terminal_numerical_failure_or_unrecognized_job_never_resubmits(self):
+        from training_recovery import inspect_run
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoints = root / "checkpoints"
+            checkpoints.mkdir()
+            self.assertEqual(inspect_run(root, "121", ["FAILED"], 0)["outcome"], "hold")
+            atomic(checkpoints / "numerical-failure.json", {"step": 11})
+            self.assertEqual(
+                inspect_run(root, "121", ["PREEMPTED"], 0)["reason"], "numerical failure"
+            )
+            (checkpoints / "numerical-failure.json").unlink()
+            atomic(checkpoints / "rollback-ledger.json", {"events": [{"kind": "terminal"}]})
+            self.assertEqual(
+                inspect_run(root, "121", ["TIMEOUT"], 0)["reason"], "terminal rollback entry"
+            )
+
+    def test_resume_needs_finite_checkpoint_and_demonstrated_interruption(self):
+        from pilot_gate import file_hash
+        from training_recovery import inspect_run
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ckpt = root / "checkpoints/0"
+            ckpt.mkdir(parents=True)
+            state = {"global_step": 7}
+            marker = {"finite": True, **state}
+            atomic(ckpt / "verified-finite.json", marker)
+            atomic(ckpt / "training_state.json", state)
+            for name in (
+                "model.safetensors",
+                "optimizer_state_dict.pt",
+                "scheduler_state_dict.pt",
+                "config.json",
+            ):
+                (ckpt / name).write_bytes(b"data")
+            self.assertEqual(inspect_run(root, "85", ["NODE_FAIL"], 0)["outcome"], "scan")
+            scan = root / "deployments/scan-90/finiteness-scan.json"
+            scan.parent.mkdir(parents=True)
+            hashes = {
+                name: file_hash(ckpt / name)
+                for name in (
+                    "training_state.json",
+                    "model.safetensors",
+                    "config.json",
+                    "optimizer_state_dict.pt",
+                )
+            }
+            atomic(
+                scan,
+                {
+                    "finite": True,
+                    "verified_finite_marker": marker,
+                    "checkpoint": str(ckpt),
+                    "sha256": hashes,
+                },
+            )
+            self.assertEqual(inspect_run(root, "85", ["NODE_FAIL"], 0)["outcome"], "submit")
+            self.assertEqual(inspect_run(root, "85", ["NODE_FAIL"], 2)["outcome"], "hold")
+            self.assertEqual(inspect_run(root, "85", ["COMPLETED"], 0)["outcome"], "hold")
+            atomic(scan, {"finite": False})
+            self.assertEqual(
+                inspect_run(root, "85", ["PREEMPTED"], 0)["reason"],
+                "nonfinite independent checkpoint scan",
+            )
+
+    def test_changed_sampler_hook_invalidates_same_complete_smoke(self):
+        from smoke_binding import JOB, SCRIPT, TESTED, verify
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "provenance" / "admit"
+            folder.mkdir(parents=True)
+            raw = folder.parent / ("receipt-smoke-" + JOB) / "result.json"
+            raw.parent.mkdir()
+            raw.write_bytes(b"original")
+            from pilot_gate import file_hash
+
+            atomic(
+                folder / "result.json",
+                {
+                    "job_id": JOB,
+                    "tested_revision": TESTED,
+                    "complete": True,
+                    "verified_rank_updates": 3,
+                    "tested_components": {"sampler": "old"},
+                    "original_receipt_sha256": file_hash(raw),
+                    "launcher_sha256": SCRIPT,
+                    "trainer": {},
+                },
+            )
+            with (
+                patch("smoke_binding.fingerprint", return_value={"sampler": "new"}),
+                self.assertRaisesRegex(ValueError, "tested runtime"),
+            ):
+                verify(folder, folder)

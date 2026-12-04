@@ -14,6 +14,8 @@ from pathlib import Path
 
 from pilot_gate import admit
 from slurm_receipts import receipt_ids
+from smoke_binding import verify as verify_smoke
+from training_recovery import inspect_run
 
 
 def atomic(path, obj):
@@ -78,7 +80,12 @@ class Driver:
         if ids:
             ident = ids.pop()
             self.history.setdefault(key, []).append(
-                {"id": ident, "tag": intent["tag"], "issued": intent["time"]}
+                {
+                    "id": ident,
+                    "tag": intent["tag"],
+                    "issued": intent["time"],
+                    "recovery": intent.get("environment", {}).get("RECOVERY_REASON"),
+                }
             )
             status = f"submitted {key} {ident}"
         else:
@@ -249,8 +256,40 @@ class Driver:
         name = "dspark-70b-opb70b-dec04-" + arm
         if self.active(name):
             return "training active"
-        completed = root / "checkpoints/single-epoch-complete.json"
-        if completed.exists():
+        prefix = "train:" + arm + ":"
+        past = sorted(
+            (
+                row
+                for key, values in self.history.items()
+                if key.startswith(prefix)
+                for row in values
+            ),
+            key=lambda row: row["issued"],
+        )
+        previous = past[-1]["id"] if past else None
+        interruptions = sum(
+            1 for row in past if row.get("recovery") == "recoverable infrastructure interruption"
+        )
+        decision = inspect_run(
+            root, previous, self.finished(previous) if previous else None, interruptions
+        )
+        decisions = self.control / "training-decisions" / arm
+        decisions.mkdir(parents=True, exist_ok=True)
+        evidence_file = decisions / "{}-{}-{}.json".format(
+            previous or "initial", decision["outcome"], decision.get("global_step", 0)
+        )
+        if not evidence_file.is_file() or json.loads(evidence_file.read_text()) != decision:
+            atomic(evidence_file, decision)
+        if decision["outcome"] in {"hold", "wait"}:
+            return decision["outcome"] + ": " + decision["reason"]
+        if decision["outcome"] == "scan":
+            return self.submit(
+                "resume-scan:{}:{}".format(arm, decision["global_step"]),
+                "opb70b-scan-" + arm,
+                script,
+                dict(env, MODE="scan"),
+            )
+        if decision["outcome"] == "complete":
             final_step = int(report["expected_optimizer_steps"])
             scans = []
             for p in root.glob("deployments/*/finiteness-scan.json"):
@@ -266,13 +305,19 @@ class Driver:
             return self.submit(
                 "export:" + arm, "opb70b-export-" + arm, script, dict(env, MODE="export")
             )
-        training_state = root / "checkpoints/0/training_state.json"
-        step = (
-            json.loads(training_state.read_text())["global_step"] if training_state.exists() else 0
+        smoke_hash = verify_smoke(self.args.runtime_smoke, self.root)
+        env.update(
+            MODE="train",
+            CHAIN="1",
+            RUNTIME_SMOKE=str(self.args.runtime_smoke),
+            RUNTIME_SMOKE_SHA256=smoke_hash,
+            RECOVERY_REASON=decision["reason"],
         )
-        return self.submit(f"train:{arm}:{step}", name, script, dict(env, MODE="train", CHAIN="1"))
+        return self.submit("{}{}".format(prefix, decision.get("global_step", 0)), name, script, env)
 
     def beverin(self):
+        for key in list(self.intents):
+            return self.reconcile(key)
         ready = self.data / "matched/comparison.json"
         if not ready.exists():
             return "waiting for complete, matched training corpus"
@@ -307,7 +352,7 @@ class Driver:
                     status = "paused by operator; submitted jobs remain running"
                 else:
                     status = self.native() if self.args.role == "clariden" else self.beverin()
-            except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
                 status = f"attention: {type(exc).__name__}: {str(exc)[:1100]}"
             if status != self.state.get("status"):
                 print(

@@ -29,7 +29,7 @@ if "--wrap" not in argv:
 if (destination / "sbatch-argv.json").exists():
     raise RuntimeError("submission already attempted")
 publish(destination / "sbatch-argv.json", invocation)
-result = subprocess.run(argv, capture_output=True)
+result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: UP022 - Python 3.6
 out, err = result.stdout.decode(), result.stderr.decode()
 publish(
     destination / "sbatch-result.json",

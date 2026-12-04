@@ -76,6 +76,8 @@ scan|train|export)
     [[ -z "$(squeue --me -h -n "dspark-70b-${name}" -o '%i')" ]]
     test ! -e "${work}/runs/${name}/checkpoints/single-epoch-complete.json"
     test -d "${trainer}/.git"
+    test "$("${py}" "${scripts}/smoke_binding.py" verify "${RUNTIME_SMOKE:?}" "${code}")" = "${RUNTIME_SMOKE_SHA256:?}"
+    cp "${RUNTIME_SMOKE}/result.json" "${work}/runtime-admission-${ARM}.json"
     export RUN_ID="${name}" WORK="${work}" DATA="${campaign}/matched/${ARM}"
     export SPECULATORS="${trainer}" SIDE_DEPS="${deps}"
     export DSPARK_TRAIN_PACKS="${DATA}/training-packs.npz"
