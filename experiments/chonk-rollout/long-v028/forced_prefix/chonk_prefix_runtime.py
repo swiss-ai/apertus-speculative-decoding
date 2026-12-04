@@ -36,12 +36,21 @@ class PrefixScheduler(scheduler.Scheduler):
         for req_id, tokens in zip(
             draft_token_ids.req_ids, draft_token_ids.draft_token_ids, strict=True
         ):
-            case = self.prefix_cases.get(request_case(req_id))
+            key = request_case(req_id)
+            case = self.prefix_cases.get(key)
             request = self.requests.get(req_id)
-            if case is not None and request is not None and request.num_output_tokens == 1:
-                # Let scheduling, packed input building and KDA metadata observe
-                # the genuinely shorter request. The GPU slot holds the same prefix.
+            if case is None or request is None:
+                continue
+            # Let the native scheduler and packed input builder see each
+            # truncated offer. The device slots hold the same real DSpark prefix.
+            if request.num_output_tokens == 1:
                 del tokens[case["offered"] :]
+            elif key.startswith("chonk-prefix-ragged-") and (
+                request.num_output_tokens == request.max_tokens - 1
+            ):
+                # A single proposal and one replacement row at the terminal
+                # post-commit observation, with zero drafts accepted there.
+                del tokens[1:]
         super().update_draft_token_ids(draft_token_ids)
 
 
@@ -82,6 +91,9 @@ class PrefixWorker(gpu_worker.Worker):
         # Same LM head, inputs and samplers as pinned GPUModelRunner.sample.
         logits_indices = input_batch.logits_indices
         logits = runner.model.compute_logits(hidden_states[logits_indices])
+        require(
+            logits.shape[-1] == self.model_config.get_vocab_size(), "Incomplete target vocabulary"
+        )
         positions = input_batch.positions[logits_indices].tolist()
         tokens = input_batch.input_ids[logits_indices].tolist()
         offsets = input_batch.cu_num_logits_np

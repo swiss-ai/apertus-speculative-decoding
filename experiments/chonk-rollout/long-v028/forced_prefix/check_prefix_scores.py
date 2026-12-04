@@ -254,9 +254,17 @@ def compare(root):
                         group_windows.append(spec["batch"])
                     else:
                         require(
-                            spec["accepted"] == 0 and spec["verifier_inputs"][0] == history[-1],
+                            spec["accepted"] == 0
+                            and spec["verifier_inputs"][0] == history[-1]
+                            and spec["batch"] > group_windows[-1],
                             f"Post-commit check targeted the wrong token: {arm}/{key}",
                         )
+                        if group == "ragged" and result["observation_is_terminal"]:
+                            require(
+                                spec["offered"] == 1 and len(spec["verifier_inputs"]) == 2,
+                                f"Expected a shortened terminal window: {arm}/{key}",
+                            )
+                        result["post_commit_offered"] = spec["offered"]
                     result[stage] = {
                         "serial_repeat": compare_scores(*serial_logits),
                         "against_serial": [compare_scores(spec_logits, x) for x in serial_logits],

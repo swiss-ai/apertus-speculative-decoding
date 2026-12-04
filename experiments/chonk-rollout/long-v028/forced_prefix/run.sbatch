@@ -3,7 +3,7 @@
 #SBATCH --gpus-per-node=4 --time=01:30:00 --job-name=chonk-prefix-scores --exclude=nid007666 --no-requeue
 set -euo pipefail
 umask 077
-checkout=$(realpath "${1:?committed diagnostic checkout}")
+source_bundle=$(realpath "${1:?staged diagnostic bundle}")
 serial_job=${2:?completed long serial validation job ID}
 [[ "$serial_job" =~ ^[0-9]+$ ]]
 root=/iopsstor/scratch/cscs/$USER/chonk-v02-masked
@@ -13,14 +13,19 @@ run=$root/run-$SLURM_JOB_ID
 mkdir "$run" "$run/launch"
 cd "$run"
 tool=experiments/chonk-rollout/long-v028/forced_prefix
-git -C "$checkout" rev-parse HEAD > diagnostic-commit.txt
-git -C "$checkout" branch --show-current > diagnostic-branch.txt
-git -C "$checkout" show HEAD:"$tool/run.sbatch" | cmp - "$checkout/$tool/run.sbatch"
-git -C "$checkout" archive HEAD "$tool" experiments/kda-recovery/check_trained_prefixes.py \
-    experiments/chonk-rollout/import-vllm028.sh | tar -xf - -C "$run/launch"
+cp "$source_bundle"/{diagnostic-commit.txt,diagnostic-branch.txt,source.tar,source.tar.sha256,source-files.sha256} "$run/"
+[[ $(cat diagnostic-commit.txt) =~ ^[0-9a-f]{40}$ ]]
+[[ $(cat diagnostic-commit.txt) == "${source_bundle##*/}" ]]
+[[ $(cat diagnostic-branch.txt) =~ ^[a-zA-Z0-9_./-]+$ ]]
+sha256sum -c source.tar.sha256
+tar -xOf source.tar "$tool/run.sbatch" | cmp - "$source_bundle/files/$tool/run.sbatch"
+tar -xf source.tar -C "$run/launch"
+(cd "$run/launch" && sha256sum -c "$run/source-files.sha256")
 cp "$serial/launch/apertus2_overlay.sh" "$run/launch/"
 cp "$serial"/{environment.toml,target.sha256,drafter.sha256} "$run/"
 cp "$serial/launch.txt" "$run/serial-allocation.txt"
+cp "$serial/applied-overlay.sha256" "$run/serial-model-overlay.sha256"
+(cd "$serial" && sha256sum -c "$run/serial-model-overlay.sha256") > "$run/serial-model-overlay-check.txt"
 sha256sum -c - <<'HASHES'
 c83c2aa094c445e1aaaf0c31ccd7291cf5b6065e2dff5316bf00a3da56d7fee8  target.sha256
 18cba825daf0e41c39489cda24b472ef8ad3eaad7987773643b7aa30c7a76db9  drafter.sha256
