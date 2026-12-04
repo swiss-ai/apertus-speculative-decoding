@@ -125,12 +125,18 @@ def read_trace(directory, spec):
     )
 
 
+def rank_prefixes(survival, budget):
+    """Allocate anchor-inclusive widths for monotone per-depth survival scores."""
+    n, depth = survival.shape
+    selected = np.argsort(-survival.ravel(), kind="stable")[: budget - n]
+    return 1 + np.bincount(selected // depth, minlength=n)
+
+
 def local_widths(probabilities):
     n, depth = probabilities.shape
     width = depth + 1
     survival = np.cumprod(probabilities, axis=1)
-    selected = np.argsort(-survival.ravel(), kind="stable")[: n * (width // 2 - 1)]
-    base = 1 + np.bincount(selected // depth, minlength=n)
+    base = rank_prefixes(survival, n * (width // 2))
     options = [base]
     for step in sorted({1, width // 4}):
         for donor in np.flatnonzero(base > step):
