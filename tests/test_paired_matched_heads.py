@@ -58,6 +58,13 @@ def test_serving_uses_the_frozen_export_for_each_candidate(tmp_path):
         runner["candidate_heads"](pins, verify=True)
     receipt_path = tmp_path / "mixed/training-receipt.json"
     receipt = json.loads(receipt_path.read_text())
+    receipt["on_tokens"] += 1
+    receipt["supervised_tokens"] += 1
+    receipt_path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="supervised_tokens"):
+        freeze_exports(tmp_path, target)
+    receipt["on_tokens"] -= 1
+    receipt["supervised_tokens"] -= 1
     receipt["actual_optimizer_steps"] += 1
     receipt_path.write_text(json.dumps(receipt))
     with pytest.raises(ValueError, match="actual_optimizer_steps"):

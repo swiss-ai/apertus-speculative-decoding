@@ -55,7 +55,13 @@ def freeze_exports(parent: Path, target_revision: str) -> dict:
             "training_receipt_sha256": file_sha256(receipt),
             "training": training,
         }
-    for key in ("heldout_split_sha256", "actual_optimizer_steps"):
+    for key in ("heldout_split_sha256", "actual_optimizer_steps", "supervised_tokens"):
         if heads["on-only"]["training"][key] != heads["mixed"]["training"][key]:
             raise ValueError(f"trained heads disagree on {key}")
+    examples = [
+        entry["training"]["on_examples"] + entry["training"]["off_examples"]
+        for entry in heads.values()
+    ]
+    if examples[0] != examples[1]:
+        raise ValueError("trained heads consumed different numbers of examples")
     return heads
