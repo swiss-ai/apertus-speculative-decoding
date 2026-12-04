@@ -18,6 +18,18 @@
 
 When the user refers to the "action items canvas", they mean [Spec Decoding Sync: Prioritized Actions and Owners](https://swissai-initiative.slack.com/docs/T0627JS49GT/F0C6431UBTP) (canvas ID: `F0C6431UBTP`) in Slack channel [#swiss-ai-spec-decode](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B) (channel ID: `C0C2QMYCQ5B`).
 
+## Meeting notes before analysis or planning
+
+Before using meeting notes for analysis or an execution plan, reconcile them
+with the transcript, the relevant [#swiss-ai-spec-decode](https://swissai-initiative.slack.com/archives/C0C2QMYCQ5B)
+threads, and primary records such as run reports or release documents where
+available. Correct model names, technical terms, metrics, comparison
+baselines, status, and action owners when the sources support a correction.
+Distinguish decisions and agreed actions from proposals, and label later
+updates and unresolved discrepancies. Preserve the transcript and link the
+sources for material corrections. Use the corrected notes as the basis for
+analysis and planning, and carry forward any uncertainty that affects the work.
+
 ## Reporting finished experiments
 
 After every experiment finishes (completed, negative, or stopped for good),
