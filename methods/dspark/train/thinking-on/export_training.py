@@ -1,0 +1,163 @@
+"""Publish an immutable head only after finite validation and full optimizer consumption."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from regenerate import MODEL_REVISION, digest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "methods/dspark/beverin"))
+from single_epoch import read_completion  # noqa: E402
+
+from apertus_bench.eagle import checkpoint_manifest_sha256  # noqa: E402
+
+
+def audit_consumption(deployments, packfile, steps):
+    with np.load(packfile, allow_pickle=False) as archive:
+        counts, hashes, world = archive["counts"], archive["hashes"], int(archive["replicas"])
+    seen = np.zeros(len(hashes), dtype=bool)
+    repeated = 0
+    for log in sorted(deployments.glob("*/consumed-rank*-pid*.jsonl")):
+        with log.open("rb") as stream:
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    continue
+                r = json.loads(line)
+                slot = (r["step"] - 1) * world + r["rank"]
+                if (
+                    not 1 <= r["step"] <= steps
+                    or not 0 <= r["rank"] < world
+                    or r["fingerprint"] != hashes[slot].decode()
+                    or r["counts"] != counts[slot].tolist()
+                ):
+                    raise ValueError(f"unrecognized completed optimizer batch in {log}")
+                repeated += int(seen[slot])
+                seen[slot] = True
+    if len(seen) != world * steps or not seen.all():
+        raise ValueError(
+            f"incomplete actual consumption: {int(seen.sum())} of {world * steps} rank updates"
+        )
+    names = (
+        "on_examples",
+        "off_examples",
+        "on_tokens",
+        "off_tokens",
+        "input_tokens",
+        "inner_prefix_examples",
+        "inner_suffix_examples",
+        "terminal_eos_examples",
+    )
+    return {
+        **dict(zip(names, counts.sum(axis=0).tolist(), strict=True)),
+        "verified_rank_updates": int(seen.sum()),
+        "replayed_rank_updates": repeated,
+        "replicas": world,
+    }
+
+
+def export(campaign, arm, run):
+    matched = campaign / "matched"
+    report = json.loads((matched / "comparison.json").read_text())
+    folder = matched / arm
+    expected = json.loads((folder / "dataset-manifest.json").read_text())
+    if (
+        digest(folder / "dataset-manifest.json") != report["arms"][arm]["dataset_manifest_sha256"]
+        or digest(matched / "heldout-conversations.txt") != report["heldout_split_sha256"]
+        or any(digest(folder / name) != h for name, h in expected.items())
+    ):
+        raise ValueError("training corpus or its split manifest changed")
+    steps = report["expected_optimizer_steps"]
+    ckpts = run / "checkpoints"
+    complete = read_completion(ckpts, steps)
+    if complete is None:
+        raise ValueError("one epoch and finite validation have not completed")
+    counts = audit_consumption(run / "deployments", folder / "training-packs.npz", steps)
+    if any(report["arms"][arm][k] != v for k, v in counts.items() if k in report["arms"][arm]):
+        raise ValueError("actual training consumption disagrees with the matched-corpus contract")
+    src = ckpts / "0"
+    for name in (
+        "train_command.txt",
+        "speculators.patch",
+        "run.yaml",
+        "single-epoch-complete.json",
+    ):
+        if not (ckpts / name).is_file():
+            raise FileNotFoundError(ckpts / name)
+    final = campaign / "heads" / arm
+    final.parent.mkdir(parents=True, exist_ok=True)
+    if final.exists():
+        raise FileExistsError(final)
+    with tempfile.TemporaryDirectory(dir=final.parent) as stage:
+        stage = Path(stage)
+        head = stage / "exported"
+        source_proof = {
+            "sha256": {f: digest(src / f) for f in ("config.json", "model.safetensors")},
+            "validated_completion_sha256": digest(ckpts / "single-epoch-complete.json"),
+        }
+        pin = stage / "source-checkpoint-sha256.json"
+        pin.write_text(json.dumps(source_proof, indent=2) + "\n")
+        subprocess.run(
+            [str(ROOT / "methods/dspark/train/export-head.sh"), str(src), str(head), str(pin)],
+            check=True,
+        )
+        head.chmod(0o750)
+        shutil.copyfile(matched / "comparison.json", head / "comparison.json")
+        shutil.copyfile(folder / "dataset-manifest.json", head / "dataset-manifest.json")
+        aggregate = checkpoint_manifest_sha256(head, sorted(head.glob("*.safetensors")))
+        receipt = {
+            "arm": arm,
+            "epochs_completed": 1,
+            "target_revision": MODEL_REVISION,
+            "dataset_manifest_sha256": digest(head / "dataset-manifest.json"),
+            "checkpoint_sha256": aggregate,
+            "weight_file_sha256": source_proof["sha256"]["model.safetensors"],
+            "actual_optimizer_steps": complete["global_step"],
+            **counts,
+            "supervised_tokens": counts["on_tokens"] + counts["off_tokens"],
+            "heldout_split_sha256": report["heldout_split_sha256"],
+            "packed_padded_tokens": steps * counts["replicas"] * 8192,
+            "max_anchors_per_rank_per_update": 512,
+            "terminal_eos_retention": 1.0,
+            "extra_training_truncation": report["extra_training_truncation"],
+            "full_coverage_manifest_sha256": report["on_corpus_coverage_sha256"],
+            "comparison_manifest_sha256": digest(head / "comparison.json"),
+            "complete_record_sha256": source_proof["validated_completion_sha256"],
+            "validation": complete["validation"],
+            "job": os.getenv("SLURM_JOB_ID"),
+            "training_run": str(run),
+            "matched_dataset": str(matched),
+            "allocation_sha256": report["allocation_sha256"],
+        }
+        (head / "training-receipt.json").write_text(
+            json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+        )
+        for path in head.iterdir():
+            path.chmod(0o440)
+        head.chmod(0o550)
+        head.rename(final)
+        print(
+            json.dumps(
+                {
+                    "head": str(final),
+                    "training_receipt_sha256": digest(final / "training-receipt.json"),
+                    "checkpoint_sha256": aggregate,
+                }
+            )
+        )
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--campaign", type=Path, required=True)
+    ap.add_argument("--arm", choices=["on-only", "mixed"], required=True)
+    ap.add_argument("--run", type=Path, required=True)
+    a = ap.parse_args()
+    export(a.campaign, a.arm, a.run)
