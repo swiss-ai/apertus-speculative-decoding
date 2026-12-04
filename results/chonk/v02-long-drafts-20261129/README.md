@@ -26,8 +26,19 @@ Clariden preempted all five full-batch jobs after 15 of 25 planned 256-answer ce
 
 The smoke allocation `4067332` used 2,258 seconds on `nid007095`. The serial control `4067370` used 2,034 seconds on `nid006696`. Together the seven original four-GPU allocations used 18.23 GH200 GPU-hours. The smoke and both sets of full blocks use serving source `ec1d7dea61da1f9cca8d70611fa11916fa3941ca`. The first retry started on debug with a 90-minute budget. Clariden's job limit refused a second debug submission. The other four retries were submitted to normal.
 
-The serial control reproduced all 16 greedy continuations and their selected token log probabilities on repeat for plain and each speculative setting. Compact and snapshots agreed on 9/16 entire continuations at five drafts and 10/16 at seven. Every first split shared the same top-two token choices. This checks natural greedy continuations. The full-model comparison of next-token scores on forced accepted prefixes is pending.
+The serial control reproduced all 16 greedy continuations and their selected token log probabilities on repeat for plain and each speculative setting. Compact and snapshots agreed on 9/16 entire continuations at five drafts and 10/16 at seven. Every first split shared the same top-two token choices. This checks natural greedy continuations. Separate untimed job `4106225` will compare full-model next-token scores on 47 forced-prefix cases, including ten short terminal windows. The diagnostic source is `1c0dff469507f5a43f894eb51657640c3aea1b85`.
 
-Archive jobs `4067369` and `4067372` completed with checksums for every original GPU allocation. The original grading and reduction jobs `4067373` and `4067377` were canceled before starting. For the new runs, Slurm has jobs `4106158` for raw archival, `4106159` for answer grading, and `4106180` for the aggregate and report. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
+Archive jobs `4067369` and `4067372` completed with checksums for every original GPU allocation. The original grading and reduction jobs `4067373` and `4067377` were canceled before starting.
+
+| Dec 4 processing | Slurm job | Role |
+|---|---:|---|
+| Matched runs archive | 4106158 | Archive all five retries after they finish |
+| Answer grading | 4106159 | Score the 6,400 responses after all five retries pass |
+| Smoke summary | 4106212 | Completed, with receipts in `smoke-report-20261204-v2` |
+| Timing and quality report | 4106211 | Reduce the timed groups once grading finishes |
+| Forced-prefix archive | 4106232 | Archive the full-target diagnostic after any terminal outcome |
+| Final report | 4106247 | Verify the archived diagnostic and score gates |
+
+The first CPU smoke reduction `4106181` failed because the inherited Python executable targeted ARM. The replacement uses the scorer's pinned x86 Python. The pending original report job `4106180` was canceled before starting. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
 
 Whole-batch timing, sampled answer quality, and the choice of draft-length default remain pending. [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
