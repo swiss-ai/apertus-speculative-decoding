@@ -19,7 +19,7 @@ SOURCE_SHA = "d2b61a1fa5d469830c2285b552d75773274943fae5ac66dc2713beddea338528"
 WORKLOADS = ("math-gsm8k", "probe-humaneval")
 
 
-def load_drafter(head):
+def load_drafter(head, device):
     source = head / "modeling_dflash.py"
     if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
         raise ValueError("unrecognized DFlash modeling source")
@@ -27,15 +27,15 @@ def load_drafter(head):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.DFlashDraftModel.from_pretrained(
-        head, dtype=torch.bfloat16, device_map={"": 0}, attn_implementation="eager"
+        head, dtype=torch.bfloat16, device_map={"": device}, attn_implementation="eager"
     ).eval()
 
 
-def projections(hidden, vocab):
+def projections(hidden, vocab, device):
     # The paper fixes these matrices but does not give their distribution or seed.
     generator = torch.Generator().manual_seed(20261204)
     return tuple(
-        (torch.randn(d, width, generator=generator) / math.sqrt(d)).cuda()
+        (torch.randn(d, width, generator=generator) / math.sqrt(d)).to(device)
         for d, width in ((hidden, 64), (vocab, 32))
     )
 
@@ -46,18 +46,18 @@ def capture_steps(ids, start, teacher, drafter, capture, project):
     target_head = teacher.get_output_embeddings()
     # Cross-check the HF target against the unmodified vLLM greedy trajectory.
     target_matches = []
-    for pos in torch.arange(start - 1, len(ids) - 1, device="cuda").split(64):
+    for pos in torch.arange(start - 1, len(ids) - 1, device=ids.device).split(64):
         target_matches.append((target_head(last[pos]).argmax(-1) == ids[pos + 1]).cpu().numpy())
     matches = np.concatenate(target_matches) if target_matches else np.empty(0, dtype=bool)
     rows, labels, offsets, stable = [], [], [], []
     cache = DynamicCache()
     position = start
-    block = torch.full((1, WIDTH), drafter.config.dflash_config["mask_token_id"], device="cuda")
+    block = torch.full((1, WIDTH), drafter.config.dflash_config["mask_token_id"], device=ids.device)
     while position + DEPTH < len(ids):
         prior = cache.get_seq_length()
         block[0, 0] = ids[position]
         hidden = drafter(
-            position_ids=torch.arange(prior, position + WIDTH, device="cuda")[None],
+            position_ids=torch.arange(prior, position + WIDTH, device=ids.device)[None],
             noise_embedding=teacher.get_input_embeddings()(block),
             target_hidden=aux[None, prior:position],
             past_key_values=cache,
@@ -90,15 +90,21 @@ def main():
     p.add_argument("head", type=Path)
     p.add_argument("workload", choices=WORKLOADS)
     p.add_argument("output", type=Path)
+    p.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    p.add_argument(
+        "--smoke",
+        action="store_true",
+        help="check the first prompt through its first 32 generated tokens",
+    )
     args = p.parse_args()
     args.output.mkdir()
     contract = load_contract(f"targets/qwen3-{args.model}/contract.json")
     target = contract["source"]["authorized_checkpoint"]
     tokenizer = AutoTokenizer.from_pretrained(target)
     teacher = AutoModelForCausalLM.from_pretrained(
-        target, dtype=torch.bfloat16, device_map={"": 0}, attn_implementation="sdpa"
+        target, dtype=torch.bfloat16, device_map={"": args.device}, attn_implementation="sdpa"
     ).eval()
-    drafter = load_drafter(args.head)
+    drafter = load_drafter(args.head, args.device)
     if (
         drafter.block_size != WIDTH
         or drafter.target_layer_ids != drafter.config.dflash_config["target_layer_ids"]
@@ -106,8 +112,8 @@ def main():
         raise ValueError("checkpoint block or hidden layer mismatch")
     capture = FeatureCapture(teacher, drafter.target_layer_ids, num_decoder_layers(contract))
     vocab, hidden = teacher.get_output_embeddings().weight.shape
-    project = projections(hidden, vocab)
-    if args.workload == WORKLOADS[0]:
+    project = projections(hidden, vocab, args.device)
+    if args.workload == WORKLOADS[0] and not args.smoke:
         with (args.output / "projections.npz").open("xb") as out:
             np.savez(out, hidden=project[0].cpu().numpy(), vocab=project[1].cpu().numpy())
     rows = {
@@ -124,17 +130,23 @@ def main():
                 cases[case["id"]] = case
     if len(rows) != 32 or cases.keys() != rows.keys():
         raise ValueError("incomplete workload")
-    for i, (identity, row) in enumerate(sorted(rows.items())):
+    ordered = sorted(rows.items())
+    for i, (identity, row) in enumerate(ordered[:1] if args.smoke else ordered):
         case = cases[identity]
         prompt = list(row.get("prompt_ids") or render_row(contract, tokenizer, row))
         key = hashlib.sha256(json.dumps(prompt).encode()).hexdigest()
         if key != case["prompt_ids_sha256"]:
             raise ValueError(f"prompt digest mismatch {key}")
-        ids = torch.tensor(prompt + case["token_ids"], device="cuda")
+        continuation = case["token_ids"][:32] if args.smoke else case["token_ids"]
+        ids = torch.tensor(prompt + continuation, device=args.device)
         result = capture_steps(ids, len(prompt), teacher, drafter, capture, project)
         with (args.output / f"trace-{key}.npz").open("xb") as out:
             np.savez_compressed(out, **result)
-        print(f"{i + 1}/32 {len(result['labels'])} eligible steps", flush=True)
+        print(
+            f"{i + 1}/{1 if args.smoke else len(ordered)} {len(result['labels'])} eligible steps; "
+            f"target {result['target_agree']}/{result['target_compared']}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
