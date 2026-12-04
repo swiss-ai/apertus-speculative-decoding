@@ -15,7 +15,7 @@ All four policies completed the same 12,262 target tokens. Each batch step spent
 
 Each fit and holdout split contained 16 chat and 16 multilingual-code prompts. At the primary budget, feedback strengths 0, 0.5, 1 and 2 took 4,092, 4,094, 4,105 and 4,152 request-steps on the fit prompts. A request's history accumulated verified successes and at most one observed rejection per step. The model received no outcome from the unverified suffix. Reconstructed and archived accepted prefix lengths agreed at every one of 24,702 anchors. [Capture and replay implementation](../../../../experiments/qwen-feedback/)
 
-A retrospective sensitivity check forced each strength on the original held-out queue. It preserved the original policy choice. For calibration, a second comparison used exactly the same 10,140 observed conditional token labels for every strength along a fixed k=3 trajectory. Lower scores indicate better calibration.
+A retrospective sensitivity check forced each strength on the original held-out queue. It preserved the original policy choice. For calibration, a second comparison used exactly the same 10,140 observed conditional token labels for every strength along a fixed k=3 trajectory. Lower scores indicate more accurate probability estimates on those labels.
 
 | Forced strength | Efficiency change vs confidence | Batch steps | Binary log loss | Brier score |
 |---:|---:|---:|---:|---:|
@@ -24,7 +24,7 @@ A retrospective sensitivity check forced each strength on the original held-out 
 | 1 | −0.65% | 342 | 0.333779 | 0.110473 |
 | 2 | −1.50% | 350 | 0.347709 | 0.115540 |
 
-The weakest forced correction saved ten active request-steps. At stronger weights both efficiency and calibration deteriorated. These are descriptive checks on the holdout. Re-selecting the strongest observed holdout result would require a fresh test set. [Diagnostic output](diagnostics.json)
+The weakest forced correction saved ten active request-steps. At stronger weights efficiency fell and both probability scores worsened. These are descriptive checks on the holdout. Re-selecting the strongest observed holdout result would require a fresh test set. [Diagnostic output](diagnostics.json)
 
 ![Held-out efficiency and sensitivity to feedback strength](feedback.png)
 
