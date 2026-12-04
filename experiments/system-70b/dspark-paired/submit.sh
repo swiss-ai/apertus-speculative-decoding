@@ -28,7 +28,8 @@ case "$STAGE" in
     LAUNCH="$ROOT/launch/$STAGE"
     OUT="$ROOT/$STAGE"
     ;;
-  screen | confirm)
+  screen | confirm | matched)
+    if [ "$STAGE" = matched ]; then test -s "$ROOT/candidate-heads.json"; fi
     PARTITION="${PAIRED_PARTITION:-normal}"
     LIMIT="${PAIRED_TIME:-12:00:00}"
     BLOCK="${3:?block required}"
@@ -40,7 +41,7 @@ case "$STAGE" in
     LAUNCH="$ROOT/launch/$STAGE/block-$BLOCK/partition-$NUMBER"
     OUT="$ROOT/$STAGE/block-$BLOCK/partition-$NUMBER"
     ARGS+=(--block "$BLOCK" --partition "$NUMBER" --partitions "$TOTAL")
-    if [ "$STAGE" = confirm ]; then
+    if [[ "$STAGE" == confirm || "$STAGE" == matched ]]; then
       SELECTION="$(realpath "${6:?selection required}")"
       test -f "$SELECTION"
       ARGS+=(--selection "$SELECTION")

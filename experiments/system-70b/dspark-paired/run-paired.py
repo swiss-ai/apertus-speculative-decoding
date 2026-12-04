@@ -32,7 +32,8 @@ from apertus_bench.correctness import (
     compare_capture_files,
     run_correctness_gate,
 )
-from apertus_bench.dspark_paired import load_corpus, matrix, write_json
+from apertus_bench.dspark_paired import MATCHED_HEADS, load_corpus, matrix, write_json
+from apertus_bench.eagle import checkpoint_manifest_sha256
 from apertus_bench.node_sweep import _stop, _wait_ready, build_plan
 from apertus_bench.task_speed import controlled_spec
 from apertus_bench.workloads import load_prompts
@@ -69,8 +70,30 @@ class Deployment:
         return f"{self.arm}-k{self.k}" if self.k else self.arm
 
 
+def candidate_heads(manifest: Path, *, verify: bool) -> dict[str, dict[str, str]]:
+    reports = json.loads(manifest.read_text())
+    if set(reports) != set(MATCHED_HEADS) - {"think-off"}:
+        raise ValueError("expected the on-only and mixed exported heads")
+    seen = {RUNTIME.DRAFTER_CHECKPOINT_SHA256}
+    for arm, record in reports.items():
+        path = Path(record["path"])
+        digest = record["checkpoint_sha256"]
+        if not path.is_absolute() or not re.fullmatch(r"[a-f0-9]{64}", digest) or digest in seen:
+            raise ValueError(f"invalid or duplicate head identity for {arm}")
+        seen.add(digest)
+        if verify:
+            weights = sorted(path.glob("*.safetensors"))
+            if not weights or checkpoint_manifest_sha256(path, weights) != digest:
+                raise ValueError(f"{arm} weights or configuration differ from the frozen export")
+    return reports
+
+
 def prepare(args: argparse.Namespace) -> None:
     root = args.campaign
+    if args.candidate_heads:
+        candidate_heads(args.candidate_heads, verify=False)
+        if not args.corpus:
+            raise ValueError("matched heads require the frozen corpus")
     proof = check_smoke(args.native_smoke) if args.native_smoke else None
     if args.corpus:
         load_corpus(args.corpus)
@@ -78,6 +101,8 @@ def prepare(args: argparse.Namespace) -> None:
             raise ValueError("a passing native smoke is required to prepare a timed campaign")
     root.mkdir(parents=True, mode=0o700)
     shutil.copy2(args.preflight, root / "preflight.json")
+    if args.candidate_heads:
+        shutil.copy2(args.candidate_heads, root / "candidate-heads.json")
     for name, digest in RUNTIME.OVERLAYS.items():
         path = root / "overlays" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,10 +176,10 @@ def verify_pins(root: Path, *, mounted: bool) -> dict[str, Any]:
     return {"passed": all(checks.values()), "checks": checks, "mounted_overlays": overlays}
 
 
-def server_configs() -> dict[int, Any]:
+def server_configs(drafter: str = RUNTIME.DRAFTER) -> dict[int, Any]:
     # Same k-grid engine flags, without the production chat-template override.
     suite = {"name": "dspark-paired", "generation": {}, "slices": [], "concurrencies": []}
-    spec = controlled_spec(suite, Path("/dev/null"), str(TARGET), RUNTIME.DRAFTER, "", ks=[3, 7])
+    spec = controlled_spec(suite, Path("/dev/null"), str(TARGET), drafter, "", ks=[3, 7])
     spec["stage"] = "70b"
     arms = spec["arms"]
     for arm in arms:
@@ -384,7 +409,8 @@ async def serve(
     provenance: dict[str, Any],
 ) -> dict[str, Any]:
     name, k = deployment.name, deployment.k
-    arm = server_configs()[k]
+    head = provenance.get("candidate_heads", {}).get(deployment.arm)
+    arm = server_configs(head["path"] if head else RUNTIME.DRAFTER)[k]
     out.mkdir()
     argv = [
         sys.executable, "-m", "vllm.entrypoints.openai.api_server", *arm.serve_argv[2:],
@@ -405,6 +431,10 @@ async def serve(
         "k": k,
         "state": "starting",
     }
+    if k:
+        status["checkpoint_sha256"] = (
+            head["checkpoint_sha256"] if head else RUNTIME.DRAFTER_CHECKPOINT_SHA256
+        )
     status_path = out / "status.json"
     RUNTIME.write_json(status_path, status)
     started = time.monotonic()
@@ -441,7 +471,10 @@ async def serve(
                     )
                 }
                 if k:
-                    metadata["checkpoint_sha256"] = provenance["checkpoint_sha256"]
+                    metadata["checkpoint_sha256"] = status["checkpoint_sha256"]
+                    metadata["drafter_path"] = head["path"] if head else RUNTIME.DRAFTER
+                if args.command == "matched":
+                    metadata["candidate_heads_sha256"] = provenance["candidate_heads_sha256"]
                 metadata["deployment_id"] = key
                 status["timing_exit_code"] = await time_deployment(
                     args, deployment, base, arm.served_model, metadata, out,
@@ -623,6 +656,15 @@ async def run(args: argparse.Namespace) -> None:
             partitions=args.partitions,
             selection_sha256=RUNTIME.sha256(args.selection) if args.selection else None,
         )
+    if args.command == "matched":
+        pins = root / "candidate-heads.json"
+        selected = json.loads(args.selection.read_text())
+        if selected.get("corpus_sha256") != provenance["corpus_sha256"]:
+            raise ValueError("selection corpus differs from the timed corpus")
+        provenance["reference_checkpoint_sha256"] = provenance.pop("checkpoint_sha256")
+        provenance["reference_drafter_provenance"] = provenance.pop("drafter_provenance")
+        provenance["candidate_heads"] = candidate_heads(pins, verify=True)
+        provenance["candidate_heads_sha256"] = RUNTIME.sha256(pins)
     RUNTIME.write_json(out / "provenance.json", provenance)
     if not provenance["pinned_runtime"]["passed"]:
         raise RuntimeError("pinned runtime verification failed")
@@ -638,6 +680,10 @@ async def run(args: argparse.Namespace) -> None:
     if args.command != "smoke":
         result = correctness(args, stages, statuses)
         RUNTIME.write_json(out / "correctness.json", result)
+    if args.command == "matched":
+        current = candidate_heads(root / "candidate-heads.json", verify=True)
+        if current != provenance["candidate_heads"]:
+            raise ValueError("matched head identities changed during measurement")
     recheck = RUNTIME.recheck_runtime(root, out)
     invalid = [name for name, status in statuses.items() if status.get("timing_exit_code", 0)]
     RUNTIME.write_json(
@@ -658,12 +704,13 @@ def main() -> None:
     prep.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
     prep.add_argument("--preflight", required=True, type=Path)
     prep.add_argument("--corpus", type=Path)
+    prep.add_argument("--candidate-heads", type=Path)
     prep.add_argument("--native-smoke", type=Path)
     plan = commands.add_parser("project")
     plan.add_argument("--campaign", required=True, type=Path)
     plan.add_argument("--selection", required=True, type=Path)
     plan.add_argument("--output", required=True, type=Path)
-    for stage in ("smoke", "screen", "confirm"):
+    for stage in ("smoke", "screen", "confirm", "matched"):
         job = commands.add_parser(stage)
         job.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
         job.add_argument("--output", required=True, type=lambda p: Path(p).resolve())
@@ -671,7 +718,7 @@ def main() -> None:
             job.add_argument("--block", required=True, type=int)
             job.add_argument("--partition", type=int, default=1)
             job.add_argument("--partitions", type=int, default=1)
-            job.add_argument("--selection", required=stage == "confirm", type=Path)
+            job.add_argument("--selection", required=stage in {"confirm", "matched"}, type=Path)
             job.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":
