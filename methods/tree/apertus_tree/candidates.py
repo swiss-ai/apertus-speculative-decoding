@@ -356,6 +356,10 @@ class DSpark:
 
     def block_logits(self, ctx, ids: torch.Tensor, anchors: torch.Tensor) -> torch.Tensor:
         """Base logits [A, block, V] of the blocks anchored at ``anchors``."""
+        return F.linear(self.block_hidden(ctx, ids, anchors), self.lm_head)
+
+    def block_hidden(self, ctx, ids: torch.Tensor, anchors: torch.Tensor) -> torch.Tensor:
+        """Normalized draft states shared by the vocabulary and confidence projections."""
         a_n, b = anchors.shape[0], self.block
         tokens = torch.full((a_n, b), self.mask_id, device=ids.device, dtype=torch.long)
         tokens[:, 0] = ids[anchors]
@@ -408,7 +412,7 @@ class DSpark:
             )
             h = h + F.linear(out.view(a_n, b, -1), layer["o"])
             h = h + mlp(rms(h, layer["post"], self.eps), layer["gate"], layer["up"], layer["down"])
-        return F.linear(rms(h, self.norm, self.eps), self.lm_head)
+        return rms(h, self.norm, self.eps)
 
     def logprobs(self, base: torch.Tensor, prev: torch.Tensor) -> torch.Tensor:
         """log-softmax of base slot logits [n, V] plus the Markov bias of ``prev``."""
