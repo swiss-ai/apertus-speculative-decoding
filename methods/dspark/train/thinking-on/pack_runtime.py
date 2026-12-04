@@ -8,6 +8,7 @@ from pathlib import Path
 
 def install(Trainer):
     import numpy as np
+    import speculators.train.data as data_module
     import speculators.train.dataloader as loaders
     from speculators.train.recovery import BatchRecoveryCoordinator
 
@@ -19,6 +20,17 @@ def install(Trainer):
     if int(os.environ["WORLD_SIZE"]) != world:
         raise ValueError("planned DP world size differs from torchrun")
     expected_lengths = str(plan["length_sha256"])
+    original_load = data_module.load_from_disk
+
+    def tensor_dataset(path):
+        dataset = original_load(path)
+        return (
+            dataset.with_format("torch")
+            if Path(path).resolve() == source.parent.resolve()
+            else dataset
+        )
+
+    data_module.load_from_disk = tensor_dataset
     original = loaders.MultipackDistributedBatchSamplerV2
 
     class FixedSampler(original):
