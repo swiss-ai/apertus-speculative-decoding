@@ -17,10 +17,22 @@ def decision(row):
     if row["recommend_promotion"] is True:
         return "Passes promotion gates"
     if row["recommend_promotion"] is False:
-        failed = [gate for gate in ("timing", "quality") if row[f"{gate}_gate"] is False]
+        failed = [
+            label
+            for gate, label in (
+                ("timing_gate", "timing"),
+                ("quality_gate", "quality"),
+                ("forced_prefix_target_score_gate", "forced-prefix correctness"),
+            )
+            if row.get(gate) is False
+        ]
         return f"Misses the {' and '.join(failed)} requirement"
     if row["quality_gate"] is None:
-        return "Pending grading and correctness checks"
+        return (
+            "Pending grading"
+            if row.get("forced_prefix_target_score_gate") is True
+            else "Pending grading and correctness checks"
+        )
     return "Pending full-target forced-prefix validation"
 
 
@@ -248,6 +260,22 @@ def markdown(data):
             "",
         ]
     )
+    prefix_scores = data.get("forced_prefix_scores")
+    if prefix_scores:
+        outcome = "passed" if prefix_scores["passed"] else "failed"
+        out.extend(
+            [
+                f"The forced-prefix target check {outcome} on Slurm job {prefix_scores['job']}. "
+                f"It covered {prefix_scores['cases']} cases and "
+                f"{prefix_scores['score_comparisons']} score comparisons. "
+                f"The maximum absolute logit difference was "
+                f"{prefix_scores['maximum_absolute_logit_delta']:.3f} "
+                f"against a limit of {prefix_scores['absolute_tolerance']:.2f}. "
+                f"The maximum RMS difference was {prefix_scores['maximum_rms_logit_delta']:.3f} "
+                f"against a limit of {prefix_scores['rms_tolerance']:.2f}.",
+                "",
+            ]
+        )
     out.extend(["## Allocation provenance", ""])
     all_jobs = data["allocations"] | {"smoke": data["smoke_allocation"]}
     if "serial" in greedy:

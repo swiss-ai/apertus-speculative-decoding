@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean, median, quantiles
 
+from forced_prefix.chonk_prefix_cases import MAX_ABS, MAX_RMS, PINNED_VLLM, fixture_groups
 from greedy_diagnostics import greedy_report
 from matrix_inputs import (
     ARMS,
@@ -527,7 +528,79 @@ def reduce_smoke(smoke, allocation_record):
     }
 
 
-def reduce(smoke, roots, grades=None, serial_run=None):
+def forced_prefix_result(run, archive, serial_run, serial):
+    meta = dict(line.split("=", 1) for line in (run / "allocation.txt").read_text().splitlines())
+    require(
+        run.name == f"run-{meta['job']}" and meta["serial_job"] == serial["job"],
+        "forced-prefix allocation used a different serial control",
+    )
+    for name, reference in (
+        ("serial-allocation.txt", "launch.txt"),
+        ("serial-model-overlay.sha256", "applied-overlay.sha256"),
+        ("environment.toml", "environment.toml"),
+        ("target.sha256", "target.sha256"),
+        ("drafter.sha256", "drafter.sha256"),
+    ):
+        require(digest(run / name) == digest(serial_run / reference), f"prefix {name} differed")
+
+    path = run / "prefix-score-report.json"
+    report_bytes = path.read_bytes()
+    report_sha = hashlib.sha256(report_bytes).hexdigest()
+    raw_files = (archive / "raw-files.sha256").read_bytes()
+    raw_sha = hashlib.sha256(raw_files).hexdigest()
+    require(
+        archive.name == f"job-{meta['job']}"
+        and f"{raw_sha}  ./raw-files.sha256" in (archive / "SHA256SUMS").read_text().splitlines()
+        and f"{report_sha}  {run.name}/{path.name}".encode() in raw_files.splitlines(),
+        "forced-prefix report checksum differs from the protected archive",
+    )
+    receipt = json.loads(report_bytes)
+    require(
+        receipt["vllm_commit"] == PINNED_VLLM
+        and receipt["max_abs_tolerance"] == MAX_ABS
+        and receipt["rms_tolerance"] == MAX_RMS,
+        "unexpected forced-prefix tolerances or V2 runtime",
+    )
+    expected = Counter(
+        (arm, group, offered, accepted)
+        for arm in ARMS
+        for group, fixtures in fixture_groups(int(arm[-1])).items()
+        for offered, accepted in fixtures
+    )
+    cases = receipt["cases"]
+    actual = Counter((row["arm"], row["group"], row["offered"], row["accepted"]) for row in cases)
+    require(actual == expected, "incomplete forced-prefix score coverage")
+    checks = []
+    for row in cases:
+        if row["group"] == "ragged" and row["accepted"] == 1:
+            require(
+                row["observation_is_terminal"] is True and row["post_commit_offered"] == 1,
+                "missing short terminal forced-prefix observation",
+            )
+        for stage in ("verify", "after"):
+            detail = row[stage]
+            require(len(detail["against_serial"]) == 2, "missing exact-history plain repeat")
+            checks.extend([detail["serial_repeat"], *detail["against_serial"]])
+    passed = all(row["max_abs"] <= MAX_ABS and row["rms"] <= MAX_RMS for row in checks)
+    require(receipt["passed"] is passed, "inconsistent forced-prefix score verdict")
+    if passed:
+        require((run / "complete-time.txt").is_file(), "incomplete forced-prefix allocation")
+    return {
+        "job": meta["job"],
+        "node": meta["node"],
+        "diagnostic_commit": (run / "diagnostic-commit.txt").read_text().strip(),
+        "report_sha256": report_sha,
+        "cases": len(cases),
+        "score_comparisons": len(checks),
+        "maximum_absolute_logit_delta": max(row["max_abs"] for row in checks),
+        "maximum_rms_logit_delta": max(row["rms"] for row in checks),
+        "absolute_tolerance": MAX_ABS,
+        "rms_tolerance": MAX_RMS,
+        "passed": passed,
+    }
+
+
+def reduce(smoke, roots, grades=None, serial_run=None, prefix_run=None, prefix_archive=None):
     run_jobs = {block: allocation(path, block) for block, path in roots.items()}
     smoke_job = allocation(smoke, "smoke")
     require(
@@ -575,6 +648,7 @@ def reduce(smoke, roots, grades=None, serial_run=None):
             f"smoke and full settings differ for {arm}",
         )
 
+    prefix_scores = None
     if serial_run is not None:
         serial = allocation(serial_run, "serial")
         require(
@@ -594,6 +668,8 @@ def reduce(smoke, roots, grades=None, serial_run=None):
             "allocation": serial,
             **greedy_report(serial_run, 6, forbidden, serial=True),
         }
+        if prefix_run is not None:
+            prefix_scores = forced_prefix_result(prefix_run, prefix_archive, serial_run, serial)
 
     timings = timing_contrasts(full)
     quality = quality_report(grades, full, run_jobs) if grades is not None else None
@@ -602,13 +678,18 @@ def reduce(smoke, roots, grades=None, serial_run=None):
         key = f"{arm}_vs_{BASELINE}"
         timing_pass = timings[key]["passes_engineering_timing_gate"]
         quality_pass = quality["pooled"][key]["passes_promotion_quality_gate"] if quality else None
+        prefix_pass = prefix_scores["passed"] if prefix_scores is not None else None
+        recommendation = None
+        comparison_failed = quality_pass is not None and not (timing_pass and quality_pass)
+        if prefix_pass is False or comparison_failed:
+            recommendation = False
+        elif timing_pass and quality_pass and prefix_pass:
+            recommendation = True
         verdict[arm] = {
             "timing_gate": timing_pass,
             "quality_gate": quality_pass,
-            "forced_prefix_target_score_gate": None,
-            "recommend_promotion": (
-                False if quality_pass is not None and not (timing_pass and quality_pass) else None
-            ),
+            "forced_prefix_target_score_gate": prefix_pass,
+            "recommend_promotion": recommendation,
         }
     return {
         "study": "Chonk v0.2 fixed draft-length development matrix",
@@ -620,6 +701,7 @@ def reduce(smoke, roots, grades=None, serial_run=None):
         "full": full,
         "smoke": smoke_arms,
         "greedy_diagnostics": greedy,
+        "forced_prefix_scores": prefix_scores,
         "timing_contrasts": timings,
         "fixed_work_contrasts": fixed_contrasts(
             {arm: value["fixed_work"] for arm, value in smoke_arms.items()}
@@ -636,13 +718,15 @@ def main():
     parser.add_argument(
         "--serial-run", type=Path, help="separate completed rank-0 greedy allocation"
     )
+    parser.add_argument("--prefix-run", type=Path, help="archived full-target prefix allocation")
+    parser.add_argument("--prefix-archive", type=Path, help="protected archive for --prefix-run")
     parser.add_argument("output", type=Path)
     parser.add_argument("--smoke-only", action="store_true")
     add_blocks(parser, required=False)
     args = parser.parse_args()
     if args.smoke_only:
-        if args.block or args.grades or args.serial_run:
-            parser.error("--smoke-only takes no --block, --grades or --serial-run")
+        if args.block or args.grades or args.serial_run or args.prefix_run or args.prefix_archive:
+            parser.error("--smoke-only takes no full matrix inputs")
         job = allocation(args.smoke, "smoke")
         forbidden = set(read(args.smoke / "prompts.json")["forbidden_token_ids"])
         write(
@@ -655,7 +739,15 @@ def main():
         )
         return
     roots = block_roots(parser, args.block)
-    write(args.output, reduce(args.smoke, roots, args.grades, args.serial_run))
+    incomplete_prefix = bool(args.prefix_run) != bool(args.prefix_archive)
+    if incomplete_prefix or (args.prefix_run and not args.serial_run):
+        parser.error("--prefix-run and --prefix-archive require each other and --serial-run")
+    write(
+        args.output,
+        reduce(
+            args.smoke, roots, args.grades, args.serial_run, args.prefix_run, args.prefix_archive
+        ),
+    )
 
 
 if __name__ == "__main__":
