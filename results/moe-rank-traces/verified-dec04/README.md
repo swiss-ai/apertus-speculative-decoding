@@ -24,6 +24,8 @@ The replay used a local CPU and zero GPU jobs. It ran at `20f735b7b`; the source
 
 In an exploratory follow-up, we removed the rank-load and expert-footprint constraints. We asked how many more committed tokens a predictor could recover if it could choose **any** prefix widths. This gives an exact upper bound for these recorded decisions, conditional on preserving the verification budget and full-width histories. We also fitted depth-specific probability calibration on separate prompts to see how much of that bound was attainable with the available draft probabilities. [Secondary protocol](../../../experiments/moe-rank-traces/verified/README.md#exploratory-analysis-of-acceptance-headroom)
 
+![Held-out calibration gains and the perfect-information bound at the same verification budget](acceptance-headroom.png)
+
 | Held-out workload | Original blocks retained | Uniform | Confidence ranking | Calibrated ranking | Perfect acceptance knowledge | Calibration gain over confidence | Upper bound over confidence |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | DeepSeek-V4-Flash MTP · coding | 514 | 2,862 | 2,813 | 2,871 | 2,964 | +2.06% | +5.37% |

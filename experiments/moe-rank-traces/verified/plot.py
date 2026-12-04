@@ -1,4 +1,4 @@
-"""Plot rank-count changes in the recorded verification blocks."""
+"""Plot fixed-budget rank load or held-out acceptance headroom from the MoE replay."""
 
 import argparse
 import json
@@ -54,9 +54,55 @@ def plot(summary, output):
     plt.close(fig)
 
 
+def acceptance_plot(summary, output):
+    data = json.loads(summary.read_text())["slices"]
+    fig, ax = plt.subplots(figsize=(8.1, 3.9))
+    indices = np.arange(len(SLICES))[::-1]
+    for name, y in zip(SLICES, indices, strict=True):
+        row = data[name]["held_out"]
+        gains = [100 * (row[key] / row["confidence"] - 1) for key in ("calibrated", "oracle")]
+        ax.plot(gains, [y, y], color="#bcc5cb", linewidth=1.5)
+        for value, color, label in zip(
+            gains,
+            ("#16659b", "#c46c28"),
+            ("Held-out calibration", "Perfect acceptance knowledge"),
+            strict=True,
+        ):
+            ax.scatter(
+                value, y, color=color, s=62, zorder=3, label=label if y == indices[0] else None
+            )
+            ax.annotate(
+                f"{value:+.2f}%",
+                (value, y),
+                xytext=(0, 10),
+                textcoords="offset points",
+                ha="center",
+                fontsize=9,
+                color=color,
+            )
+    ax.axvline(0, color="#62676c", linewidth=1)
+    ax.axvline(5, color="#707981", linewidth=1, linestyle="--", label="5% replay threshold")
+    ax.set_xlim(-0.55, 5.95)
+    ax.set_ylim(-0.35, len(SLICES) - 0.42)
+    ax.set_yticks(indices, SLICES.values())
+    ax.grid(axis="x", color="#dadee1", linewidth=0.6)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel("Change in committed tokens versus draft-confidence ranking (%)")
+    fig.suptitle("How much can better acceptance estimates recover?", fontsize=14, x=0.53)
+    fig.legend(loc="lower center", ncol=3, fontsize=8.5, frameon=False)
+    fig.subplots_adjust(left=0.30, bottom=0.25, right=0.98, top=0.84)
+    if output.exists():
+        raise FileExistsError(output)
+    fig.savefig(output, dpi=175, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summary", type=Path)
     parser.add_argument("output_png", type=Path)
+    parser.add_argument("--acceptance", action="store_true")
     args = parser.parse_args()
-    plot(args.summary, args.output_png)
+    draw = acceptance_plot if args.acceptance else plot
+    draw(args.summary, args.output_png)
