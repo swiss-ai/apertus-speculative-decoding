@@ -1,0 +1,304 @@
+"""Persist Slurm handoffs for one role. Works with Python 3.6 on the Beverin login node."""
+
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from pilot_gate import admit
+
+
+def atomic(path, obj):
+    temporary = path.with_suffix(f".pending-{os.getpid()}")
+    temporary.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
+    os.replace(str(temporary), str(path))
+
+
+def command(argv, env=None):
+    result = subprocess.run(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        universal_newlines=True,  # noqa: UP021 - Python 3.6 login nodes env=env
+    )
+    if result.returncode:
+        raise RuntimeError(f"{argv[0]}: {result.stdout.strip()[-1100:]}")
+    return result.stdout
+
+
+class Driver:
+    def __init__(self, args):
+        self.args = args
+        self.data = args.campaign
+        self.root = Path(__file__).resolve().parents[4]
+        self.scripts = self.root / "methods/dspark/train/thinking-on"
+        self.control = self.data / "control"
+        self.control.mkdir(exist_ok=True)
+        self.state_path = self.control / (args.role + ".json")
+        self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
+        self.history = self.state.setdefault("history", {})
+        self.intents = self.state.setdefault("intents", {})
+        self.state["control_source"] = str(self.root)
+
+    def save(self):
+        atomic(self.state_path, self.state)
+
+    def active(self, name):
+        raw = command(["squeue", "--me", "-h", "-n", name, "-o", "%i"])
+        return sorted(set(line.strip().split("_")[0] for line in raw.splitlines() if line.strip()))
+
+    def finished(self, ident):
+        raw = command(["sacct", "-nPX", "-j", str(ident), "-o", "State"])
+        states = {line.strip().split()[0].rstrip("+|") for line in raw.splitlines() if line.strip()}
+        if not states or states & {"PENDING", "RUNNING", "COMPLETING", "RESIZING", "SUSPENDED"}:
+            return None
+        return sorted(states)
+
+    def submit(self, key, name, argv, env, allow_progress=False):
+        past = self.history.setdefault(key, [])
+        active = self.active(name)
+        if active:
+            for ident in active:
+                if not any(x["id"] == ident for x in past):
+                    past.append({"id": ident, "adopted": True})
+            self.intents.pop(key, None)
+            self.save()
+            return "active {} {}".format(name, ",".join(active))
+        if key in self.intents:
+            intent = self.intents[key]
+            # An SSH/session interruption can follow sbatch acceptance but precede its
+            # receipt. Look in accounting before permitting a second submission.
+            started = datetime.datetime.fromtimestamp(intent["time"] - 5).strftime(
+                "%Y-%m-%dT%H:%M:%S"
+            )
+            raw = command(
+                ["sacct", "-nPX", "-S", started, "--name", name, "-o", "JobID,JobName%80"]
+            )
+            ids = set()
+            for line in raw.splitlines():
+                cols = line.strip().split("|")
+                if len(cols) >= 2 and cols[1] == name and re.match(r"^\d+", cols[0]):
+                    ids.add(re.match(r"^\d+", cols[0]).group())
+            if ids:
+                for ident in sorted(ids):
+                    if not any(x["id"] == ident for x in past):
+                        past.append({"id": ident, "adopted": True})
+            elif time.time() - intent["time"] < 300:
+                return "reconciling submission of " + name
+            self.intents.pop(key, None)
+            self.save()
+        if past:
+            terminal = self.finished(past[-1]["id"])
+            if terminal is None:
+                return "waiting for accounting " + past[-1]["id"]
+            if len(past) >= 3 and not allow_progress:
+                return "attention: three attempts without the required receipt for " + key
+        self.intents[key] = {"time": time.time(), "argv": list(map(str, argv))}
+        self.save()
+        try:
+            output = command([str(x) for x in argv], dict(os.environ, **env))
+        except RuntimeError as exc:
+            if "QOSMaxSubmitJobPerUserLimit" in str(exc) or "AssocMaxSubmitJobLimit" in str(exc):
+                self.intents.pop(key, None)
+                self.save()
+                return "quota: " + name
+            raise
+        found = re.findall(r"(?m)^(?:submitted )?(\d+)(?:$|[ ;])", output)
+        if len(found) != 1:
+            raise ValueError("ambiguous sbatch result for " + name)
+        past.append({"id": found[0], "issued": time.time()})
+        self.intents.pop(key, None)
+        self.save()
+        return f"submitted {key} {found[0]}"
+
+    def part_progress(self):
+        receipts = sorted((self.data / "parts").glob("part-*/READY.json"))
+        if len(receipts) == self.state.get("parts_sealed", -1):
+            return
+        self.state["parts_sealed"] = len(receipts)
+        if not receipts:
+            return
+        done = [json.loads(p.read_text()) for p in receipts]
+        clean = [r for r in done if r["previously_done"] == 0]
+        rows = sum(r["rows"] for r in done)
+        conversations = sum(r["conversations"] for r in done)
+        total_tokens = sum(r["completion_tokens"] for r in done)
+        progress = {
+            "sealed_parts": len(done),
+            "sealed_conversations": conversations,
+            "generated_turns": rows,
+            "generated_completion_tokens": total_tokens,
+            "inner_prefix_turns": sum(r.get("with_inner_prefix", 0) for r in done),
+            "inner_suffix_turns": sum(r.get("with_inner_suffix", 0) for r in done),
+            "incomplete_ancestor_turns": sum(r.get("unclean_ancestor_turns", 0) for r in done),
+            "source_turns_without_generation": sum(r["accounted_turns"] - r["rows"] for r in done),
+        }
+        if clean:
+            rate = sum(r["completion_tokens"] for r in clean) / sum(
+                r["generation_seconds_this_attempt"] for r in clean
+            )
+            progress["completion_tokens_per_node_second_uninterrupted_shards"] = rate
+            progress["projected_remaining_generation_gh200_hours_excluding_startup"] = (
+                (1358781 - conversations) * total_tokens / conversations / rate * 4 / 3600
+            )
+        atomic(self.control / "full-shard-progress.json", progress)
+
+    def native(self):
+        generation = self.args.generation
+        revision = generation.name
+        script = generation / "methods/dspark/train/thinking-on/submit.sh"
+        env = {"DATA": str(self.data), "REPO_ROOT": str(generation), "REVISION": revision}
+        pilot = self.data / "pilots" / revision / "READY.json"
+        if not pilot.exists():
+            self.history.setdefault("pilot", [{"id": self.args.pilot, "adopted": True}])
+            return self.submit(
+                "pilot", "opb70b-on-pilot", ["bash", script], dict(env, MODE="pilot")
+            )
+        if not (self.control / "pilot-admitted.json").exists():
+            atomic(self.control / "pilot-admitted.json", admit(self.data, generation, revision))
+        if (self.data / "matched/comparison.json").exists():
+            return "complete"
+        if self.active("opb70b-match"):
+            return "assembling and checking complete training corpus"
+        corrupt = self.control / "damaged-output.json"
+        if corrupt.exists():
+            info = json.loads(corrupt.read_text())
+            stem = info["part"]
+            if not re.fullmatch(r"part-\d{3}", stem):
+                raise ValueError("invalid damaged output identifier")
+            backup = self.data / "recovery" / ("{}-{}".format(stem, info["job"]))
+            folder = self.data / "parts" / stem
+            backup.parent.mkdir(exist_ok=True)
+            if not backup.exists() and folder.exists():
+                folder.rename(backup)
+            if (self.data / "coverage.json").exists():
+                (self.data / "coverage.json").rename(backup / "prior-coverage.json")
+            corrupt.rename(backup / "damaged-output.json")
+        self.part_progress()
+        if self.active("opb70b-on-parts"):
+            return "full generation active"
+        missing = [
+            i
+            for i in range(256)
+            if not (self.data / "parts" / (f"part-{i:03d}") / "READY.json").exists()
+        ]
+        if not missing:
+            return self.submit(
+                "assemble",
+                "opb70b-match",
+                ["bash", self.scripts / "campaign.sh"],
+                {"MODE": "assemble", "CAMPAIGN": str(self.data)},
+            )
+        chunk = missing[: self.state.get("chunk_size", 256)]
+        indices = ",".join(str(i) for i in chunk)
+        # Repaired parts and new subsets get their own bounded retry history.
+        key = "parts:" + indices
+        status = self.submit(
+            key,
+            "opb70b-on-parts",
+            ["bash", script],
+            dict(env, MODE="parts", PARTS=indices, NODES="8"),
+        )
+        if status.startswith("quota:") and len(chunk) > 1:
+            self.state["chunk_size"] = max(1, len(chunk) // 2)
+            self.save()
+        return status
+
+    def training(self, arm, report):
+        root = self.data / "training/runs" / ("opb70b-dec04-" + arm)
+        final = self.data / "heads" / arm / "training-receipt.json"
+        if final.exists():
+            receipt = json.loads(final.read_text())
+            if receipt["arm"] != arm or receipt["epochs_completed"] != 1:
+                raise ValueError("invalid published receipt for " + arm)
+            return "complete"
+        env = {"ARM": arm, "CAMPAIGN": str(self.data)}
+        script = ["bash", self.scripts / "campaign.sh"]
+        name = "dspark-70b-opb70b-dec04-" + arm
+        if self.active(name):
+            return "training active"
+        completed = root / "checkpoints/single-epoch-complete.json"
+        if completed.exists():
+            final_step = int(report["expected_optimizer_steps"])
+            scans = []
+            for p in root.glob("deployments/*/finiteness-scan.json"):
+                item = json.loads(p.read_text())
+                if item.get("verified_finite_marker", {}).get("global_step") == final_step:
+                    if not item["finite"]:
+                        return "attention: final finiteness scan failed"
+                    scans.append(p)
+            if not scans:
+                return self.submit(
+                    "scan:" + arm, "opb70b-scan-" + arm, script, dict(env, MODE="scan")
+                )
+            return self.submit(
+                "export:" + arm, "opb70b-export-" + arm, script, dict(env, MODE="export")
+            )
+        training_state = root / "checkpoints/0/training_state.json"
+        step = (
+            json.loads(training_state.read_text())["global_step"] if training_state.exists() else 0
+        )
+        return self.submit(f"train:{arm}:{step}", name, script, dict(env, MODE="train", CHAIN="1"))
+
+    def beverin(self):
+        ready = self.data / "matched/comparison.json"
+        if not ready.exists():
+            return "waiting for complete, matched training corpus"
+        report = json.loads(ready.read_text())
+        budget = report["optimization"]
+        if (
+            min(
+                budget["achieved_off_example_fraction"], budget["achieved_off_supervision_fraction"]
+            )
+            < 0.1
+        ):
+            return "attention: below 10% off-mode coverage; diagnose feasibility before training"
+        smoke = self.args.runtime_smoke
+        if (
+            not (smoke / "result.json").exists()
+            or not json.loads((smoke / "result.json").read_text())["complete"]
+        ):
+            return "waiting for the actual trainer integration smoke"
+        states = {arm: self.training(arm, report) for arm in ("on-only", "mixed")}
+        return (
+            "complete"
+            if all(v == "complete" for v in states.values())
+            else json.dumps(states, sort_keys=True)
+        )
+
+    def run(self):
+        lock = (self.control / (self.args.role + ".lock")).open("a")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while True:
+            try:
+                if (self.control / "PAUSE").exists():
+                    status = "paused by operator; submitted jobs remain running"
+                else:
+                    status = self.native() if self.args.role == "clariden" else self.beverin()
+            except (OSError, RuntimeError, ValueError, KeyError) as exc:
+                status = f"attention: {type(exc).__name__}: {str(exc)[:1100]}"
+            if status != self.state.get("status"):
+                print(
+                    "{} {}".format(datetime.datetime.utcnow().isoformat() + "Z", status), flush=True
+                )
+            self.state.update(status=status, pid=os.getpid(), checked_unix=int(time.time()))
+            self.save()
+            if self.args.once or status == "complete":
+                return
+            time.sleep(120)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("role", choices=("clariden", "beverin"))
+    ap.add_argument("--campaign", type=Path, required=True)
+    ap.add_argument("--generation", type=Path, required=True)
+    ap.add_argument("--pilot", required=True)
+    ap.add_argument("--runtime-smoke", type=Path, required=True)
+    ap.add_argument("--once", action="store_true")
+    Driver(ap.parse_args()).run()

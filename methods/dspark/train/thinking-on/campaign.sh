@@ -11,7 +11,7 @@ scratch="/iopsstor/scratch/cscs/${USER}/apertus-70b-thinking-dec04"
 spec_commit=7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00
 trainer="${scratch}/trainer-${spec_commit}"
 deps="${scratch}/trainer-deps"
-py=/users/faruk_zahiragic/miniconda/bin/python
+py=python3
 work="${campaign}/training"
 mkdir -p "${campaign}/provenance" "${scratch}" "${work}/logs"
 case "${MODE:?prepare-trainer, assemble, train or export}" in
@@ -51,19 +51,26 @@ assemble)
         -o "${campaign}/provenance/assemble-%j.out" "${dep[@]}" --wrap \
         'set -eu; umask 007; /users/faruk_zahiragic/miniconda/bin/python "$SOURCE_TREE/methods/dspark/train/thinking-on/match_training.py" --campaign "$CAMPAIGN" --out "$CAMPAIGN/matched" --cache "$SCRATCH_BUILD"'
     ;;
-train|export)
+scan|train|export)
     case "${ARM:?on-only or mixed}" in on-only|mixed) ;; *) exit 2;; esac
     name="opb70b-dec04-${ARM}"
     report="${campaign}/matched/comparison.json"
     test -s "${report}"
     exec 9>"${work}/submit-${MODE}-${ARM}.lock"
     flock 9
+    if [[ "${MODE}" == scan ]]; then
+        export RUN_FOLDER="${work}/runs/${name}" SOURCE_TREE="${code}"
+        sbatch --parsable -A infra01 -p mi300 -N1 -n1 -c8 -t 01:00:00 -J "opb70b-scan-${ARM}" \
+            -o "${campaign}/provenance/final-scan-${ARM}-%j.out" --wrap \
+            'set -eu; umask 007; srun --ntasks=1 --environment="$SOURCE_TREE/methods/dspark/beverin/env-vllm-alps.toml" python3 "$SOURCE_TREE/methods/dspark/beverin/scan_checkpoint.py" --checkpoint "$RUN_FOLDER/checkpoints/0" --output "$RUN_FOLDER/deployments/scan-$SLURM_JOB_ID/finiteness-scan.json" --hash'
+        exit
+    fi
     if [[ "${MODE}" == export ]]; then
         [[ ! -e "${campaign}/heads/${ARM}" ]]
         export CAMPAIGN="${campaign}" RUN_FOLDER="${work}/runs/${name}" SOURCE_TREE="${code}" ARM
         sbatch --parsable -A infra01 -p mi200 -N1 -n1 -c8 -t 01:30:00 -J "opb70b-export-${ARM}" \
             -o "${campaign}/provenance/export-${ARM}-%j.out" --wrap \
-            'set -eu; umask 007; /users/faruk_zahiragic/miniconda/bin/python "$SOURCE_TREE/methods/dspark/train/thinking-on/export_training.py" --campaign "$CAMPAIGN" --arm "$ARM" --run "$RUN_FOLDER"'
+            'set -eu; umask 007; srun --ntasks=1 --environment="$SOURCE_TREE/methods/dspark/beverin/env-vllm-alps.toml" python3 "$SOURCE_TREE/methods/dspark/train/thinking-on/export_training.py" --campaign "$CAMPAIGN" --arm "$ARM" --run "$RUN_FOLDER"'
         exit
     fi
     [[ -z "$(squeue --me -h -n "dspark-70b-${name}" -o '%i')" ]]
