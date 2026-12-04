@@ -41,4 +41,16 @@ Archive jobs `4067369` and `4067372` completed with checksums for every original
 
 The first CPU smoke reduction `4106181` failed because the inherited Python executable targeted ARM. The replacement uses the scorer's pinned x86 Python. The pending original report job `4106180` was canceled before starting. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
 
-Whole-batch timing, sampled answer quality, and the choice of draft-length default remain pending. [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
+## First completed matched block
+
+Compact replay at three draft tokens finished the first slow group in **280.90 s**. Five tokens took 6.05% longer and seven took 11.23% longer. The frozen rule requires both slow-group repeats to beat three tokens, so neither longer draft can qualify as the default in this experiment. The remaining four blocks and answer grading will establish how timing and quality vary across the full workload. [Decision rules](../../../experiments/chonk-rollout/long-draft-protocol.md)
+
+| State | Draft tokens | Time for all 256 answers | Generated tokens | Answers at length limit |
+|---|---:|---:|---:|---:|
+| Compact | 3 | 280.90 s | 2,356,682 | 42 |
+| Snapshots | 5 | 409.92 s | 2,390,912 | 47 |
+| Compact | 5 | 297.90 s | 2,431,418 | 48 |
+| Snapshots | 7 | 441.26 s | 2,387,932 | 45 |
+| Compact | 7 | 312.44 s | 2,402,746 | 48 |
+
+At the same draft length, compact replay reduced time versus snapshots by 27.33% at five and 29.19% at seven in this block. Each arm ran the same 16 prompts with 16 samples each. Measured time spans client barrier release through the last answer. CPU job `4108118` checked all 1,280 raw request records, reconciled completion times and token counts, and verified the common input and deployment settings. GPU job `4106104` occupied four GH200s for 56 min 52 s (3.79 GPU-hours). [Aggregate, run identity and checksums](round-6-r0.json) · [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
