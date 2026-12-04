@@ -233,7 +233,17 @@ def test_matched_report_binds_checkpoints_and_correctness_to_same_node_pairs(tmp
         "DRAFTER_CHECKPOINT_SHA256"
     ]
     pin_path = tmp_path / "candidate-heads.json"
-    pins = {arm: {"checkpoint_sha256": arm} for arm in ("on-only", "mixed")}
+    pins = {}
+    for arm in ("on-only", "mixed"):
+        receipt = tmp_path / "training" / arm / "training-receipt.json"
+        receipt.parent.mkdir(parents=True)
+        training = {"arm": arm, "supervised_tokens": 10}
+        write_json(receipt, training)
+        pins[arm] = {
+            "checkpoint_sha256": arm,
+            "training_receipt_sha256": file_sha256(receipt),
+            "training": training,
+        }
     write_json(pin_path, pins)
     selection = tmp_path / "selection.json"
     write_json(

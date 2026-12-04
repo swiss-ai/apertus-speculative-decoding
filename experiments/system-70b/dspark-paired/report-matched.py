@@ -107,7 +107,16 @@ def summarize(campaign: Path, selection_file: Path):
                 "all_correctness_gates_passed": all(r["gates_passed"] for r in matches),
             }
         )
+    for arm, record in pins.items():
+        receipt = campaign / "training" / arm / "training-receipt.json"
+        if file_sha256(receipt) != record["training_receipt_sha256"]:
+            raise ValueError(f"archived {arm} training receipt differs from frozen export")
     return {
+        "training": {arm: record["training"] for arm, record in pins.items()},
+        "supervised_token_delta_mixed_minus_on_only": (
+            pins["mixed"]["training"]["supervised_tokens"]
+            - pins["on-only"]["training"]["supervised_tokens"]
+        ),
         "selection_sha256": selection_sha,
         "candidate_heads_sha256": pins_sha,
         "checkpoints": digests,

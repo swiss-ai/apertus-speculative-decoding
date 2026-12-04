@@ -33,6 +33,7 @@ from apertus_bench.correctness import (
     run_correctness_gate,
 )
 from apertus_bench.dspark_paired import MATCHED_HEADS, load_corpus, matrix, write_json
+from apertus_bench.dspark_paired_training import freeze_exports
 from apertus_bench.eagle import checkpoint_manifest_sha256
 from apertus_bench.node_sweep import _stop, _wait_ready, build_plan
 from apertus_bench.task_speed import controlled_spec
@@ -70,10 +71,13 @@ class Deployment:
         return f"{self.arm}-k{self.k}" if self.k else self.arm
 
 
-def candidate_heads(manifest: Path, *, verify: bool) -> dict[str, dict[str, str]]:
+def candidate_heads(manifest: Path, *, verify: bool) -> dict[str, dict]:
     reports = json.loads(manifest.read_text())
     if set(reports) != set(MATCHED_HEADS) - {"think-off"}:
         raise ValueError("expected the on-only and mixed exported heads")
+    parent = Path(reports["on-only"]["path"]).parent
+    if reports != freeze_exports(parent, RUNTIME.TARGET_REVISION):
+        raise ValueError("candidate identities or training receipts differ from frozen exports")
     seen = {RUNTIME.DRAFTER_CHECKPOINT_SHA256}
     for arm, record in reports.items():
         path = Path(record["path"])
@@ -103,6 +107,10 @@ def prepare(args: argparse.Namespace) -> None:
     shutil.copy2(args.preflight, root / "preflight.json")
     if args.candidate_heads:
         shutil.copy2(args.candidate_heads, root / "candidate-heads.json")
+        for arm, entry in candidate_heads(args.candidate_heads, verify=False).items():
+            archive = root / "training" / arm
+            archive.mkdir(parents=True)
+            shutil.copy2(Path(entry["path"]) / "training-receipt.json", archive)
     for name, digest in RUNTIME.OVERLAYS.items():
         path = root / "overlays" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -700,6 +708,9 @@ async def run(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    freeze = commands.add_parser("freeze-heads")
+    freeze.add_argument("parent", type=Path)
+    freeze.add_argument("output", type=Path)
     prep = commands.add_parser("prepare")
     prep.add_argument("--campaign", required=True, type=lambda p: Path(p).resolve())
     prep.add_argument("--preflight", required=True, type=Path)
@@ -721,7 +732,9 @@ def main() -> None:
             job.add_argument("--selection", required=stage in {"confirm", "matched"}, type=Path)
             job.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
-    if args.command == "prepare":
+    if args.command == "freeze-heads":
+        write_json(args.output, freeze_exports(args.parent, RUNTIME.TARGET_REVISION))
+    elif args.command == "prepare":
         prepare(args)
     elif args.command == "project":
         project(args)
