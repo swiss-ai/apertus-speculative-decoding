@@ -12,3 +12,16 @@ Doubleword released per-request draft probabilities, natural target routes for v
 - For a hindsight bound in this candidate set, choose the minimum actual rank load subject to exactly matching the confidence baseline's realized committed tokens and matching its distinct-expert footprint to within 0.5%. Count cohorts with any alternative meeting both controls. If this bound removes less than 5% of the count proxy, stop this local rule at replay. A larger gap is a lead for timing instrumentation, with the predicted and observed gains reported separately. A count saving cannot establish a throughput gain.
 
 Freeze this protocol before inspecting measured route arrays or computing policy outcomes. The public capture schemas and per-run dimensions informed the choices of slices and fixed budgets.
+
+## Reproduce
+
+Download the six files per slice listed in [the pinned input manifest](inputs.json), keeping their dataset directory structure. The open Hugging Face CLI accepts one or more file paths in a single download. Run the following from the repository root with an empty output path.
+
+```bash
+analysis=experiments/moe-rank-traces/verified
+mapfile -t files < <(jq -r '.slices[] | .path as $prefix | .sha256 | keys[] | $prefix + "/" + .' "$analysis/inputs.json")
+hf download Doubleword/specdec-calibration "${files[@]}" --repo-type dataset \
+  --revision fafa8dc5cd0bd80c8d6ed91f4f84a48255694a8b --local-dir /tmp/moe-verified-input
+uv run --no-project --with numpy==2.5.5 --with pyarrow==26.0.1 python \
+  "$analysis/replay.py" /tmp/moe-verified-input /tmp/moe-verified-output
+```
