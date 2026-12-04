@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import fcntl
 import re
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from apertus_bench.dspark_paired import BLOCKS, read_json, write_json
+from apertus_bench.dspark_paired_training import TREATMENTS
+from apertus_bench.workloads import file_sha256
 
 HERE = Path(__file__).resolve().parent
 RUNNER = HERE / "run-paired.py"
@@ -83,7 +86,7 @@ def submit(
     deadline: Deadline,
 ) -> str:
     command = [str(SUBMIT), str(campaign), stage, str(block), str(part), str(count)]
-    if stage == "confirm":
+    if stage in {"confirm", "matched"}:
         command.append(str(selection))
     while True:
         deadline.remaining()
@@ -209,9 +212,54 @@ def stage(args: argparse.Namespace, name: str, count: int, deadline: Deadline) -
             raise RuntimeError(f"{name} has no calibrated correctness records: {allocation}")
 
 
+def archive_campaign(args: argparse.Namespace) -> None:
+    if not (args.archive / "archive-sha256.json").is_file():
+        command = [
+            sys.executable, HERE / "archive.py", "--smoke", args.smoke,
+            "--campaign", args.campaign, "--archive", args.archive, "--shareable", args.shareable,
+        ]
+        for path in args.source:
+            command.extend(["--source", path])
+        for path in args.failed_smoke:
+            command.extend(["--failed-smoke", path])
+        run(*command)
+
+
+def drive_matched(args: argparse.Namespace, deadline: Deadline) -> None:
+    # Each export directory is atomically published by the training campaign.
+    print(f"waiting for completed training receipts under {args.matched_exports}", flush=True)
+    while not all((args.matched_exports / arm / "training-receipt.json").is_file()
+                  for arm in TREATMENTS):
+        deadline.wait()
+    pins = args.campaign.with_suffix(".candidate-heads.json")
+    if not pins.exists():
+        run(sys.executable, RUNNER, "freeze-heads", args.matched_exports, pins)
+    if not args.campaign.exists():
+        run(
+            sys.executable, RUNNER, "prepare", "--campaign", args.campaign,
+            "--preflight", args.smoke / "preflight.json", "--corpus", args.corpus,
+            "--native-smoke", args.smoke / "smoke", "--candidate-heads", pins,
+        )
+    if not args.selection.exists():
+        shutil.copyfile(args.reference_selection, args.selection)
+    if file_sha256(args.selection) != file_sha256(args.reference_selection):
+        raise ValueError("reference selection changed since campaign preparation")
+    if file_sha256(pins) != file_sha256(args.campaign / "candidate-heads.json"):
+        raise ValueError("candidate pins changed since campaign preparation")
+    stage(args, "matched", 1, deadline)
+    report = args.campaign / "matched-report.json"
+    if not report.exists():
+        run(sys.executable, HERE / "report-matched.py", args.campaign, args.selection, report)
+    archive_campaign(args)
+    print(f"matched serving report={report} archive={args.archive}", flush=True)
+
+
 def drive(args: argparse.Namespace, deadline: Deadline) -> None:
     wait_for([args.smoke_job], "native smoke", deadline)
     print("native smoke complete; checking native render and completion evidence", flush=True)
+    if args.matched_exports:
+        drive_matched(args, deadline)
+        return
     if not args.campaign.exists():
         run(
             sys.executable, RUNNER, "prepare", "--campaign", args.campaign,
@@ -240,16 +288,7 @@ def drive(args: argparse.Namespace, deadline: Deadline) -> None:
         run(*TOOL, "report", "--size", "70b", "--root", args.campaign / "confirm",
             "--selection", args.selection, "--out", report)
     complete = read_json(report)["complete"]
-    if not (args.archive / "archive-sha256.json").is_file():
-        command = [
-            sys.executable, HERE / "archive.py", "--smoke", args.smoke,
-            "--campaign", args.campaign, "--archive", args.archive, "--shareable", args.shareable,
-        ]
-        for path in args.source:
-            command.extend(["--source", path])
-        for path in args.failed_smoke:
-            command.extend(["--failed-smoke", path])
-        run(*command)
+    archive_campaign(args)
     print(f"confirmation report complete={complete} archive={args.archive}", flush=True)
     if not complete:
         raise RuntimeError("confirmation report lists incomplete or rejected comparisons")
@@ -261,6 +300,8 @@ def main() -> None:
         parser.add_argument(f"--{key}", required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--source", action="append", default=[], type=Path)
     parser.add_argument("--failed-smoke", action="append", default=[], type=Path)
+    parser.add_argument("--matched-exports", type=Path)
+    parser.add_argument("--reference-selection", type=Path)
     parser.add_argument("--smoke-job", required=True)
     parser.add_argument("--wait-hours", type=float, default=48)
     parser.add_argument("--poll-seconds", type=float, default=60)
@@ -272,6 +313,8 @@ def main() -> None:
     args = parser.parse_args()
     if not args.smoke_job.isdigit() or not (0 < args.poll_seconds <= 60 and args.wait_hours > 0):
         raise ValueError("provide a numeric smoke job, positive wait, and poll of up to 60 seconds")
+    if bool(args.matched_exports) != bool(args.reference_selection):
+        raise ValueError("matched serving needs both export root and reference selection")
     args.selection = args.campaign / "selection.json"
     with args.campaign.with_suffix(".controller.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -71,3 +71,5 @@ PYTHONPATH=src "$py" experiments/system-70b/dspark-paired/report-matched.py \
 ```
 
 The reducer checks input hashes, paired deployments, correctness gate identity, counts and repeat independence. Its 288 pair records contain per-cell rates, latencies, quality and absolute speculative metrics for all six pairings of the four arms. Each summary flags whether all contributing speculative deployments passed greedy correctness. With two independent blocks, quote their observed effects and show the range. Keep request rows and decoded captures in the protected run archive.
+
+For unattended continuation, pass `--matched-exports "$EXPORT_ROOT/heads" --reference-selection "$SELECTION"` to the existing `drive.py` controller along with the independently archived reference smoke, corpus, new campaign and archive paths. It waits for both atomically published training receipts, freezes the weights and budget evidence, reconciles two new matched allocation IDs, reduces results and archives raw artifacts. Its archive also includes the previously admitted reference smoke. Attribute that existing smoke separately from the two newly allocated blocks.
