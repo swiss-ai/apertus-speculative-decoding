@@ -26,8 +26,9 @@ LOADS = (1, 32)
 MODES = ("off", "on")
 SEEDS = (11, 29, 47)
 HEADS = {"8b": ("think-off", "think-on"), "70b": ("think-off",)}
-BLOCKS = {"smoke": 1, "screen": 2, "confirm": 5}
-COUNTS = {"smoke": 2, "screen": 8, "confirm": 24}
+MATCHED_HEADS = ("think-off", "on-only", "mixed")
+BLOCKS = {"smoke": 1, "screen": 2, "confirm": 5, "matched": 2}
+COUNTS = {"smoke": 2, "screen": 8, "confirm": 24, "matched": 24}
 K_VALUES = (3, 7)
 PREFERENCE = 0.95
 NUMBER = r"[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:/\d+(?:\.\d+)?)?"
@@ -216,10 +217,18 @@ def matrix(
         raise ValueError(f"{stage} block must be in 1..{BLOCKS[stage]}")
     if not 1 <= partition <= partitions:
         raise ValueError("partition must be in 1..partitions")
-    if stage == "confirm" and (
+    if stage == "matched" and size != "70b":
+        raise ValueError("matched-data comparison requires the 70b target")
+    if stage in {"confirm", "matched"} and (
         not selection or not selection.get("complete") or selection.get("size") != size
     ):
         raise ValueError("confirmation requires the complete frozen selection for this size")
+    if stage == "matched":
+        expected = {selection_key("think-off", mode, load) for mode in MODES for load in LOADS}
+        if set(selection["selected"]) != expected or not all(
+            k in K_VALUES for k in selection["selected"].values()
+        ):
+            raise ValueError("invalid depths in matched reference selection")
     cells = stage_cells(stage, block)
     if partitions > 1:
         # Keep both modes for a shape together. Assign shapes to identical
@@ -227,17 +236,20 @@ def matrix(
         if partitions > len(cells) // 2:
             raise ValueError("more partitions than prompt/load/sampler shapes")
         cells = [cell for i, cell in enumerate(cells) if i // 2 % partitions == partition - 1]
-    arms = [("plain", 0), *((arm, k) for arm in HEADS[size] for k in K_VALUES)]
+    heads = MATCHED_HEADS if stage == "matched" else HEADS[size]
+    arms = [("plain", 0), *((arm, k) for arm in heads for k in K_VALUES)]
     if stage == "smoke":
         arms = [("plain", 0), *((arm, 3) for arm in HEADS[size])]
-    if stage == "screen" and block == 2:
+    if stage in {"screen", "matched"} and block == 2:
         arms.reverse()
     rotation = (partition - 1 + (block - 1 if stage == "confirm" else 0)) % len(arms)
     arms = arms[rotation:] + arms[:rotation]
     deployments = []
     for arm, k in arms:
         eligible = cells
-        if selection is not None and stage == "confirm" and arm != "plain":
+        if selection is not None and stage in {"confirm", "matched"} and arm != "plain":
+            reference = "think-off" if stage == "matched" else arm
+            depths = selection["selected"]
             eligible = [
                 cell
                 for cell in cells
@@ -245,7 +257,7 @@ def matrix(
                 == (
                     3
                     if cell.concurrency == 128
-                    else selection["selected"][selection_key(arm, cell.mode, cell.concurrency)]
+                    else depths[selection_key(reference, cell.mode, cell.concurrency)]
                 )
             ]
         if eligible:
@@ -311,7 +323,7 @@ def main() -> None:
     matrix_args(grid)
     run = sub.add_parser("run")
     matrix_args(run)
-    run.add_argument("--arm", choices=("plain", "think-off", "think-on"), required=True)
+    run.add_argument("--arm", choices=("plain", "think-on", *MATCHED_HEADS), required=True)
     run.add_argument("--k", type=int, choices=(0, *K_VALUES), required=True)
     run.add_argument("--corpus", type=Path, required=True)
     run.add_argument("--base-url", required=True)

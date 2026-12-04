@@ -203,3 +203,21 @@ def test_selection_projection_and_confirmation(tmp_path):
         != specialist["pairs"][0]["numerator"]["deployment_id"]
     )
     assert specialist["speedup_geomean"] == 1
+
+
+def test_matched_heads_share_reference_depths_and_all_heldout_cells():
+    choices = {f"think-off/{m}/c{n}": k for m in ("off", "on") for n, k in [(1, 7), (32, 3)]}
+    reference = {"size": "70b", "complete": True, "selected": choices}
+    for block in (1, 2):
+        seen = Counter()
+        for part in (1, 2):
+            grid = matrix("70b", "matched", block, reference, part, 2)
+            for deploy in grid:
+                for cell in deploy["cells"]:
+                    arm = deploy["arm"]
+                    depth = choices[f"think-off/{cell['mode']}/c{cell['concurrency']}"]
+                    assert deploy["k"] == (0 if arm == "plain" else depth)
+                    assert cell["requests"] % 24 == 0
+                    seen[arm, cell["id"]] += 1
+        assert len(seen) == 4 * 24
+        assert set(seen.values()) == {1}

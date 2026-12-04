@@ -419,7 +419,7 @@ async def run_deployment(args: argparse.Namespace, command: str) -> None:
     ):
         for cell in cells:
             prompt_rows = prompts[cell.slice]
-            members = prompt_rows[8:] if args.stage == "confirm" else prompt_rows[:8]
+            members = prompt_rows[8:] if args.stage in {"confirm", "matched"} else prompt_rows[:8]
             if args.stage == "smoke":
                 members = members[:2]
             print(json.dumps({"cell": cell.id, "state": "starting"}), flush=True)
