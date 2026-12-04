@@ -1,4 +1,4 @@
-"""Admit only the sealed native pilot from the immutable generation checkout."""
+"""Admit the job, checkpoints, request contract and sealed output of one native pilot."""
 
 import argparse
 import hashlib
@@ -14,26 +14,45 @@ def file_hash(path):
     return h.hexdigest()
 
 
-def admit(campaign, generation, revision):
+def admit(campaign, generation, revision, allowed_jobs):
     pilot = campaign / "pilots" / revision
     ready = json.loads((pilot / "READY.json").read_text())
-    probes = list(pilot.glob("native-probe-{}-*.json".format(ready["job"])))
+    job = str(ready["job"])
+    if job not in allowed_jobs or (generation / "REVISION").read_text().strip() != revision:
+        raise ValueError("pilot job or generation revision differs from the admitted campaign")
+    probes = list(pilot.glob(f"native-probe-{job}-*.json"))
     if len(probes) != 1:
         raise ValueError("no unique same-job native rendering and completion probe")
     modes = json.loads(probes[0].read_text())
+    launch = pilot / ("launch-" + job)
+    record = dict(line.split("=", 1) for line in (launch / "run.txt").read_text().splitlines())
     checks = {
+        "launch": record["git"] == revision and record["job"] == job and record["mode"] == "pilot",
         "generation_client": file_hash(
             generation / "methods/dspark/train/thinking-on/regenerate.py"
         )
         == ready["client_sha256"],
-        "native_modes": {r["mode"] for r in modes} == {False, True}
-        and all(all(r["checks"].values()) for r in modes),
+        "native_modes": len(modes) == 2
+        and {r["mode"] for r in modes} == {False, True}
+        and modes[0]["prompt_ids"] != modes[1]["prompt_ids"]
+        and all(
+            set(r["checks"]) == {"native", "same_tokens", "correct", "reasoning", "finish"}
+            and all(v is True for v in r["checks"].values())
+            for r in modes
+        ),
         "input": file_hash(campaign / "source/prompts/parts/part-000.jsonl")
         == ready["source_sha256"],
         "coverage": ready["limit"] == ready["conversations"] == 192
         and ready["expected_turns"] == ready["accounted_turns"],
         "mode": ready["mode"] == "on" and ready["context_length"] == 262144,
         "teacher": ready["model_revision"] == "aeba489e0809b4d72f8fc69701af66cd545f7ec3",
+        "sampling": ready["sampling"]
+        == {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "max_tokens": 8192},
+        "image": record["image_sha256"]
+        == ready["image_sha256"]
+        == "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+        "template": ready["template_sha256"]
+        == "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
         "output": bool(ready["attempts"])
         and {p.name for p in pilot.glob("attempt-*.jsonl")} == set(ready["attempts"])
         and all(
@@ -43,11 +62,35 @@ def admit(campaign, generation, revision):
     }
     if not all(checks.values()):
         raise ValueError(f"pilot failed acceptance checks: {checks}")
+    files = {
+        str(p.relative_to(pilot)): file_hash(p)
+        for p in [
+            probes[0],
+            launch / "runtime-sha256.txt",
+            launch / "run.txt",
+            launch / "environment.toml",
+            launch / "serve-command.txt",
+        ]
+    }
     return {
         "revision": revision,
-        "job": ready["job"],
+        "job": job,
         "checks": checks,
         "ready_sha256": file_hash(pilot / "READY.json"),
+        "launch_and_probe_sha256": files,
+        "fingerprint": {
+            k: ready[k]
+            for k in (
+                "contract",
+                "client_sha256",
+                "source_sha256",
+                "template_sha256",
+                "model_revision",
+                "image_sha256",
+                "sampling",
+                "covered_ids_sha256",
+            )
+        },
         "completion_tokens": ready["completion_tokens"],
         "rows": ready["rows"],
         "conversations": ready["conversations"],
@@ -59,5 +102,6 @@ if __name__ == "__main__":
     parser.add_argument("campaign", type=Path)
     parser.add_argument("generation", type=Path)
     parser.add_argument("revision")
+    parser.add_argument("job")
     args = parser.parse_args()
-    print(json.dumps(admit(args.campaign, args.generation, args.revision)))
+    print(json.dumps(admit(args.campaign, args.generation, args.revision, {args.job})))

@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Record the exact sbatch invocation and acceptance before returning to the controller."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def publish(path, value):
+    temporary = path.with_suffix(".pending")
+    with temporary.open("x") as stream:
+        json.dump(value, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(str(temporary), str(path))
+
+
+destination = Path(os.environ["DSPARK_SUBMIT_DIR"])
+tag = os.environ["DSPARK_SUBMIT_TAG"]
+argv = [os.environ["DSPARK_REAL_SBATCH"], "--comment=" + tag] + sys.argv[1:]
+invocation = {"argv": argv, "tag": tag}
+if "--wrap" not in argv:
+    script = Path(argv[-1])
+    invocation["script_sha256"] = hashlib.sha256(script.read_bytes()).hexdigest()
+# The intent is one-shot even if an outer shell is restarted.
+if (destination / "sbatch-argv.json").exists():
+    raise RuntimeError("submission already attempted")
+publish(destination / "sbatch-argv.json", invocation)
+result = subprocess.run(argv, capture_output=True)
+out, err = result.stdout.decode(), result.stderr.decode()
+publish(
+    destination / "sbatch-result.json",
+    {"tag": tag, "returncode": result.returncode, "stdout": out, "stderr": err},
+)
+sys.stdout.write(out)
+sys.stderr.write(err)
+sys.exit(result.returncode)

@@ -6,11 +6,14 @@ import fcntl
 import json
 import os
 import re
+import secrets
+import shutil
 import subprocess
 import time
 from pathlib import Path
 
 from pilot_gate import admit
+from slurm_receipts import receipt_ids
 
 
 def atomic(path, obj):
@@ -60,62 +63,70 @@ class Driver:
             return None
         return sorted(states)
 
-    def submit(self, key, name, argv, env, allow_progress=False):
+    def reconcile(self, key):
+        intent = self.intents[key]
+        if "tag" not in intent:
+            return "attention: legacy unconfirmed submission " + key
+        folder = self.control / "submissions" / intent["tag"]
+        if json.loads((folder / "intent.json").read_text()) != intent:
+            raise ValueError("immutable submission intent disagrees with controller ledger")
+        ids, rejection = receipt_ids(intent, folder, command)
+        if len(ids) > 1:
+            raise ValueError("multiple Slurm job IDs claim the same submission")
+        if not ids and not rejection:
+            return "reconciling unconfirmed submission " + intent["tag"]
+        if ids:
+            ident = ids.pop()
+            self.history.setdefault(key, []).append(
+                {"id": ident, "tag": intent["tag"], "issued": intent["time"]}
+            )
+            status = f"submitted {key} {ident}"
+        else:
+            status = "quota: " + intent["name"]
+        self.intents.pop(key)
+        self.save()
+        return status
+
+    def submit(self, key, name, argv, env):
         past = self.history.setdefault(key, [])
-        active = self.active(name)
-        if active:
-            for ident in active:
-                if not any(x["id"] == ident for x in past):
-                    past.append({"id": ident, "adopted": True})
-            self.intents.pop(key, None)
-            self.save()
-            return "active {} {}".format(name, ",".join(active))
         if key in self.intents:
-            intent = self.intents[key]
-            # An SSH/session interruption can follow sbatch acceptance but precede its
-            # receipt. Look in accounting before permitting a second submission.
-            started = datetime.datetime.fromtimestamp(intent["time"] - 5).strftime(
-                "%Y-%m-%dT%H:%M:%S"
-            )
-            raw = command(
-                ["sacct", "-nPX", "-S", started, "--name", name, "-o", "JobID,JobName%80"]
-            )
-            ids = set()
-            for line in raw.splitlines():
-                cols = line.strip().split("|")
-                if len(cols) >= 2 and cols[1] == name and re.match(r"^\d+", cols[0]):
-                    ids.add(re.match(r"^\d+", cols[0]).group())
-            if ids:
-                for ident in sorted(ids):
-                    if not any(x["id"] == ident for x in past):
-                        past.append({"id": ident, "adopted": True})
-            elif time.time() - intent["time"] < 300:
-                return "reconciling submission of " + name
-            self.intents.pop(key, None)
-            self.save()
+            return self.reconcile(key)
         if past:
             terminal = self.finished(past[-1]["id"])
             if terminal is None:
                 return "waiting for accounting " + past[-1]["id"]
-            if len(past) >= 3 and not allow_progress:
+            if len(past) >= 3:
                 return "attention: three attempts without the required receipt for " + key
-        self.intents[key] = {"time": time.time(), "argv": list(map(str, argv))}
+        if self.active(name):
+            return "waiting for active job named " + name
+        tag = f"opb70-{self.args.role}-{secrets.token_hex(12)}"
+        folder = self.control / "submissions" / tag
+        folder.mkdir(parents=True)
+        intent = {
+            "tag": tag,
+            "name": name,
+            "time": time.time(),
+            "argv": list(map(str, argv)),
+            "environment": env,
+        }
+        atomic(folder / "intent.json", intent)
+        self.intents[key] = intent
         self.save()
+        real = shutil.which("sbatch")
+        if not real:
+            raise ValueError("missing Slurm sbatch executable")
+        launch_env = dict(os.environ, **env)
+        launch_env.update(
+            PATH=str(self.scripts / "scheduler-bin") + os.pathsep + launch_env["PATH"],
+            DSPARK_SUBMIT_TAG=tag,
+            DSPARK_SUBMIT_DIR=str(folder),
+            DSPARK_REAL_SBATCH=real,
+        )
         try:
-            output = command([str(x) for x in argv], dict(os.environ, **env))
+            command(intent["argv"], launch_env)
         except RuntimeError as exc:
-            if "QOSMaxSubmitJobPerUserLimit" in str(exc) or "AssocMaxSubmitJobLimit" in str(exc):
-                self.intents.pop(key, None)
-                self.save()
-                return "quota: " + name
-            raise
-        found = re.findall(r"(?m)^(?:submitted )?(\d+)(?:$|[ ;])", output)
-        if len(found) != 1:
-            raise ValueError("ambiguous sbatch result for " + name)
-        past.append({"id": found[0], "issued": time.time()})
-        self.intents.pop(key, None)
-        self.save()
-        return f"submitted {key} {found[0]}"
+            atomic(folder / "launcher-error.json", {"error": str(exc), "time": time.time()})
+        return self.reconcile(key)
 
     def part_progress(self):
         receipts = sorted((self.data / "parts").glob("part-*/READY.json"))
@@ -150,6 +161,11 @@ class Driver:
         atomic(self.control / "full-shard-progress.json", progress)
 
     def native(self):
+        for key in list(self.intents):
+            status = self.reconcile(key)
+            if key.startswith("parts:") and status.startswith("quota:"):
+                self.state["chunk_size"] = max(1, len(key[6:].split(",")) // 2)
+            return status
         generation = self.args.generation
         revision = generation.name
         script = generation / "methods/dspark/train/thinking-on/submit.sh"
@@ -160,8 +176,18 @@ class Driver:
             return self.submit(
                 "pilot", "opb70b-on-pilot", ["bash", script], dict(env, MODE="pilot")
             )
-        if not (self.control / "pilot-admitted.json").exists():
-            atomic(self.control / "pilot-admitted.json", admit(self.data, generation, revision))
+        allowed = {self.args.pilot} | {
+            r["id"] for r in self.history.get("pilot", []) if r.get("tag")
+        }
+        # Recheck each controller process and before a new allocation, including cache hits.
+        cache = self.control / "pilot-admitted.json"
+        if not getattr(self, "_pilot_verified", False) or not self.active("opb70b-on-parts"):
+            current = admit(self.data, generation, revision, allowed)
+            if cache.exists() and json.loads(cache.read_text()) != current:
+                raise ValueError("cached pilot admission does not match the live inputs")
+            if not cache.exists():
+                atomic(cache, current)
+            self._pilot_verified = True
         if (self.data / "matched/comparison.json").exists():
             return "complete"
         if self.active("opb70b-match"):
