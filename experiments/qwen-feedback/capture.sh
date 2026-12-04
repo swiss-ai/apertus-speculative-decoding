@@ -33,3 +33,4 @@ status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
 (( status == 0 ))
 (cd "$out" && sha256sum shard-*.npz > derived-sha256.txt)
+OPENBLAS_NUM_THREADS=1 python experiments/qwen-feedback/replay.py "$out" "$out/comparison.json"
