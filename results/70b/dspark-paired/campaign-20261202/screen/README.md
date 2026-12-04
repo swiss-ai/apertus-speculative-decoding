@@ -1,6 +1,6 @@
 # 70B thinking-off-trained reference for the matched-data experiment
 
-The existing epoch-10 DSpark head ran fastest at k=7 with one request and k=3 with 32 requests in both native rendering modes. These two deployment blocks selected settings for confirmation. The calibrated greedy check failed for both thinking-off arms in block 2, which limits the interpretation of their timed rates.
+For the existing epoch-10 DSpark head, the screening rule selected k=7 with one request and k=3 with 32 requests in both native rendering modes. These two deployment blocks selected settings for confirmation. The calibrated greedy check failed for both thinking-off arms in block 2, which limits the interpretation of their timed rates.
 
 | Request rendering | Concurrency | Selected k | Plain output tok/s | DSpark output tok/s | Paired speedup |
 |---|---:|---:|---:|---:|---:|
@@ -9,7 +9,7 @@ The existing epoch-10 DSpark head ran fastest at k=7 with one request and k=3 wi
 | Thinking on | 1 | 7 | 69.83 | 187.92 | 2.691× |
 | Thinking on | 32 | 3 | 1,040.95 | 1,894.66 | 1.820× |
 
-The rates are geometric means over six equally weighted workload slices and two independent four-GH200 deployments of each serving arm. Each plain/speculative pair used the same node. The frozen selection rule prefers k=3 whenever its rate is at least 95% of the faster setting. The head was trained on thinking-off responses for all four rows. [Per-block, per-slice measurements and rule](selection.json)
+The rates are geometric means over six equally weighted workload slices and two independent four-GH200 deployments of each serving arm. Each plain/speculative pair used the same node. The frozen selection rule prefers k=3 whenever its rate is at least 95% of the faster setting. For thinking-on requests at C=32, k=7 was fastest at 1,906.47 output tok/s. The selected k=3 delivered 99.38% of that rate. The head was trained on thinking-off responses for all four rows. [Per-block, per-slice measurements and rule](selection.json)
 
 Both blocks passed runtime and timing validation. Block 1 passed all four greedy correctness gates. Block 2 passed both thinking-on gates. For thinking-off requests, the worst common-prefix fraction for each depth fell below the 0.1981 minimum allowed by plain-restart controls. Edit distance and completion length stayed within tolerance. [Block 1 gates](block-1/partition-1/correctness.json) · [Block 2 gates](block-2/partition-1/correctness.json)
 
