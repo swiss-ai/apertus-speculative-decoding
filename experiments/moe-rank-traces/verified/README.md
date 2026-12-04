@@ -25,3 +25,11 @@ hf download Doubleword/specdec-calibration "${files[@]}" --repo-type dataset \
 uv run --no-project --with numpy==2.5.5 --with pyarrow==26.0.1 python \
   "$analysis/replay.py" /tmp/moe-verified-input /tmp/moe-verified-output
 ```
+
+## Exploratory analysis of acceptance headroom
+
+The routing comparison above held acceptance and footprint fixed. After completing it, we added an acceptance-only analysis on the same recorded blocks to ask how much a better predictor could gain. This is a secondary analysis specified after viewing the rank-count results, before calculating the acceptance bounds or fitting the calibration below.
+
+1. On each of the originally selected 1,500 blocks, compare uniform, draft-probability ranking, and an exact hindsight allocation that may redistribute all slots. Commit one anchor per request and as many accepted drafts as fit the shared budget. Pool committed tokens over blocks, with the full-width outcome as a reference.
+2. To test a feasible predictor, split the prompts at the midpoint of their sorted IDs within each source. Fit on all full-width rounds of the first half. Keep only original sampled blocks composed entirely of second-half prompts for evaluation, retaining all original peers and reporting the remaining coverage. Use the cumulative product of per-token probabilities as the predictor input. At each depth, estimate prefix survival in ten training-set quantile bins, shrinking each bin towards the depth's training mean with 16 pseudocounts. Coalesce tied boundaries and take the cumulative minimum across depths before ranking. Fit once, with no workload or holdout tuning.
+3. Report the baseline, calibrated and hindsight committed tokens on the identical held-out blocks. This tests a portable confidence-only baseline on the available MoE recordings. The DScale network additionally uses hidden-state and logit projections, which these sources do not expose. This exploratory comparison supplies neither live step time nor the value of conditioning on unobserved target routing.
