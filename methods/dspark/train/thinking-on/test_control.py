@@ -153,6 +153,10 @@ class ControlTest(unittest.TestCase):
             self.assertEqual(inspect_run(root, "85", ["NODE_FAIL"], 0)["outcome"], "submit")
             self.assertEqual(inspect_run(root, "85", ["NODE_FAIL"], 2)["outcome"], "hold")
             self.assertEqual(inspect_run(root, "85", ["COMPLETED"], 0)["outcome"], "hold")
+            for name in ("model.safetensors", "optimizer_state_dict.pt", "config.json"):
+                (ckpt / name).write_bytes(b"evil")
+                self.assertEqual(inspect_run(root, "85", ["PREEMPTED"], 0)["outcome"], "hold")
+                (ckpt / name).write_bytes(b"data")
             atomic(scan, {"finite": False})
             self.assertEqual(
                 inspect_run(root, "85", ["PREEMPTED"], 0)["reason"],
@@ -188,3 +192,28 @@ class ControlTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "tested runtime"),
             ):
                 verify(folder, folder)
+
+    def test_proven_early_launcher_error_can_retry_but_ambiguous_submission_waits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            driver = Driver(SimpleNamespace(campaign=Path(temp), role="clariden"))
+            key, tag = "assemble", "opb-early-failure"
+            f = driver.control / "submissions" / tag
+            f.mkdir(parents=True)
+            intent = {"tag": tag, "name": "opb70b-match", "time": 1}
+            atomic(f / "intent.json", intent)
+            driver.intents[key] = intent
+            atomic(
+                f / "launcher-error.json",
+                {"error": "staging preflight failed", "returncode": 2, "time": 1, "reaped": True},
+            )
+            self.assertIn("pre-submit failure", driver.reconcile(key))
+            self.assertNotIn(key, driver.intents)
+            with patch.object(driver, "active", return_value=["other"]):
+                self.assertIn("active job", driver.submit(key, "opb70b-match", ["sbatch"], {}))
+            driver.intents[key] = intent
+            atomic(
+                f / "sbatch-argv.json", {"tag": tag, "argv": ["/bin/sbatch", "--comment=" + tag]}
+            )
+            with patch("control.command", return_value=""):
+                self.assertIn("unconfirmed", driver.reconcile(key))
+            self.assertIn(key, driver.intents)

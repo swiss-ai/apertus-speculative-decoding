@@ -85,17 +85,21 @@ def inspect_run(root, previous, states, retry_count):
     ):
         return decide("hold", "incomplete resume checkpoint")
     evidence["global_step"] = step
-    if not any(
-        Path(scan["checkpoint"]).resolve() == marker.parent.resolve()
-        and scan.get("verified_finite_marker") == m
-        and scan.get("sha256", {}).get("training_state.json") == evidence["files"][str(state)]
-        and all(
-            scan.get("sha256", {}).get(k)
-            for k in ("model.safetensors", "config.json", "optimizer_state_dict.pt")
-        )
+    matching = [
+        scan
         for scan in scans
-    ):
+        if Path(scan["checkpoint"]).resolve() == marker.parent.resolve()
+        and scan.get("verified_finite_marker") == m
+    ]
+    if not matching:
         return decide("scan", "independent finiteness scan required before resuming")
+    names = ("model.safetensors", "optimizer_state_dict.pt", "config.json", "training_state.json")
+    actual = {name: file_hash(marker.parent / name) for name in names}
+    evidence["artifact_sha256"] = actual
+    if not all(
+        all(scan.get("sha256", {}).get(k) == v for k, v in actual.items()) for scan in matching
+    ):
+        return decide("hold", "checkpoint bytes disagree with the independent finiteness scan")
     return decide(
         "submit",
         "recoverable infrastructure interruption" if interruption else "verified planned deadline",

@@ -24,6 +24,12 @@ def atomic(path, obj):
     os.replace(str(temporary), str(path))
 
 
+class ReapedFailure(RuntimeError):
+    def __init__(self, argv, result):
+        super().__init__(f"{argv[0]}: {result.stdout.strip()[-1100:]}")
+        self.returncode = result.returncode
+
+
 def command(argv, env=None):
     result = subprocess.run(
         argv,
@@ -33,7 +39,7 @@ def command(argv, env=None):
         env=env,
     )
     if result.returncode:
-        raise RuntimeError(f"{argv[0]}: {result.stdout.strip()[-1100:]}")
+        raise ReapedFailure(argv, result)
     return result.stdout
 
 
@@ -72,6 +78,17 @@ class Driver:
         folder = self.control / "submissions" / intent["tag"]
         if json.loads((folder / "intent.json").read_text()) != intent:
             raise ValueError("immutable submission intent disagrees with controller ledger")
+        error = folder / "launcher-error.json"
+        if not (folder / "sbatch-argv.json").exists() and error.exists():
+            failure = json.loads(error.read_text())
+            if failure.get("reaped") is True and failure.get("returncode"):
+                # The wrapper durably records argv before spawning real sbatch.
+                self.state.setdefault("pre_submit_failures", {}).setdefault(key, []).append(
+                    {"tag": intent["tag"], "time": failure["time"], "error": failure["error"]}
+                )
+                self.intents.pop(key)
+                self.save()
+                return "pre-submit failure {}: {}".format(intent["tag"], failure["error"])
         ids, rejection = receipt_ids(intent, folder, command)
         if len(ids) > 1:
             raise ValueError("multiple Slurm job IDs claim the same submission")
@@ -98,6 +115,11 @@ class Driver:
         past = self.history.setdefault(key, [])
         if key in self.intents:
             return self.reconcile(key)
+        failures = self.state.get("pre_submit_failures", {}).get(key, [])
+        if len(failures) >= 3:
+            return "attention: three proven pre-submit failures for " + key
+        if failures and time.time() < failures[-1]["time"] + 120:
+            return "waiting to retry proven pre-submit failure for " + key
         if past:
             terminal = self.finished(past[-1]["id"])
             if terminal is None:
@@ -131,8 +153,16 @@ class Driver:
         )
         try:
             command(intent["argv"], launch_env)
-        except RuntimeError as exc:
-            atomic(folder / "launcher-error.json", {"error": str(exc), "time": time.time()})
+        except ReapedFailure as exc:
+            atomic(
+                folder / "launcher-error.json",
+                {
+                    "error": str(exc),
+                    "time": time.time(),
+                    "reaped": True,
+                    "returncode": exc.returncode,
+                },
+            )
         return self.reconcile(key)
 
     def part_progress(self):
