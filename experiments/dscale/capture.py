@@ -45,10 +45,11 @@ def capture_steps(ids, start, teacher, drafter, capture, project):
     aux, last, _ = capture.run(ids[None])
     target_head = teacher.get_output_embeddings()
     # Cross-check the HF target against the unmodified vLLM greedy trajectory.
-    correct = 0
+    target_matches = []
     for pos in torch.arange(start - 1, len(ids) - 1, device="cuda").split(64):
-        correct += int((target_head(last[pos]).argmax(-1) == ids[pos + 1]).sum())
-    rows, labels, offsets = [], [], []
+        target_matches.append((target_head(last[pos]).argmax(-1) == ids[pos + 1]).cpu().numpy())
+    matches = np.concatenate(target_matches) if target_matches else np.empty(0, dtype=bool)
+    rows, labels, offsets, stable = [], [], [], []
     cache = DynamicCache()
     position = start
     block = torch.full((1, WIDTH), drafter.config.dflash_config["mask_token_id"], device="cuda")
@@ -70,13 +71,15 @@ def capture_steps(ids, start, teacher, drafter, capture, project):
         rows.append(draft_features(logits, hidden, *project)[0].cpu().numpy())
         labels.append(count)
         offsets.append(position - start)
+        stable.append(matches[position - start : position - start + WIDTH].all())
         position += 1 + count
     return {
         "features": np.stack(rows) if rows else np.empty((0, DEPTH * 114), dtype="float32"),
         "labels": np.array(labels, dtype=np.int16),
         "offsets": np.array(offsets, dtype=np.int32),
         "target_compared": len(ids) - start,
-        "target_agree": correct,
+        "target_agree": int(matches.sum()),
+        "hf_stable": np.array(stable, dtype=bool),
     }
 
 

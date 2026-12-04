@@ -62,17 +62,40 @@ def regression(scores, labels):
     return result
 
 
+def evaluate(net, mu, std, test):
+    result = {}
+    pooled = Counter()
+    pooled_q, pooled_y = [], []
+    with torch.no_grad():
+        for workload, batches in test.items():
+            counts, scores, labels = Counter(), [], []
+            for f, target in batches:
+                probability = net((f - mu) / std).sigmoid().numpy()
+                counts.update(outcomes(probability, target.numpy()))
+                counts["dcut_at_8"] += dcut_acceptance(f.numpy(), target.numpy())
+                scores.append(probability)
+                labels.append(target.numpy())
+            result[workload] = {**metrics(counts), **regression(scores, labels)} if scores else None
+            pooled.update(counts)
+            pooled_q.extend(scores)
+            pooled_y.extend(labels)
+    result["pooled"] = {**metrics(pooled), **regression(pooled_q, pooled_y)} if pooled_q else None
+    return result
+
+
 def fit(path):
     torch.set_num_threads(2)
     torch.manual_seed(SEED)
-    train, test, split, quality = [], {}, {}, {}
+    train, test, stable_test, split, quality = [], {}, {}, {}, {}
     for workload in WORKLOADS:
-        streams = {}
+        streams, stable_streams = {}, {}
         compared, agree = 0, 0
         for file in sorted((path / workload).glob("trace-*.npz")):
             key = file.stem.removeprefix("trace-")
             with np.load(file) as data:
                 streams[key] = data["features"], data["labels"]
+                stable = data["hf_stable"]
+                stable_streams[key] = tuple(value[stable] for value in streams[key])
                 compared += int(data["target_compared"])
                 agree += int(data["target_agree"])
                 y, positions = data["labels"], data["offsets"]
@@ -88,10 +111,13 @@ def fit(path):
         quality[workload] = {
             "target_argmax_agree": agree,
             "target_compared": compared,
-            "eligible_prompts": sum(bool(len(y)) for _, y in streams.values()),
+            "eligible_train_prompts": sum(bool(len(streams[k][1])) for k in train_keys),
+            "eligible_test_prompts": sum(bool(len(streams[k][1])) for k in test_keys),
+            "stable_test_prompts": sum(bool(len(stable_streams[k][1])) for k in test_keys),
         }
         train.extend(split_rows(streams, train_keys))
         test[workload] = split_rows(streams, test_keys)
+        stable_test[workload] = split_rows(stable_streams, test_keys)
     all_keys = [key for group in split.values() for keys in group.values() for key in keys]
     if len(set(all_keys)) != len(all_keys):
         raise ValueError("prompt reuse across splits or workloads")
@@ -110,22 +136,8 @@ def fit(path):
     torch.save({"model": net.state_dict(), "mean": mu, "std": std}, path / "predictor.pt")
     result = {"seed": SEED, "training_steps": len(y), "input_quality": quality, "holdout": {}}
     net.eval()
-    pooled = Counter()
-    pooled_q, pooled_y = [], []
-    with torch.no_grad():
-        for workload, batches in test.items():
-            counts, scores, labels = Counter(), [], []
-            for f, target in batches:
-                probability = net((f - mu) / std).sigmoid().numpy()
-                counts.update(outcomes(probability, target.numpy()))
-                counts["dcut_at_8"] += dcut_acceptance(f.numpy(), target.numpy())
-                scores.append(probability)
-                labels.append(target.numpy())
-            result["holdout"][workload] = {**metrics(counts), **regression(scores, labels)}
-            pooled.update(counts)
-            pooled_q.extend(scores)
-            pooled_y.extend(labels)
-    result["holdout"]["pooled"] = {**metrics(pooled), **regression(pooled_q, pooled_y)}
+    result["holdout"] = evaluate(net, mu, std, test)
+    result["hf_stable_holdout"] = evaluate(net, mu, std, stable_test)
     with (path / "comparison.json").open("x") as file:
         json.dump(result, file, indent=2, allow_nan=False)
         file.write("\n")
