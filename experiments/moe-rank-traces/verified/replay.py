@@ -234,7 +234,7 @@ def run(data, output):
             )
         if rows:
             with (output / f"{name}-blocks.csv").open("x", newline="") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
         totals = {}
