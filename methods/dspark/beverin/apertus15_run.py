@@ -18,6 +18,10 @@ apertus15_text.register_config()
 if sys.argv[1] == "-m":
     module = sys.argv[2]
     if module == "speculators.train":
+        if os.environ.get("DSPARK_TRAIN_PACKS"):
+            from pathlib import Path
+
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train" / "thinking-on"))
         from train_hooks import install
 
         install()

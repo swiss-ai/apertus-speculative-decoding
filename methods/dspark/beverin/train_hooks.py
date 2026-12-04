@@ -15,6 +15,11 @@ def install():
     import speculators.train.distributed as distributed
     from speculators.train.trainer import Trainer
 
+    if os.environ.get("DSPARK_TRAIN_PACKS"):
+        from pack_runtime import install as install_fixed_packs
+
+        install_fixed_packs(Trainer)
+
     blas_backend = os.environ.get("BEVERIN_BLAS_BACKEND")
     if blas_backend:
         # PyTorch keeps the CUDA API names on ROCm: cublas selects rocBLAS,

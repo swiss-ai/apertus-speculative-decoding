@@ -152,6 +152,7 @@ stall_monitor() {  # TAG: the attempt's log tag
   done
 }
 extra=()
+[ -z "${TRAIN_DATA_RATIO:-}" ] || extra+=(--train-data-ratio "${TRAIN_DATA_RATIO}")
 [ "${GRAD_CKPT:-0}" = 1 ] && extra+=(--gradient-checkpointing)
 [ -n "${MAX_STEPS:-}" ] && extra+=(--max-steps "${MAX_STEPS}")
 
