@@ -24,7 +24,8 @@ def command(argv, env=None):
         argv,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        universal_newlines=True,  # noqa: UP021 - Python 3.6 login nodes env=env
+        universal_newlines=True,  # noqa: UP021 - Python 3.6 login nodes
+        env=env,
     )
     if result.returncode:
         raise RuntimeError(f"{argv[0]}: {result.stdout.strip()[-1100:]}")

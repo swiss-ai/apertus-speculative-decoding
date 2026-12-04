@@ -1,13 +1,35 @@
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from control import Driver
+from control import Driver, command
 
 
 class ControlTest(unittest.TestCase):
+    def test_subprocess_receives_submission_environment(self):
+        env = dict(
+            os.environ,
+            MODE="parts",
+            PARTS="3,9",
+            CAMPAIGN="/test-campaign",
+            REVISION="pin",
+            ARM="mixed",
+        )
+        result = command(
+            [
+                sys.executable,
+                "-c",
+                "import os; print(','.join(os.environ[k] for k in "
+                "('MODE','PARTS','CAMPAIGN','REVISION','ARM')))",
+            ],
+            env,
+        )
+        self.assertEqual(result.strip(), "parts,3,9,/test-campaign,pin,mixed")
+
     def test_recovers_accepted_job_after_interrupted_submit(self):
         with tempfile.TemporaryDirectory() as temp:
             driver = Driver(SimpleNamespace(campaign=Path(temp), role="clariden"))
