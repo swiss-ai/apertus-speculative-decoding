@@ -11,7 +11,7 @@ date -u
 hostname
 cp SOURCE_REVISION "$out/"
 cp "$repo/environment.toml" "$out/"
-scontrol show job "$SLURM_JOB_ID" > "$out/slurm.txt"
+env | sort | grep -E "^SLURM_(JOB_ID|JOB_NAME|JOB_NODELIST|JOB_ACCOUNT|JOB_PARTITION|JOB_GPUS)=" > "$out/slurm.txt"
 nvidia-smi > "$out/gpus.txt"
 cd "$root/wheels"
 sha256sum -c "$repo/experiments/dscale/wheels.sha256"

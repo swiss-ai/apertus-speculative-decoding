@@ -68,6 +68,20 @@ def allocate(scores, slots):
     return seed, widths
 
 
+def ranked_prefixes(q, candidates):
+    # Stable ties take shallower positions of a request before its deeper ones.
+    order = np.argsort(-q.ravel(), kind="stable")[:candidates]
+    return np.bincount(order // q.shape[1], minlength=len(q))
+
+
+def dcut_acceptance(features, counts, slots_per_request=8):
+    # Greedy D-cut ranks by the product of the top-1 draft probabilities.
+    # Log products preserve ordering even for very unlikely long prefixes.
+    top_logp = features[:, : DEPTH * 18].reshape(-1, DEPTH, 18)[:, :, 16]
+    widths = ranked_prefixes(top_logp.cumsum(axis=1), (slots_per_request - 1) * len(counts))
+    return int(np.minimum(widths, counts).sum())
+
+
 def outcomes(probabilities, counts, slots_per_request=8):
     """One cohort, one total budget. Return counts so pooling weights tokens correctly."""
     n = len(counts)
@@ -76,8 +90,7 @@ def outcomes(probabilities, counts, slots_per_request=8):
     candidates = budget - n
     # Unrestricted score ranking removes the paper's one-direction seed constraint.
     q = np.minimum.accumulate(probabilities, axis=1)
-    order = np.argsort(-q.ravel(), kind="stable")[:candidates]
-    ranked = np.bincount(order // q.shape[1], minlength=n)
+    ranked = ranked_prefixes(q, candidates)
     return {
         "steps": n,
         "full": int(np.sum(counts)),

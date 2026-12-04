@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from dvl import FEATURES, loss, outcomes, predictor, with_context
+from dvl import FEATURES, dcut_acceptance, loss, outcomes, predictor, with_context
 
 SEED = 20261204
 WORKLOADS = ("math-gsm8k", "probe-humaneval")
@@ -38,7 +38,7 @@ def split_rows(streams, keys):
 def metrics(counts):
     n, full = counts["steps"], counts["full"]
     metrics = {}
-    for policy in ("seed", "uniform", "dvl", "ranked", "oracle"):
+    for policy in ("seed", "uniform", "dvl", "ranked", "dcut_at_8", "oracle"):
         metrics[policy] = {
             "accepted_drafts": counts[policy],
             "retention": counts[policy] / full if full else None,
@@ -118,6 +118,7 @@ def fit(path):
             for f, target in batches:
                 probability = net((f - mu) / std).sigmoid().numpy()
                 counts.update(outcomes(probability, target.numpy()))
+                counts["dcut_at_8"] += dcut_acceptance(f.numpy(), target.numpy())
                 scores.append(probability)
                 labels.append(target.numpy())
             result["holdout"][workload] = {**metrics(counts), **regression(scores, labels)}

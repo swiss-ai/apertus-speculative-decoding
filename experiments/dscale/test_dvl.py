@@ -5,7 +5,17 @@ import unittest
 
 import numpy as np
 import torch
-from dvl import DEPTH, FEATURES, allocate, draft_features, loss, outcomes, predictor, with_context
+from dvl import (
+    DEPTH,
+    FEATURES,
+    allocate,
+    dcut_acceptance,
+    draft_features,
+    loss,
+    outcomes,
+    predictor,
+    with_context,
+)
 from fit import cohorts, regression
 
 
@@ -48,6 +58,13 @@ class ProtocolTests(unittest.TestCase):
             for w in feasible:
                 if np.isclose(sum(probs[i, :k].sum() for i, k in enumerate(w)), best_scores):
                     self.assertEqual(r["ranked"], np.minimum(w, labels).sum())
+
+    def test_greedy_dcut_uses_only_top1_draft_probabilities(self):
+        features = np.zeros((2, FEATURES))
+        positions = np.arange(DEPTH) * 18 + 16
+        features[0, positions] = -0.02
+        features[1, positions] = -1.0
+        self.assertEqual(dcut_acceptance(features, np.array([10, 0]), 3), 4)
 
     def test_cohort_admission_stays_prompt_disjoint(self):
         streams = {k: (None, list(range(n))) for k, n in zip("abcd", (2, 3, 1, 0), strict=True)}
