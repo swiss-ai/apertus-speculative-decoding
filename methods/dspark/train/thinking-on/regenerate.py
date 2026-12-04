@@ -17,6 +17,7 @@ from pathlib import Path
 
 
 MODEL_REVISION = "aeba489e0809b4d72f8fc69701af66cd545f7ec3"
+MAX_CONTEXT = 262144
 SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "max_tokens": 8192}
 SMOKE = [{"role": "user", "content": "Compute 17 multiplied by 23. Work it out, then state the final answer clearly."}]
 
@@ -26,7 +27,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def load_prompts(path, limit):
+def load_prompts(path, limit, counts=None):
     rows = {}
     with path.open() as stream:
         for line in stream:
@@ -39,6 +40,9 @@ def load_prompts(path, limit):
             turns = []
             for msg in row["conversations"]:
                 role, content = msg["from"], msg["value"]
+                if counts is not None and role in ("human", "user"):
+                    counts["literal_user_turns"] += 1
+                    counts["empty_user_turns"] += not bool(content)
                 if role in ("human", "user", "system") and content:
                     turns.append({"role": "system" if role == "system" else "user", "content": content})
                 elif role not in ("human", "user", "system", "assistant", "gpt", "model"):
@@ -65,11 +69,19 @@ def read_attempts(out, expected, contract):
                 if ids != [f"{key}_gen{i}" for i in range(expected[key])]:
                     raise ValueError(f"incomplete or repeated turns in {path} for {key}")
                 for row in rows:
+                    counts["accounted_turns"] += 1
+                    counts["max_rendered_prompt_tokens"] = max(counts["max_rendered_prompt_tokens"], row["prompt_tokens"])
+                    counts["unclean_ancestor_turns"] += row["ancestor_incomplete"]
+                    if row["status"] != "generated":
+                        counts[row["status"]] += 1
+                        continue
                     counts["rows"] += 1
                     counts["completion_tokens"] += len(row["input_ids"]) - row["prompt_tokens"]
                     counts["with_inner_prefix"] += row["reasoning_started"]
                     counts["with_inner_suffix"] += row["reasoning_finished"]
                     counts["length_capped"] += row["finish_reason"] == "length"
+                    counts["answer_incomplete"] += not row["answer_complete"]
+                    counts["context_limited_requests"] += row["max_tokens"] < SAMPLING["max_tokens"]
                 done.add(key)
     return done, counts
 
@@ -133,36 +145,70 @@ async def smoke(session, tokenizer, model, start, end, out):
         raise ValueError(f"native reasoning probe failed: {[r['checks'] for r in records]}")
 
 
-async def generate(session, key, turns, tokenizer, model, start, end):
+def native_ids(tokenizer, messages):
+    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=True)
+    return tokenizer.encode(text, add_special_tokens=False)
+
+
+def sealed_outputs(out):
+    return {p.name: {"bytes": p.stat().st_size, "sha256": digest(p)} for p in sorted(out.glob("attempt-*.jsonl"))}
+
+
+def verify_ready(out, part):
+    ready = json.loads((out / "READY.json").read_text())
+    if (not ready["attempts"] or ready["attempts"] != sealed_outputs(out)
+            or ready["source_sha256"] != digest(part)):
+        raise ValueError(f"sealed attempt or source digest mismatch for {out}")
+    return ready
+
+
+async def generate(session, key, turns, tokenizer, model, start, end, context=MAX_CONTEXT):
     messages, rows = [], []
+    ancestor_incomplete = False
+    context_blocked = False
     for turn in turns:
         messages.append(turn)
         if turn["role"] == "system":
             continue
         idx = len(rows)
+        base = {"id": f"{key}_gen{idx}", "primary_id": key, "ancestor_incomplete": ancestor_incomplete}
+        if context_blocked:
+            rows.append({**base, "status": "context_blocked_ancestor", "prompt_tokens": 0})
+            continue
+        expected = await asyncio.to_thread(native_ids, tokenizer, messages)
+        remaining = context - len(expected)
+        if remaining <= 0:
+            rows.append({**base, "status": "context_exhausted", "prompt_tokens": len(expected)})
+            context_blocked = ancestor_incomplete = True
+            continue
+        cap = min(SAMPLING["max_tokens"], remaining)
         seed = int.from_bytes(hashlib.sha256(f"{key}/{idx}".encode()).digest()[:4], "big") >> 1
         data = await post(session, "/v1/chat/completions", {
-            **SAMPLING, "model": str(model), "messages": messages, "seed": seed,
+            **SAMPLING, "model": str(model), "messages": messages, "seed": seed, "max_tokens": cap,
             "return_token_ids": True, "skip_special_tokens": False,
             "chat_template_kwargs": {"enable_thinking": True},
         })
         choice = data["choices"][0]
         p, c = data["prompt_token_ids"], choice["token_ids"]
         reason = choice["finish_reason"]
-        if (not p or not c or reason not in ("stop", "length")
+        if (p != expected or not p or not c or len(c) > cap or reason not in ("stop", "length")
                 or (len(p), len(c)) != (data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"])):
-            raise ValueError(f"incomplete response for {key}_gen{idx}")
-        rows.append({"id": f"{key}_gen{idx}", "primary_id": key,
-                     "input_ids": p + c, "prompt_tokens": len(p),
-                     "finish_reason": reason, "seed": seed,
+            raise ValueError(f"incomplete response or native prompt mismatch for {key}_gen{idx}")
+        answer = visible(c, tokenizer, start, end)
+        complete = reason == "stop" and bool(answer.strip()) and ((start in c) == (end in c))
+        rows.append({**base, "status": "generated", "input_ids": p + c, "prompt_tokens": len(p),
+                     "finish_reason": reason, "seed": seed, "max_tokens": cap, "answer_complete": complete,
                      "reasoning_started": start in c, "reasoning_finished": end in c})
-        # Only the displayed answer enters the next turn. The current row keeps
-        # every generated token, including capped reasoning and end delimiters.
-        messages.append({"role": "assistant", "content": visible(c, tokenizer, start, end)})
+        ancestor_incomplete |= not complete
+        messages.append({"role": "assistant", "content": answer})
     return rows
 
 
 async def run(args):
+    if args.verify_only:
+        verify_ready(args.out, args.part)
+        return
+
     import aiohttp
     from transformers import AutoTokenizer
 
@@ -173,9 +219,11 @@ async def run(args):
     identity = {"model_revision": MODEL_REVISION, "sampling": SAMPLING, "mode": "on",
                 "source_sha256": digest(args.part), "limit": args.limit,
                 "template_sha256": digest(args.model / "chat_template.jinja"),
-                "client_sha256": digest(Path(__file__))}
+                "client_sha256": digest(Path(__file__)), "context_length": MAX_CONTEXT,
+                "image_sha256": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5"}
     contract = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-    prompts = load_prompts(args.part, args.limit)
+    source_counts = collections.Counter()
+    prompts = load_prompts(args.part, args.limit, source_counts)
     expected = {k: sum(t["role"] == "user" for t in v) for k, v in prompts.items()}
     done, _ = read_attempts(args.out, expected, contract)
     if not prompts:
@@ -213,7 +261,9 @@ async def run(args):
     completed, counts = read_attempts(args.out, expected, contract)
     if completed != set(prompts):
         raise ValueError(f"incomplete part: {len(prompts) - len(completed)} conversations missing")
-    report = {**identity, **counts, "contract": contract, "conversations": len(completed),
+    report = {**identity, **counts, **source_counts, "attempts": sealed_outputs(args.out),
+              "covered_ids_sha256": hashlib.sha256(("\n".join(sorted(completed)) + "\n").encode()).hexdigest(),
+              "contract": contract, "conversations": len(completed),
               "expected_turns": sum(expected.values()), "job": os.environ.get("SLURM_JOB_ID"),
               "generation_seconds_this_attempt": time.monotonic() - generation_start,
               "seconds_this_attempt": time.monotonic() - started, "previously_done": len(done)}
@@ -230,4 +280,5 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--concurrency", type=int, default=256)
+    parser.add_argument("--verify-only", action="store_true")
     asyncio.run(run(parser.parse_args()))

@@ -10,7 +10,7 @@ export PYTHONPATH="${image_pythonpath}"
 scripts="${REPO_ROOT}/methods/dspark/train/thinking-on"
 prompts="${DATA}/source/prompts"
 case "${MODE}" in
-    pilot) part=000; out="${DATA}/pilot"; options=(--limit 192);;
+    pilot) part=000; out="${DATA}/pilots/${REVISION}"; options=(--limit 192);;
     parts) printf -v part '%03d' "${SLURM_ARRAY_TASK_ID:?}"
            out="${DATA}/parts/part-${part}"; options=();;
     *) exit 2;;
@@ -22,10 +22,11 @@ flock -n 9
 cd "${prompts}"
 grep -F "  parts/part-${part}.jsonl" SHA256SUMS | sha256sum -c
 if [[ -e "${out}/READY.json" ]]; then
-    echo "previously finished ${out}"; exit 0
+    python3 "${scripts}/regenerate.py" --verify-only --out "${out}" --model "${TARGET_MODEL}" --part "${prompts}/parts/part-${part}.jsonl"
+    echo "verified previously finished ${out}"; exit 0
 fi
 if [[ "${MODE}" == parts ]]; then
-    test -f "${DATA}/pilot/READY.json"
+    test -f "${DATA}/pilots/${REVISION}/READY.json"
 fi
 cd "${out}"
 launch="${out}/launch-${SLURM_JOB_ID}"
@@ -61,7 +62,7 @@ PY
 fi
 command=(vllm serve "${TARGET_MODEL}" --tensor-parallel-size 4 --dtype bfloat16
     --trust-remote-code --skip-mm-profiling --chat-template-content-format string
-    --max-model-len 131072 --gpu-memory-utilization 0.90 --max-num-seqs 256
+    --max-model-len 262144 --gpu-memory-utilization 0.90 --max-num-seqs 256
     --no-enable-log-requests --compilation-config.pass_config.fuse_allreduce_rms false --port 8000)
 printf '%q ' "${command[@]}" > "${launch}/serve-command.txt"
 setsid "${command[@]}" > "${launch}/server.log" 2>&1 &

@@ -13,7 +13,7 @@ sed -i "s|^workdir = .*$|workdir = \"${REPO_ROOT}\"|" "${ENVIRONMENT}"
 case "${MODE}" in
     pilot) opts=(--partition=debug --time=01:30:00);;
     parts)
-        test -f "${DATA}/pilot/READY.json"
+        test -f "${DATA}/pilots/${REVISION}/READY.json"
         opts=(--partition=normal --time=12:00:00 "--array=${PARTS:-0-255}%${NODES:-8}");;
     *) exit 2;;
 esac
