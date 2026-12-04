@@ -25,7 +25,8 @@ fi
 export SPEC="$out/runtime-overlay" VLLM_USE_V2_MODEL_RUNNER=1
 mkdir "$SPEC"
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONNOUSERSITE=1
-export HF_HOME="$root/hf-cache" XDG_CACHE_HOME="$run/cache"
+export HF_HOME="$root/hf-cache"
+export XDG_CACHE_HOME="$root/runtime-cache/forced-prefix-$SLURM_JOB_ID"
 export VLLM_CACHE_ROOT="$XDG_CACHE_HOME/vllm" FLASHINFER_WORKSPACE_BASE="$XDG_CACHE_HOME"
 export TRITON_CACHE_DIR="$XDG_CACHE_HOME/triton" TORCHINDUCTOR_CACHE_DIR="$XDG_CACHE_HOME/inductor"
 export CUDA_CACHE_PATH="$XDG_CACHE_HOME/cuda" TORCH_EXTENSIONS_DIR="$XDG_CACHE_HOME/torch-extensions"
@@ -36,6 +37,9 @@ export NCCL_NET_PLUGIN=none VLLM_ENGINE_READY_TIMEOUT_S=1800 VLLM_NO_USAGE_STATS
 source "$run/launch/apertus2_overlay.sh" > "$out/overlay.log" 2>&1
 export PYTHONPATH="$tool${PYTHONPATH:+:$PYTHONPATH}"
 export CHONK_PREFIX_CASES="$out"
+env | LC_ALL=C sort | grep -E \
+    '^(CHONK_PREFIX_CASES|PYTHONPATH|HF_HOME|XDG_CACHE_HOME|VLLM_CACHE_ROOT|FLASHINFER_WORKSPACE_BASE|TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|CUDA_CACHE_PATH|TORCH_EXTENSIONS_DIR|VLLM_USE_V2_MODEL_RUNNER)=' \
+    > "$out/serve-environment.txt"
 
 if [[ "$arm" == compact-k3 ]]; then
     operator="$run/launch/experiments/kda-recovery/check_trained_prefixes.py"

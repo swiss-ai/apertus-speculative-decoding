@@ -17,7 +17,7 @@ bash "$tool/submit.sh" 4067370
 CHONK_PREFIX_PARTITION=normal bash "$tool/submit.sh" 4067370
 ```
 
-The private run directory is `/iopsstor/scratch/cscs/$USER/chonk-v02-masked/run-$JOB/`. Check `prefix-score-report.json` and `complete-time.txt`. A failed tolerance still produces the report with per-case numbers. After any terminal outcome, archive the full allocation and its accounting from Clariden. In the following command, use the diagnostic commit recorded in the run's `diagnostic-commit.txt` as `DIAGNOSTIC_SHA`.
+The private run directory is `/iopsstor/scratch/cscs/$USER/chonk-v02-masked/run-$JOB/`. Check `prefix-score-report.json` and `complete-time.txt`. A failed tolerance still produces the report with per-case numbers. Each allocation uses fresh compiler caches in sibling scratch storage and records their paths in the serving environment receipts. After any terminal outcome, archive the full allocation and its accounting from Clariden. In the following command, use the diagnostic commit recorded in the run's `diagnostic-commit.txt` as `DIAGNOSTIC_SHA`.
 
 ```bash
 source=/iopsstor/scratch/cscs/$USER/chonk-v02-masked/diagnostic-source/$DIAGNOSTIC_SHA
