@@ -16,14 +16,18 @@ The fixed-work tests forced 256 output tokens per request. All 20 cells observed
 
 Clariden preempted all five full-batch jobs after 15 of 25 planned 256-answer cells completed. Three active cells had persisted partial request records. The complete cells passed the request, mask and counter checks. Each complete comparison will be rerun as a block on one node to preserve the planned matching.
 
-| Block | Original Slurm job | Arms that completed |
-|---|---:|---|
-| Round 6, first repeat | 4067337 | Compact 3, snapshots 5, compact 5, snapshots 7 |
-| Round 6, second repeat | 4067333 | Compact 7, snapshots 7 |
-| Round 0 | 4067334 | Snapshots 5, compact 5, snapshots 7 |
-| Round 2 | 4067336 | Compact 5, snapshots 7, compact 7, compact 3 |
-| Round 4 | 4067335 | Snapshots 7, compact 7 |
+| Block | Preempted Slurm job | Allocated seconds | Arms that completed | Dec 4 retry |
+|---|---:|---:|---|---:|
+| Round 6, first repeat | 4067337 | 2,927 | Compact 3, snapshots 5, compact 5, snapshots 7 | 4106104 |
+| Round 6, second repeat | 4067333 | 2,135 | Compact 7, snapshots 7 | 4106112 |
+| Round 0 | 4067334 | 2,064 | Snapshots 5, compact 5, snapshots 7 | 4106119 |
+| Round 2 | 4067336 | 2,925 | Compact 5, snapshots 7, compact 7, compact 3 | 4106122 |
+| Round 4 | 4067335 | 2,064 | Snapshots 7, compact 7 | 4106124 |
 
-The smoke allocation was `4067332` on `nid007095`. It used 2,258 allocated seconds, or 2.51 GH200 GPU-hours. The smoke and first five full blocks used serving source `ec1d7dea61da1f9cca8d70611fa11916fa3941ca`. The separate serial control was submitted as `4067370`. Archive, score and report jobs were submitted as `4067369`, `4067372`, `4067373` and `4067377`. Their outputs need verification after access is restored. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
+The smoke allocation `4067332` used 2,258 seconds on `nid007095`. The serial control `4067370` used 2,034 seconds on `nid006696`. Together the seven original four-GPU allocations used 18.23 GH200 GPU-hours. The smoke and both sets of full blocks use serving source `ec1d7dea61da1f9cca8d70611fa11916fa3941ca`. The first retry started on debug with a 90-minute budget. Clariden's job limit refused a second debug submission. The other four retries were submitted to normal.
 
-The observed admission gain answers the capacity question. Whole-batch timing, sampled answer quality, and the choice of draft-length default remain pending. [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
+The serial control reproduced all 16 greedy continuations and their selected token log probabilities on repeat for plain and each speculative setting. Compact and snapshots agreed on 9/16 entire continuations at five drafts and 10/16 at seven. Every first split shared the same top-two token choices. This checks natural greedy continuations. The full-model comparison of next-token scores on forced accepted prefixes is pending.
+
+Archive jobs `4067369` and `4067372` completed with checksums for every original GPU allocation. The original grading and reduction jobs `4067373` and `4067377` were canceled before starting. For the new runs, Slurm has jobs `4106158` for raw archival, `4106159` for answer grading, and `4106180` for the aggregate and report. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
+
+Whole-batch timing, sampled answer quality, and the choice of draft-length default remain pending. [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
