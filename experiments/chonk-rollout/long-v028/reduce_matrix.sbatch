@@ -15,9 +15,9 @@ mkdir "$out"
 printf '%q ' "$0" "$tools" "$out" "$smoke" "$serial" "$grades" "$@" > "$out/command.txt"
 printf '\n' >> "$out/command.txt"
 scontrol show job "$SLURM_JOB_ID" > "$out/slurm.txt"
-python3 "$tools/reduce_matrix.py" --smoke "$smoke" --serial-run "$serial" \
+/usr/bin/python3 "$tools/reduce_matrix.py" --smoke "$smoke" --serial-run "$serial" \
     --grades "$grades/counts.json" "$@" "$out/summary.json" > "$out/reduce.log" 2>&1
-python3 "$tools/report_matrix.py" "$out/summary.json" "$out/report.md"
+/usr/bin/python3 "$tools/report_matrix.py" "$out/summary.json" "$out/report.md"
 (
     cd "$out"
     sha256sum command.txt grades-verified.txt reduce.log report.md slurm.txt summary.json > SHA256SUMS
