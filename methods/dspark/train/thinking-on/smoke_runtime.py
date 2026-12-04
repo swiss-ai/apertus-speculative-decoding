@@ -64,6 +64,9 @@ def exercise(out):
                     )
                 batch = collate(actual)
                 recovery.consume(batch)
+                from speculators.models.dflash import core as dflash
+
+                dflash.select_anchors(batch["loss_mask"], 512, 8)
                 self._optimizers_step()
                 self.global_step += 1
 

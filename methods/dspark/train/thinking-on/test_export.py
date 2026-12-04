@@ -48,7 +48,15 @@ class ExportTest(unittest.TestCase):
             def receipt(rank, h):
                 return (
                     json.dumps(
-                        {"step": 1, "rank": rank, "counts": counts[rank].tolist(), "fingerprint": h}
+                        {
+                            "step": 1,
+                            "rank": rank,
+                            "counts": counts[rank].tolist(),
+                            "fingerprint": h,
+                            "on_anchors": int(rank == 0),
+                            "off_anchors": int(rank == 1),
+                            "completed_unix_ns": 1000 + rank,
+                        }
                     )
                     + "\n"
                 )

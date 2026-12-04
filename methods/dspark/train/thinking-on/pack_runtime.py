@@ -3,11 +3,13 @@
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 
 def install(Trainer):
     import numpy as np
+    import speculators.models.dflash.core as dflash
     import speculators.train.data as data_module
     import speculators.train.dataloader as loaders
     from speculators.train.recovery import BatchRecoveryCoordinator
@@ -101,6 +103,7 @@ def install(Trainer):
                 raise ValueError(
                     f"training batch differs from its frozen real-token ledger at {slot}"
                 )
+            state["document_ids"] = document_ids
             state["next"] = {
                 "step": step + 1,
                 "rank": rank,
@@ -109,9 +112,30 @@ def install(Trainer):
             }
         return prepare(self, batch, **kwargs)
 
+    sample = dflash.select_anchors
+
+    def measured_anchors(loss_mask, num_anchors, block_size):
+        positions, valid = sample(loss_mask, num_anchors, block_size)
+        receipt = state.get("next")
+        if receipt is not None:
+            if "on_anchors" in receipt or num_anchors != 512 or block_size != 8:
+                raise ValueError("unexpected DSpark anchor draw for a training update")
+            picked = positions[valid].detach().cpu().numpy()
+            slot = (receipt["step"] - 1) * world + rank
+            lo, hi = plan["offsets"][slot : slot + 2]
+            modes = plan["dataset_modes"][plan["indices"][lo:hi]]
+            off = int(modes[state["document_ids"][picked]].sum())
+            receipt.update(on_anchors=len(picked) - off, off_anchors=off)
+        return positions, valid
+
+    dflash.select_anchors = measured_anchors
+
     def step(self):
         receipt = state.pop("next")
+        if "on_anchors" not in receipt:
+            raise ValueError("optimizer ran without a measured DSpark anchor draw")
         result = optimize(self)
+        receipt["completed_unix_ns"] = time.time_ns()
         with out.open("a") as stream:
             stream.write(json.dumps(receipt, separators=(",", ":")) + "\n")
         return result

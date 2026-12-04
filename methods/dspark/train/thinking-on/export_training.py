@@ -25,6 +25,8 @@ def audit_consumption(deployments, packfile, steps):
         counts, hashes, world = archive["counts"], archive["hashes"], int(archive["replicas"])
     seen = np.zeros(len(hashes), dtype=bool)
     repeated = 0
+    latest = np.zeros(len(hashes), dtype=np.int64)
+    anchors = np.zeros((len(hashes), 2), dtype=np.int64)
     for log in sorted(deployments.glob("*/consumed-rank*-pid*.jsonl")):
         with log.open("rb") as stream:
             for line in stream:
@@ -39,6 +41,17 @@ def audit_consumption(deployments, packfile, steps):
                     or r["counts"] != counts[slot].tolist()
                 ):
                     raise ValueError(f"unrecognized completed optimizer batch in {log}")
+                sampled = (r["on_anchors"], r["off_anchors"])
+                if (
+                    min(sampled) < 0
+                    or sum(sampled) > 512
+                    or sampled[0] > counts[slot][2]
+                    or sampled[1] > counts[slot][3]
+                ):
+                    raise ValueError("invalid realized anchor count")
+                if r["completed_unix_ns"] >= latest[slot]:
+                    latest[slot] = r["completed_unix_ns"]
+                    anchors[slot] = sampled
                 repeated += int(seen[slot])
                 seen[slot] = True
     if len(seen) != world * steps or not seen.all():
@@ -57,6 +70,9 @@ def audit_consumption(deployments, packfile, steps):
     )
     return {
         **dict(zip(names, counts.sum(axis=0).tolist(), strict=True)),
+        "sampled_anchors": int(anchors.sum()),
+        "on_sampled_anchors": int(anchors[:, 0].sum()),
+        "off_sampled_anchors": int(anchors[:, 1].sum()),
         "verified_rank_updates": int(seen.sum()),
         "replayed_rank_updates": repeated,
         "replicas": world,

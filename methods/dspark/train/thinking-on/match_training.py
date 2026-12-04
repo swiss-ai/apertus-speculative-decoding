@@ -105,6 +105,23 @@ def make_pairs(pool):
         deltas.append((conv, dn - dp, dp, len(keys)))
     supervised = sum(r.n - r.p for r in on.values())
     selected, optimization = choose_off(deltas, len(on), supervised, sum(r.n for r in on.values()))
+    eligible_convs = {c for c, *_ in deltas}
+    by_delta = collections.defaultdict(collections.Counter)
+    for key, a in on.items():
+        if key[0] in eligible_convs:
+            b = off[key]
+            difference = (b.n - b.p) - (a.n - a.p)
+            bucket = 256 * (difference // 256)
+            by_delta[bucket]["eligible_examples"] += 1
+            by_delta[bucket]["selected_off_examples"] += key[0] in selected
+    realized_off = [r for key, r in off.items() if key in on and key[0] in selected]
+    optimization.update(
+        requested_off_example_fraction=0.5,
+        requested_off_supervision_fraction=None,
+        achieved_off_example_fraction=len(realized_off) / len(on),
+        achieved_off_supervision_fraction=sum(r.n - r.p for r in realized_off) / supervised,
+        selection_by_off_minus_on_completion_tokens_256wide=dict(sorted(by_delta.items())),
+    )
     pairs = [(a, off[k] if k[0] in selected else a) for k, a in on.items()]
     pairs.sort(key=lambda pair: stable("training-order", pair[0].key))
     val = sorted(pool.validation, key=lambda r: stable("validation-order", r.key))
@@ -175,6 +192,7 @@ def save_packs(folder, cache, items, packs, replicas):
     np.savez(
         folder / "training-packs.npz",
         indices=np.asarray(indices, dtype="<i4"),
+        dataset_modes=np.asarray([r.mode == "off" for r in items], dtype="u1"),
         offsets=np.asarray(offsets, dtype="<i4"),
         hashes=np.asarray(checksums, dtype="S64"),
         counts=np.asarray(counts),
