@@ -28,7 +28,7 @@ Extrapolating the revised pilot gives approximately 2,505 GH200-hours before mod
 
 The revised pilot included 21 held-out conversations. Among the remaining rows, 203 thinking-on examples qualified for training, and 181 had a switchable whole-conversation match. A continuous relaxation of the training constraints admitted at most 23.02% off-mode examples. That solution assigned 11.62% of supervised tokens to the off mode. These are aggregate pilot bounds before integer assignment. The full census determines what fraction training can use. The restricted store retains the calculation in `provenance/pilot-mix-diagnostic.py` with SHA256 `d1dbd73448acfaca551d4f699e21bdf338a7d302f111458047230c1e83d1dc50`.
 
-Full generation uses 256 immutable source parts and a 12-hour limit per Clariden array task. A part receipt seals completed attempts by size and SHA256. Full coverage additionally verifies every ordered original conversation ID, every nonempty user turn, all native runtime fingerprints and every sealed attempt. A generated direct answer, a truncated output, and an unrenderable turn each have distinct accounting.
+Clariden array 4108136 covers all 256 immutable source parts, with up to eight simultaneous tasks in the normal partition. Each task requests one four-GH200 node for up to 12 hours. A part receipt seals completed attempts by size and SHA256. Full coverage additionally verifies every ordered original conversation ID, every nonempty user turn, all native runtime fingerprints and every sealed attempt. A generated direct answer, a truncated output, and an unrenderable turn each have distinct accounting.
 
 ## Source and outputs
 
