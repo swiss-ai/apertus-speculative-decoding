@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from teacher_cohorts import file_hash, load, publish, verify_admission_links, weight_hashes
-from teacher_lease import ACCOUNT, info, locked, slots, verify_plan
+from teacher_lease import ACCOUNT, info, live_budget_error, locked, slots, verify_plan
 
 
 def replace(path, value):
@@ -209,6 +209,11 @@ def work(data, plan_path, slot_number):
             ENVIRONMENT=str(source / "methods/dspark/beverin/env-teacher-native.toml"),
             BEVERIN_IMAGE_SHA256=admit["fingerprint"]["image_sha256"],
         )
+        if grant.get("live_trial") != plan.get("live_trial"):
+            raise ValueError("saved grant differs from live decision")
+        error = live_budget_error(data, plan, base, time.time())
+        if error:
+            raise ValueError(error)
         subprocess.check_call(
             [
                 "srun",

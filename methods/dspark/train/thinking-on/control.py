@@ -522,7 +522,20 @@ class Driver:
             self.save()
             if self.args.once or status == "complete":
                 return
-            time.sleep(120)
+            if self.args.role != "clariden":
+                time.sleep(120)
+                continue
+            # Wake the source controller promptly when an unassigned allocation advertises
+            # capacity. An ordinary queue poll can outlive a narrow economic approval.
+            handoff = self.data / "teacher-handoff"
+            for _ in range(8):
+                time.sleep(15)
+                if any(
+                    time.time() - marker.stat().st_mtime < 30
+                    and not (handoff / "grants" / marker.name).exists()
+                    for marker in (handoff / "workers").glob("*.json")
+                ):
+                    break
 
 
 if __name__ == "__main__":

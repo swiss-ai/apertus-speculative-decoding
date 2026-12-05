@@ -11,7 +11,16 @@ from pathlib import Path
 
 from control import atomic
 from teacher_cohorts import expected_part_runtime, file_hash, load, publish, verify_admission_links
-from teacher_lease import ARRAY, TAG, declare_plan, info, locked, reserve_standby, untouched
+from teacher_lease import (
+    ARRAY,
+    TAG,
+    TERMINAL,
+    declare_plan,
+    info,
+    locked,
+    reserve_standby,
+    untouched,
+)
 
 PILOT = "777882"
 RUNTIME = "6bb2c5cc0c0258d63760bdb947788d25adf4bfd2"
@@ -141,9 +150,25 @@ def assess(source_pop, observations, source, start, available_seconds, now):
         "rates": details,
         "worker_start_unix": start,
         "worker_available_seconds": available_seconds,
+        "latest_safe_start_unix": min(start + available_seconds, source_done) - destination_seconds,
         "projected_worker_finish_unix": destination_done,
         "projected_source_finish_unix": source_done,
     }
+
+
+def ended_worker(row):
+    raw = run(["sacct", "-nPX", "-j", row["id"], "-o", "JobID,State%32,Comment%80,ExitCode"])
+    exact = []
+    for line in raw.splitlines():
+        job, state, tag, code = line.split("|")
+        if job == row["id"] and tag == row["tag"]:
+            exact.append((state.split()[0], code))
+    if len(exact) == 1 and exact[0][0] in TERMINAL:
+        active = run(["squeue", "--me", "-h", "-o", "%i|%k"])
+        if any(line.split("|", 1)[0] == row["id"] for line in active.splitlines()):
+            return None
+        return {"phase": "ended", "job": row["id"], "tag": row["tag"], "slurm": raw.strip()}
+    return None
 
 
 def capacity(data):
@@ -154,6 +179,9 @@ def capacity(data):
         if len(submission) != 1:
             raise ValueError("more than one reservation for the original single-worker decision")
         row = submission[0]
+        terminal = ended_worker(row)
+        if terminal:
+            return terminal
         sched = info(row["id"])
         if (
             sched["JobId"] != row["id"]
@@ -216,15 +244,21 @@ def capacity(data):
 
 
 def decide(data, out, admission):
+    worker = capacity(data)
+    if worker is None:
+        return "waiting for the reserved capacity"
+    if worker["phase"] == "ended":
+        publish(
+            out / "no-transfer.json",
+            {"reason": "sole worker ended before live assignment", "worker": worker, "attempts": 1},
+        )
+        return "sole worker ended; no source transfer"
     source_file = out / "clariden-latest.json"
     if not source_file.exists():
         return "awaiting Clariden queue evidence"
     source = load(source_file)
     if not 0 <= time.time() - source["unix"] < 120:
         return "awaiting fresh Clariden queue evidence"
-    worker = capacity(data)
-    if worker is None:
-        return "waiting for the reserved capacity"
     approved = load(admission)
     if approved.get("job") != PILOT or approved.get("revision") != RUNTIME:
         raise ValueError(
@@ -255,11 +289,14 @@ def decide(data, out, admission):
     if any(p.name != BATCH for p in (root / "batches").glob("*")):
         return "attention: coordinate the first trial with the additional production batch"
     action = worker["phase"]
-    publish(out / (action + "-" + str(time.time_ns()) + ".json"), receipt)
+    evidence = out / (action + "-" + str(time.time_ns()) + ".json")
+    publish(evidence, receipt)
     if action == "reservation":
         reserve_standby(data, BATCH, PILOT, RUNTIME, admission)
         return "queued capacity requested; source tasks still unassigned"
-    declare_plan(data, BATCH, admission, source["eligible"], 1, attempt_limit=1)
+    declare_plan(
+        data, BATCH, admission, source["eligible"], 1, attempt_limit=1, live_decision=evidence
+    )
     return "declared one worker with live-capacity and backlog evidence"
 
 
@@ -273,6 +310,7 @@ def follow(data, role, once=False):
         while True:
             if (
                 (root / "batches" / BATCH / "plan.json").exists()
+                or (out / "no-transfer.json").exists()
                 or (root / "STOP").exists()
                 or (data / "matched/comparison.json").exists()
             ):

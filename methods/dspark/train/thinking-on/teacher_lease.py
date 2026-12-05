@@ -206,6 +206,71 @@ def slots(plan):
         yield i, "teacher-worker:{}:{}".format(plan["batch"], i)
 
 
+def decision_binding(data, batch, evidence):
+    if evidence.parent != data / "teacher-handoff/decisions" / batch or not re.fullmatch(
+        r"live-[0-9]+\.json", evidence.name
+    ):
+        raise ValueError("invalid live-economics receipt path")
+    report = load(evidence)
+    worker = report["destination_queue"]
+    elapsed = report["rates"]["beverin"]["full_shard_seconds_including_overhead"]
+    latest = (
+        min(worker["start"] + worker["available_seconds"], report["projected_source_finish_unix"])
+        - elapsed
+    )
+    if (
+        report["approved"] is not True
+        or worker["phase"] != "live"
+        or elapsed <= 0
+        or report["latest_safe_start_unix"] != latest
+    ):
+        raise ValueError("invalid live-economics approval or absolute deadline")
+    return {
+        "receipt": evidence.name,
+        "sha256": file_hash(evidence),
+        "job": worker["job"],
+        "tag": worker["tag"],
+        "latest_safe_start_unix": latest,
+        "source_snapshot_unix": report["source_queue"]["unix"],
+        "decision_unix": report["captured_unix"],
+        "admission_sha256": report["admission_sha256"],
+    }
+
+
+def live_budget_error(data, plan, worker, now):
+    budget = plan.get("live_trial")
+    if budget is None:
+        return (
+            "single-worker trial lacks live evidence"
+            if plan["batch"] == "overflow-777882"
+            else None
+        )
+    try:
+        record = decision_binding(
+            data,
+            plan["batch"],
+            data / "teacher-handoff/decisions" / plan["batch"] / budget["receipt"],
+        )
+        if (
+            record != budget
+            or record["admission_sha256"] != plan["admission_sha256"]
+            or (worker["job"], worker["slurm_tag"]) != (record["job"], record["tag"])
+            or plan.get("attempt_limit") != 1
+            or plan["workers"] != 1
+            or plan["concurrency"] != 1
+        ):
+            return "live budget, worker, or attempt count differs from approved evidence"
+        if (
+            not 0 <= now - record["decision_unix"] < 120
+            or not 0 <= now - record["source_snapshot_unix"] < 120
+            or not now < record["latest_safe_start_unix"]
+        ):
+            return "live budget expired before work could start"
+    except (KeyError, ValueError, OSError) as exc:
+        return "invalid live budget evidence: " + str(exc)
+    return None
+
+
 def verify_plan(data, path):
     plan = load(path)
     root = data / "teacher-handoff"
@@ -230,7 +295,9 @@ def verify_plan(data, path):
     return plan
 
 
-def declare_plan(data, batch, approval, eligible, workers, concurrency=1, attempt_limit=3):
+def declare_plan(
+    data, batch, approval, eligible, workers, concurrency=1, attempt_limit=3, live_decision=None
+):
     if (
         not re.fullmatch(r"[a-z0-9-]{1,16}", batch)
         or approval.parent.resolve() != (data / "teacher-handoff/admissions").resolve()
@@ -257,6 +324,16 @@ def declare_plan(data, batch, approval, eligible, workers, concurrency=1, attemp
     }
     if attempt_limit != 3:
         plan["attempt_limit"] = attempt_limit
+    if live_decision is not None:
+        plan["live_trial"] = decision_binding(data, batch, live_decision)
+        binding = plan["live_trial"]
+        error = live_budget_error(
+            data, plan, {"job": binding["job"], "slurm_tag": binding["tag"]}, time.time()
+        )
+        if error or load(live_decision)["source_queue"]["eligible"] != eligible:
+            raise ValueError(error or "trial candidates differ from the live decision")
+    elif batch == "overflow-777882":
+        raise ValueError("the one-worker trial requires live economic evidence")
     reserve = path.parent / "reservation.json"
     if reserve.exists():
         r = load(reserve)

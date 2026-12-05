@@ -6,6 +6,7 @@ from teacher_cohorts import file_hash, load, publish, verify_admission_links
 from teacher_lease import (
     ARRAY,
     hold_one,
+    live_budget_error,
     live_worker,
     locked,
     part_claims,
@@ -145,15 +146,18 @@ def clariden(driver):
             complete = folder / "complete.json"
             abort = folder / "abort.json"
             fenced = folder / "fenced.json"
-            if (
-                owned is not None
-                and draining(data)
-                and not any(p.exists() for p in (complete, abort, fenced))
-            ):
-                # Only Clariden publishes grants. Once fenced, this slot can never receive one.
-                granted = any(load(g)["slot"] == slot for g in (root / "grants").glob("*.json"))
-                if not granted:
-                    publish(fenced, {"part": owned["part"], "reason": "stopped before grant"})
+            if owned is not None and not any(p.exists() for p in (complete, abort, fenced)):
+                reason = "stopped before grant" if draining(data) else None
+                if not reason and "live_trial" in plan:
+                    trial = plan["live_trial"]
+                    reason = live_budget_error(
+                        data, plan, {"job": trial["job"], "slurm_tag": trial["tag"]}, time.time()
+                    )
+                if reason:
+                    # Only this controller grants shards. Without a grant, a fence is definitive.
+                    granted = any(load(g)["slot"] == slot for g in (root / "grants").glob("*.json"))
+                    if not granted:
+                        publish(fenced, {"part": owned["part"], "reason": reason})
             if owned is not None and any(p.exists() for p in (complete, abort, fenced)):
                 part = owned["part"]
                 name = f"part-{part:03d}.json"
@@ -231,6 +235,10 @@ def clariden(driver):
                 publish(root / "claims" / f"part-{part:03d}.json", owned)
             part = owned["part"]
             held_path = root / "holds" / f"part-{part:03d}.json"
+            error = live_budget_error(data, plan, w, time.time())
+            if error:
+                publish(fenced, {"part": part, "job": w["job"], "reason": error})
+                return "fenced an ungranted trial: " + error
             proof = hold_one(data, owned)
             if not proof:
                 publish(
@@ -243,6 +251,10 @@ def clariden(driver):
                 data, load(root / "workers" / (w["job"] + ".json")), time.time()
             ):
                 return "awaiting destination worker heartbeat"
+            error = live_budget_error(data, plan, w, time.time())
+            if error:
+                publish(fenced, {"part": part, "job": w["job"], "reason": error})
+                return "fenced the held trial before grant: " + error
             publish(
                 grant_path,
                 {
@@ -251,6 +263,7 @@ def clariden(driver):
                     "admission_sha256": plan["admission_sha256"],
                     "runtime_revision": plan["runtime_revision"],
                     "source_hold_sha256": file_hash(held_path),
+                    **({"live_trial": plan["live_trial"]} if "live_trial" in plan else {}),
                 },
             )
             return "granted source part {} to live Beverin job {}".format(part, w["job"])
