@@ -30,6 +30,14 @@ The revised pilot included 21 held-out conversations. Among the remaining rows, 
 
 Clariden array 4108136 covers all 256 immutable source parts, with up to eight simultaneous tasks in the normal partition. Each task requests one four-GH200 node for up to 12 hours. A part receipt seals completed attempts by size and SHA256. Full coverage additionally verifies every ordered original conversation ID, every nonempty user turn, all native runtime fingerprints and every sealed attempt. A generated direct answer, a truncated output, and an unrenderable turn each have distinct accounting.
 
+## Cross-cluster generation
+
+Clariden array 4108136 retains all original source indices. Beverin job 777882 is a bounded native ROCm pilot on the same first 192 conversations. Its paired analysis reads both sealed pilots and the final long-context certificate. The production admission binds the paired analysis, both READY receipts, released target, actual image, tokenizer, model implementation, source part, and successful Slurm exit. The current paired analysis belongs under `teacher-handoff/pilots/777882/paired-platform.json` on the restricted store.
+
+A production batch specifies the eligible original indices, maximum workers and concurrency after the pilot and queue comparison. A queued worker has no shard. A running worker advertises its allocation, and Clariden checks that its job and unique Slurm tag match the retained submission ledger. It then materializes one untouched pending array element, checks its distinct numeric Slurm ID, and holds that element for the Beverin worker. The other Clariden indices keep their queue positions.
+
+Each worker holds the original part lock, saves attempts in its hardware-specific directory, and publishes its sealed output under the original part index. Successful publication lets the original held element return through the existing checksum verification. A terminal destination failure returns an untouched canonical shard to Clariden and preserves any partial ROCm output separately. The assembled corpus records teacher cluster per source part. Both training arms report examples and supervised tokens by source cluster, response mode and split.
+
 ## Source and outputs
 
 The submission and validation entry points are under `methods/dspark/train/thinking-on/`. The restricted campaign directory holds frozen source archives, Slurm scripts, resolved environments, per-node serving logs and the token-level records. Final heads appear under `heads/on-only` and `heads/mixed` after source-to-export validation. Their receipts distinguish the combined checkpoint manifest SHA256 from the weight-file SHA256 and bind actual training budgets, exact held-out population and dataset manifests to the exported weights.
