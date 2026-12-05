@@ -39,7 +39,7 @@ Prefix verification makes $S_j=\#\{A\ge j\}$; $S_{k+1}=0$. The exact bin
 count for $A=a$ is $S_a-S_{a+1}$. All 112 served-cell histograms matched
 the archived step counts and independently conserved total accepted tokens.
 
-| Greedy k=7 serving | Draft steps | P$A=0$ | P(A=7) |
+| Greedy k=7 serving | Draft steps | P(A=0) | P(A=7) |
 |---|---:|---:|---:|
 | chat | 3,948 | 35.5% | 8.1% |
 | code-multi | 2,902 | 14.9% | 24.2% |
@@ -131,8 +131,8 @@ per-workload counts, fit sizes, prior results and reliability bins for all k.
 We replayed the original mixed queue at concurrency 16. Each policy had the same
 average number of draft slots available per active request at each batch step.
 Uniform allocation gave every active request its mean budget. The confidence
-policies used survival probabilities to choose prefixes across requests,
-from zero to seven draft positions, for that same batch budget. All arms
+policies scored all seven candidate positions before choosing prefixes of zero
+to seven draft positions for that same batch budget. All arms
 consumed the same 12,262 greedy target positions after the first emitted
 token. An arm that finishes in fewer steps consumes fewer total draft slots.
 
