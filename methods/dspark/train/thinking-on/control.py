@@ -336,6 +336,8 @@ class Driver:
             status = handoff_control.clariden(self)
             self.state["teacher_handoff"] = status or "checking approved destination slots"
         if (self.data / "matched/comparison.json").exists():
+            if part_claims(self.data):
+                return "matched corpus complete; waiting to return remaining source array tasks"
             return "complete"
         if self.active("opb70b-match"):
             return "assembling and checking complete training corpus"
@@ -495,11 +497,11 @@ class Driver:
         ):
             return "waiting for the actual trainer integration smoke"
         states = {arm: self.training(arm, report) for arm in ("on-only", "mixed")}
-        return (
-            "complete"
-            if all(v == "complete" for v in states.values())
-            else json.dumps(states, sort_keys=True)
-        )
+        if all(v == "complete" for v in states.values()):
+            if part_claims(self.data):
+                return "training complete; reconciling remaining source array tasks"
+            return "complete"
+        return json.dumps(states, sort_keys=True)
 
     def run(self):
         lock = (self.control / (self.args.role + ".lock")).open("a")

@@ -20,10 +20,14 @@ from teacher_lease import (
 from teacher_worker import publish_part
 
 
+def draining(data):
+    return (data / "teacher-handoff/STOP").exists() or (data / "matched/comparison.json").exists()
+
+
 def beverin(driver):
     data = driver.data
     root = data / "teacher-handoff"
-    stopped = (root / "STOP").exists()
+    stopped = draining(data)
     for reserve in sorted((root / "batches").glob("*/reservation.json")):
         plan_file = reserve.parent / "plan.json"
         rec = load(reserve)
@@ -130,7 +134,7 @@ def clariden(driver):
             fenced = folder / "fenced.json"
             if (
                 owned is not None
-                and (root / "STOP").exists()
+                and draining(data)
                 and not any(p.exists() for p in (complete, abort, fenced))
             ):
                 # Only Clariden publishes grants. Once fenced, this slot can never receive one.
@@ -189,7 +193,7 @@ def clariden(driver):
             grant_path = root / "grants" / (w["job"] + ".json")
             if grant_path.exists():
                 continue
-            if (root / "STOP").exists():
+            if draining(data):
                 continue
             if owned is None:
                 pending = pending_indices()
@@ -222,7 +226,7 @@ def clariden(driver):
                 )
                 return "kept active incumbent shard"
             publish(held_path, proof)
-            if (root / "STOP").exists() or not live_worker(
+            if draining(data) or not live_worker(
                 data, load(root / "workers" / (w["job"] + ".json")), time.time()
             ):
                 return "awaiting destination worker heartbeat"

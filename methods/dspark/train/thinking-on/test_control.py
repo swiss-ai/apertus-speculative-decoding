@@ -124,6 +124,56 @@ class ControlTest(unittest.TestCase):
             with patch("control.command", side_effect=["PREEMPTED", "70\n71\n72"]):
                 self.assertIsNone(driver.finished("71"))
 
+    def test_matched_corpus_drains_all_held_tasks_before_both_controllers_exit(self):
+        from teacher_cohorts import publish
+        from teacher_lease import part_claims
+
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            hand = data / "teacher-handoff"
+            gen = data / "generation/pin"
+            publish(data / "pilots/pin/READY.json", {"job": "442"})
+            publish(hand / "batches/t/plan.json", {"batch": "t"})
+            for part in (17, 18):
+                publish(hand / "claims" / f"part-{part:03d}.json", {"part": part})
+            publish(
+                data / "matched/comparison.json",
+                {
+                    "optimization": {
+                        "achieved_off_example_fraction": 0.2,
+                        "achieved_off_supervision_fraction": 0.2,
+                    }
+                },
+            )
+            smoke = data / "smoke"
+            publish(smoke / "result.json", {"complete": True})
+            src = Driver(
+                SimpleNamespace(campaign=data, role="clariden", generation=gen, pilot="442")
+            )
+            dst = Driver(SimpleNamespace(campaign=data, role="beverin", runtime_smoke=smoke))
+            src._pilot_verified = True
+
+            def reconcile_one(driver):
+                for part in part_claims(driver.data):
+                    if (hand / f"terminal-{part}").exists():
+                        publish(hand / "returned" / f"part-{part:03d}.json", {"part": part})
+                        break
+
+            with (
+                patch("handoff_control.clariden", side_effect=reconcile_one),
+                patch("handoff_control.beverin", return_value=None),
+                patch.object(dst, "training", return_value="complete"),
+                patch("control.command", side_effect=AssertionError("no new allocations")),
+            ):
+                self.assertIn("waiting", src.native())  # no terminal evidence yet
+                (hand / "terminal-17").touch()
+                (hand / "terminal-18").touch()
+                self.assertIn("waiting", src.native())  # only the first of two went back
+                self.assertIn("reconciling", dst.beverin())
+                self.assertEqual(src.native(), "complete")
+                self.assertEqual(dst.beverin(), "complete")
+                self.assertFalse(part_claims(data))
+
     def test_unfinished_beverin_assembly_does_no_remote_work(self):
         with tempfile.TemporaryDirectory() as temp:
             driver = Driver(SimpleNamespace(campaign=Path(temp), role="beverin"))
