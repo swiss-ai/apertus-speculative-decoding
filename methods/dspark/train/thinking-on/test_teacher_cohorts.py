@@ -1,4 +1,3 @@
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +7,6 @@ from teacher_cohorts import (
     RUNTIME_FIELDS,
     expected_part_runtime,
     file_hash,
-    pilot_rows,
     publish,
     weight_hashes,
 )
@@ -25,36 +23,6 @@ class TeacherCohortTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "admitted clariden"):
                 expected_part_runtime(data, 0, dict(base, image_sha256="amd"))
             self.assertFalse((data / "teacher-handoff").exists())
-
-    def test_native_token_and_seed_evidence_detects_corrupted_pilot_attempt(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            file = root / "attempt-1-17.jsonl"
-            with file.open("w") as f:
-                for i in range(192):
-                    key = f"opb-{i:07d}"
-                    rows = [
-                        {
-                            "id": f"{key}_gen{t}",
-                            "status": "generated",
-                            "seed": i + t,
-                            "input_ids": [3, 6, 9],
-                            "prompt_tokens": 2,
-                        }
-                        for t in range(2 if i < 68 else 1)
-                    ]
-                    f.write(json.dumps({"primary_id": key, "rows": rows, "contract": "c"}) + "\n")
-            ready = {
-                "attempts": {file.name: {"bytes": file.stat().st_size, "sha256": file_hash(file)}},
-                "contract": "c",
-            }
-            first, seeds = pilot_rows(root, ready)
-            self.assertEqual((len(first), len(seeds)), (192, 260))
-            self.assertEqual(first["opb-0000191"], [3, 6])
-            data = file.read_bytes().replace(b"[3, 6, 9]", b"[4, 6, 9]", 1)
-            file.write_bytes(data)
-            with self.assertRaisesRegex(ValueError, "changed since sealing"):
-                pilot_rows(root, ready)
 
     def test_source_hardware_strata_follow_original_ids_even_when_mixed_uses_off(self):
         with tempfile.TemporaryDirectory() as td:
@@ -90,56 +58,73 @@ class TeacherCohortTest(unittest.TestCase):
             )
             self.assertEqual(weight_hashes(root), {"weights-1.safetensors": "a" * 64})
 
-    def test_raw_ready_and_context_do_not_admit_a_failed_beverin_pilot(self):
-        from teacher_cohorts import completed_pilot
+    def test_native_admission_needs_final_paired_digest_and_successful_amd_allocation(self):
+        from teacher_cohorts import AMD_FIELDS, verified_comparison
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            launch = root / "launch-71"
-            launch.mkdir()
-            files = {}
-            for name in (
-                "native-context.json",
-                "runtime-sha256.txt",
-                "runtime.json",
-                "environment.toml",
-                "run.txt",
-                "serve-command.txt",
-                "client-command.txt",
-            ):
-                path = launch / name
-                path.write_text("test")
-                files["launch-71/" + name] = file_hash(path)
-            first = root / "native-probe-71-001.json"
-            first.write_text("[]")
-            files[first.name] = file_hash(first)
-            ready = {"contract": "c", "source_sha256": "s"}
-            publish(root / "READY.json", ready)
-            with self.assertRaises(FileNotFoundError):
-                completed_pilot(root, "71", "r", ready)
-            proof = {
-                "schema": "beverin-native-teacher-pilot-v1",
+            ref = root / "old"
+            amd = root / "new"
+            launch = amd / "launch-71"
+            launch.mkdir(parents=True)
+            source = root / "source/prompts/parts/part-000.jsonl"
+            source.parent.mkdir(parents=True)
+            source.write_text("s")
+            fields = {k: k for k in ("image_sha256", "client_sha256") + AMD_FIELDS}
+            settings = {"source_sha256": file_hash(source), "covered_ids_sha256": "ids"}
+            for folder, job in ((ref, "4107741"), (amd, "71")):
+                publish(folder / "READY.json", dict(fields, job=job, **settings))
+            for n in ("runtime-sha256.txt", "native-context.json"):
+                (launch / n).write_text("evidence")
+            cert = {
                 "job": "71",
-                "revision": "r",
-                "source_sha256": "s",
-                "contract": "c",
-                "ready_sha256": file_hash(root / "READY.json"),
-                "native_context_sha256": files["launch-71/native-context.json"],
-                "runtime_sha256": files["launch-71/runtime-sha256.txt"],
-                "files": files,
+                "revision": "rev",
+                "ready_sha256": file_hash(amd / "READY.json"),
+                "schema": "beverin-native-teacher-pilot-v1",
+                "runtime_sha256": file_hash(launch / "runtime-sha256.txt"),
+                "native_context_sha256": file_hash(launch / "native-context.json"),
             }
-            publish(root / "PILOT_COMPLETE.json", proof)
+            publish(amd / "PILOT_COMPLETE.json", cert)
+            with self.assertRaises(FileNotFoundError):
+                verified_comparison(root, ref, amd, "71", "rev")
+            run = {
+                "job": "71",
+                "ready_sha256": file_hash(amd / "READY.json"),
+                "pilot_complete_sha256": file_hash(amd / "PILOT_COMPLETE.json"),
+                **fields,
+            }
+            aggregate = {
+                "coverage": {
+                    "conversations": 192,
+                    "turns": 260,
+                    "first_turn_exact_prompt_tokens": 192,
+                    "both_generated_with_verified_seeds": 260,
+                },
+                "common_settings": settings,
+                "runs": {
+                    "beverin": run,
+                    "clariden": {"job": "4107741", "ready_sha256": file_hash(ref / "READY.json")},
+                },
+            }
+            paired = root / "teacher-handoff/pilots/71/paired-platform.json"
+            publish(paired, aggregate)
             with self.assertRaisesRegex(ValueError, "Slurm accounting"):
-                completed_pilot(
-                    root, "71", "r", ready, lambda _: b"alps-beverin|71|FAILED|1:0|mi300|infra01\n"
-                )
-            self.assertEqual(
-                completed_pilot(
+                verified_comparison(
                     root,
+                    ref,
+                    amd,
                     "71",
-                    "r",
-                    ready,
-                    lambda _: b"alps-beverin|71|COMPLETED|0:0|mi300|infra01\n",
-                )["pilot_completion_schema"],
-                proof["schema"],
+                    "rev",
+                    lambda _: b"alps-beverin|71|FAILED|1:0|mi300|infra01",
+                )
+
+            def ok(_):
+                return b"alps-beverin|71|COMPLETED|0:0|mi300|infra01"
+
+            self.assertEqual(
+                verified_comparison(root, ref, amd, "71", "rev", ok)["paired_analysis_sha256"],
+                file_hash(paired),
             )
+            (launch / "native-context.json").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "long-context evidence"):
+                verified_comparison(root, ref, amd, "71", "rev", ok)

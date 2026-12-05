@@ -1,21 +1,19 @@
 """Verify two native 70B teachers against the same source and record the hardware of each shard."""
 
 import argparse
-import hashlib
 import json
 import os
 import re
 import subprocess
 from pathlib import Path
 
-from pilot_gate import admit, file_hash
+from pilot_gate import file_hash
 
 PRIMARY = "49a461c01ab7172c79401c38b423c763c77554fe"
 NATIVE_FIELDS = ("model_revision", "sampling", "mode", "template_sha256", "context_length")
 RUNTIME_FIELDS = NATIVE_FIELDS + ("client_sha256", "image_sha256")
 AMD_FIELDS = ("native_model_sha256", "tokenizer_sha256", "model_config_sha256")
 MODEL_CONFIG = "fdc3e1d6c2bd2829d31910c002be742c4baada8f86a90c758b8d844b69b9aa96"
-DECODER = "3336b94e92fcd4af14f5bb2caf03ecb1a65557ae92fa71a0d33dc0aa311fb18e"
 TOKENIZER = "1f2f6198ea5789e5a90ec7c5ec5cf0d5242cf5b8de007105537c91d777581582"
 
 
@@ -44,37 +42,6 @@ def publish(path, record):
         staged.unlink()
 
 
-def pilot_rows(pilot, ready):
-    records = {}
-    contracts = {}
-    for name, seal in ready["attempts"].items():
-        path = pilot / name
-        if path.stat().st_size != seal["bytes"] or file_hash(path) != seal["sha256"]:
-            raise ValueError("pilot output has changed since sealing")
-        with path.open("rb") as stream:
-            for line in stream:
-                if not line.endswith(b"\n"):
-                    continue
-                item = json.loads(line)
-                key = item["primary_id"]
-                rows = item["rows"]
-                if (
-                    key in records
-                    or item["contract"] != ready["contract"]
-                    or not rows
-                    or any(r["id"] != f"{key}_gen{i}" for i, r in enumerate(rows))
-                ):
-                    raise ValueError("pilot row identity differs")
-                first = rows[0]
-                if first["status"] != "generated":
-                    raise ValueError("pilot first-turn rendering unavailable")
-                records[key] = first["input_ids"][: first["prompt_tokens"]]
-                contracts.update({r["id"]: r["seed"] for r in rows})
-    if len(records) != 192 or len(contracts) != 260:
-        raise ValueError("pilot coverage differs from frozen first 192 conversations")
-    return records, contracts
-
-
 def weight_hashes(launch):
     entries = {}
     for line in (launch / "runtime-sha256.txt").read_text().splitlines():
@@ -89,43 +56,59 @@ def weight_hashes(launch):
     return entries
 
 
-def completed_pilot(pilot, job, revision, ready, query=subprocess.check_output):
-    marker = pilot / "PILOT_COMPLETE.json"
-    proof = load(marker)
-    launch = "launch-" + job
-    expected = {
-        "schema": "beverin-native-teacher-pilot-v1",
-        "job": job,
-        "revision": revision,
-        "source_sha256": ready["source_sha256"],
-        "ready_sha256": file_hash(pilot / "READY.json"),
-        "contract": ready["contract"],
-        "native_context_sha256": file_hash(pilot / launch / "native-context.json"),
-        "runtime_sha256": file_hash(pilot / launch / "runtime-sha256.txt"),
-    }
-    if any(proof.get(k) != v for k, v in expected.items()):
-        raise ValueError("native pilot completion marker does not match its runtime evidence")
-    files = proof["files"]
-    required = {
-        launch + "/" + n
-        for n in (
-            "native-context.json",
-            "runtime-sha256.txt",
-            "runtime.json",
-            "environment.toml",
-            "run.txt",
-            "serve-command.txt",
-            "client-command.txt",
-        )
-    }
-    if not required <= set(files) or not any(
-        n.startswith("native-probe-" + job + "-") for n in files
+def verified_comparison(data, ref_folder, folder, job, revision, query=subprocess.check_output):
+    """Consume the paired analysis and its final certificate. They own scientific pilot QA."""
+    path = data / "teacher-handoff/pilots" / job / "paired-platform.json"
+    aggregate = load(path)
+    left = load(ref_folder / "READY.json")
+    right = load(folder / "READY.json")
+    cert_path = folder / "PILOT_COMPLETE.json"
+    cert = load(cert_path)
+    if any(
+        aggregate["coverage"].get(k) != v
+        for k, v in {
+            "conversations": 192,
+            "turns": 260,
+            "first_turn_exact_prompt_tokens": 192,
+            "both_generated_with_verified_seeds": 260,
+        }.items()
     ):
-        raise ValueError("native pilot completion marker omitted evidence")
-    for name, digest in files.items():
-        path = Path(name)
-        if path.is_absolute() or ".." in path.parts or file_hash(pilot / path) != digest:
-            raise ValueError("sealed Beverin pilot evidence changed")
+        raise ValueError("paired native pilot population or seed coverage differs")
+    left_run = aggregate["runs"]["clariden"]
+    right_run = aggregate["runs"]["beverin"]
+    for run, ready, pilot, expected_job in (
+        (left_run, left, ref_folder, "4107741"),
+        (right_run, right, folder, job),
+    ):
+        if (
+            str(run["job"]) != expected_job
+            or str(ready["job"]) != expected_job
+            or file_hash(pilot / "READY.json") != run["ready_sha256"]
+        ):
+            raise ValueError("paired analysis and protected pilot identity disagree")
+    settings = aggregate["common_settings"]
+    source = data / "source/prompts/parts/part-000.jsonl"
+    if settings["source_sha256"] != file_hash(source) or any(
+        settings[k] != left[k] or settings[k] != right[k]
+        for k in ("source_sha256", "covered_ids_sha256")
+    ):
+        raise ValueError("paired analysis and frozen prompt population disagree")
+    if (
+        right_run["pilot_complete_sha256"] != file_hash(cert_path)
+        or cert["job"] != job
+        or cert["revision"] != revision
+        or cert["ready_sha256"] != right_run["ready_sha256"]
+        or cert["schema"] != "beverin-native-teacher-pilot-v1"
+    ):
+        raise ValueError("final native-context certificate is not bound to the paired readout")
+    launch = folder / ("launch-" + job)
+    if (
+        file_hash(launch / "runtime-sha256.txt") != cert["runtime_sha256"]
+        or file_hash(launch / "native-context.json") != cert["native_context_sha256"]
+    ):
+        raise ValueError("certified runtime or long-context evidence changed after comparison")
+    if any(right_run[k] != right[k] for k in ("image_sha256", "client_sha256") + AMD_FIELDS):
+        raise ValueError("paired analysis and reported production runtime differ")
     result = (
         query(["sacct", "-nPX", "-j", job, "-o", "Cluster,JobID,State,ExitCode,Partition,Account"])
         .decode()
@@ -135,71 +118,32 @@ def completed_pilot(pilot, job, revision, ready, query=subprocess.check_output):
     if rows != [["alps-beverin", job, "COMPLETED", "0:0", "mi300", "infra01"]]:
         raise ValueError("no matching successful 70B pilot in Beverin Slurm accounting")
     return {
-        "pilot_complete_sha256": file_hash(marker),
-        "pilot_completion_schema": proof["schema"],
+        "paired_analysis_sha256": file_hash(path),
+        "pilot_complete_sha256": file_hash(cert_path),
+        "ready_sha256": right_run["ready_sha256"],
+        "clariden_ready_sha256": left_run["ready_sha256"],
         "slurm": rows[0],
     }
 
 
 def bind_amd(data, revision_dir, job, image_sha, implementation_sha):
-    baseline = load(data / "control/pilot-admitted.json")
-    ref_folder = data / "pilots" / PRIMARY
-    released = load(ref_folder / "READY.json")
-    if (
-        baseline["ready_sha256"] != file_hash(ref_folder / "READY.json")
-        or baseline["job"] != "4107741"
-    ):
-        raise ValueError("unexpected Clariden reference pilot")
-    if not re.fullmatch(r"[a-f0-9]{64}", image_sha) or not re.fullmatch(
-        r"[a-f0-9]{64}", implementation_sha
-    ):
-        raise ValueError("expected immutable ROCm image and installed model implementation hashes")
     rev = revision_dir.name
-    other = admit(
-        data, revision_dir, rev, {job}, pilot_root="pilots-beverin", image_sha256=image_sha
-    )
+    if not re.fullmatch(r"[a-f0-9]{40}", rev) or not re.fullmatch(r"\d+", job):
+        raise ValueError("invalid immutable runtime revision or Slurm job")
     folder = data / "pilots-beverin" / rev
+    ref = data / "pilots" / PRIMARY
+    checks = verified_comparison(data, ref, folder, job, rev)
     ready = load(folder / "READY.json")
-    completion = completed_pilot(folder, job, rev, ready)
-    for k in NATIVE_FIELDS + ("source_sha256", "covered_ids_sha256"):
-        if released[k] != ready[k]:
-            raise ValueError("native generation contract differs: " + k)
-    ref_rows = pilot_rows(ref_folder, released)
-    actual_rows = pilot_rows(folder, ready)
-    if actual_rows != ref_rows:
-        raise ValueError("first-turn native prompts or deterministic per-turn seeds differ")
-    for name, sha in baseline["launch_and_probe_sha256"].items():
-        if file_hash(ref_folder / name) != sha:
-            raise ValueError("Clariden pilot evidence changed")
-    weights = weight_hashes(ref_folder / ("launch-" + baseline["job"]))
-    launch = folder / ("launch-" + job)
+    baseline = load(data / "control/pilot-admitted.json")
     if (
-        weight_hashes(launch) != weights
-        or ready["tokenizer_sha256"] != TOKENIZER
+        checks["clariden_ready_sha256"] != baseline["ready_sha256"]
+        or ready["image_sha256"] != image_sha
         or ready["native_model_sha256"] != implementation_sha
+        or ready["tokenizer_sha256"] != TOKENIZER
         or ready["model_config_sha256"] != MODEL_CONFIG
+        or (revision_dir / "REVISION").read_text().strip() != rev
     ):
-        raise ValueError("ROCm runtime or target-weight identity differs")
-    runtime_text = (launch / "runtime-sha256.txt").read_text()
-    if any(
-        not any(line.startswith(sha + " ") for line in runtime_text.splitlines())
-        for sha in (
-            DECODER,
-            TOKENIZER,
-            implementation_sha,
-            image_sha,
-            ready["template_sha256"],
-            ready["model_config_sha256"],
-        )
-    ):
-        raise ValueError("ROCm runtime omitted a byte-verified component")
-    context = load(launch / "native-context.json")
-    if (
-        context.get("rendered_prompt_tokens"),
-        context.get("dynamic_max_tokens"),
-        context.get("completion_tokens"),
-    ) != (262143, 1, 1):
-        raise ValueError("native ROCm 262144-context probe failed")
+        raise ValueError("native pilot identities differ from the requested production runtime")
     sources = [
         "methods/dspark/beverin/" + n
         for n in (
@@ -210,25 +154,17 @@ def bind_amd(data, revision_dir, job, image_sha, implementation_sha):
         )
     ]
     sources += ["methods/dspark/train/thinking-on/regenerate.py"]
-    if not any(
-        line.startswith(DECODER + " ") and line.rstrip().endswith("/apertus.py")
-        for line in runtime_text.splitlines()
-    ):
-        raise ValueError("unexpected native ROCm decoder implementation")
+    source_hashes = {name: file_hash(revision_dir / name) for name in sources}
+    if source_hashes[sources[-1]] != ready["client_sha256"]:
+        raise ValueError("current production client differs from paired pilot")
     validated = {
-        **completion,
-        "native_decoder_sha256": DECODER,
-        "runtime_source_sha256": {name: file_hash(revision_dir / name) for name in sources},
-        "native_context_sha256": file_hash(launch / "native-context.json"),
-        **other,
+        **checks,
         "cluster": "beverin",
-        "clariden_admission_sha256": file_hash(data / "control/pilot-admitted.json"),
+        "job": job,
+        "revision": rev,
+        "runtime_source_sha256": source_hashes,
+        "weight_files": weight_hashes(folder / ("launch-" + job)),
         "dataset_sha256": file_hash(data / "source/prompts/SHA256SUMS"),
-        "tokenizer_sha256": TOKENIZER,
-        "native_model_sha256": implementation_sha,
-        "weight_files": weights,
-        "matched_first_turn_native_prompts": len(actual_rows[0]),
-        "matched_seeded_turns": len(actual_rows[1]),
         "fingerprint": {k: ready[k] for k in RUNTIME_FIELDS + AMD_FIELDS},
         "generation_source": str(revision_dir),
     }
@@ -237,8 +173,22 @@ def bind_amd(data, revision_dir, job, image_sha, implementation_sha):
     return result
 
 
-def hash_record(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+def verify_admission_links(data, admission):
+    rev, job = admission["revision"], admission["job"]
+    pilot = data / "pilots-beverin" / rev
+    pins = {
+        data / "teacher-handoff/pilots" / job / "paired-platform.json": admission[
+            "paired_analysis_sha256"
+        ],
+        pilot / "PILOT_COMPLETE.json": admission["pilot_complete_sha256"],
+        pilot / "READY.json": admission["ready_sha256"],
+        data / "pilots" / PRIMARY / "READY.json": admission["clariden_ready_sha256"],
+        data / "source/prompts/SHA256SUMS": admission["dataset_sha256"],
+    }
+    if any(file_hash(path) != sha for path, sha in pins.items()):
+        raise ValueError(
+            "current pilot, certificate, comparison or source differs from production admission"
+        )
 
 
 def expected_part_runtime(data, part, ready):
@@ -257,11 +207,22 @@ def expected_part_runtime(data, part, ready):
         approval = handoff / "admissions" / (rec["runtime_revision"] + ".json")
         if file_hash(approval) != rec["admission_sha256"]:
             raise ValueError("destination pilot admission changed")
-        fields = load(approval)["fingerprint"]
+        hold = handoff / "holds" / f"part-{part:03d}.json"
+        grant = load(handoff / "grants" / (rec["final_job"] + ".json"))
+        if (
+            file_hash(hold) != rec["source_hold_sha256"]
+            or grant.get("part") != part
+            or any(
+                grant.get(k) != rec[k]
+                for k in ("slot", "runtime_revision", "admission_sha256", "source_hold_sha256")
+            )
+        ):
+            raise ValueError("destination part lacks its exact source hold and grant")
+        admitted = load(approval)
+        verify_admission_links(data, admitted)
+        fields = admitted["fingerprint"]
         cluster = "beverin"
-    keys = RUNTIME_FIELDS + (
-        ("native_model_sha256", "tokenizer_sha256") if cluster == "beverin" else ()
-    )
+    keys = RUNTIME_FIELDS + (AMD_FIELDS if cluster == "beverin" else ())
     if any(ready.get(k) != fields.get(k) for k in keys):
         raise ValueError(f"part {part} does not match its admitted {cluster} runtime")
     return cluster, {k: ready[k] for k in keys}
