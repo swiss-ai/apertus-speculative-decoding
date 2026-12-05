@@ -12,9 +12,12 @@ import subprocess
 import time
 from pathlib import Path
 
+import handoff_control
 from pilot_gate import admit
 from slurm_receipts import receipt_ids
 from smoke_binding import verify as verify_smoke
+from teacher_cohorts import expected_part_runtime
+from teacher_lease import part_claims, plan_paths
 from training_recovery import inspect_run
 
 
@@ -173,7 +176,6 @@ class Driver:
         if not receipts:
             return
         done = [json.loads(p.read_text()) for p in receipts]
-        clean = [r for r in done if r["previously_done"] == 0]
         rows = sum(r["rows"] for r in done)
         conversations = sum(r["conversations"] for r in done)
         total_tokens = sum(r["completion_tokens"] for r in done)
@@ -187,14 +189,36 @@ class Driver:
             "incomplete_ancestor_turns": sum(r.get("unclean_ancestor_turns", 0) for r in done),
             "source_turns_without_generation": sum(r["accounted_turns"] - r["rows"] for r in done),
         }
-        if clean:
-            rate = sum(r["completion_tokens"] for r in clean) / sum(
-                r["generation_seconds_this_attempt"] for r in clean
+        cohorts = {}
+        for index, path in enumerate(receipts):
+            ready = done[index]
+            cluster, _ = expected_part_runtime(
+                self.data, int(path.parent.name.split("-")[1]), ready
             )
-            progress["completion_tokens_per_node_second_uninterrupted_shards"] = rate
-            progress["projected_remaining_generation_gh200_hours_excluding_startup"] = (
-                (1358781 - conversations) * total_tokens / conversations / rate * 4 / 3600
-            )
+            cohorts.setdefault(cluster, []).append(ready)
+        progress["by_teacher_cluster"] = {}
+        for cluster, items in cohorts.items():
+            hardware = "GH200" if cluster == "clariden" else "MI300A"
+            uninterrupted = [r for r in items if r["previously_done"] == 0]
+            summary = {
+                "parts": len(items),
+                "conversations": sum(r["conversations"] for r in items),
+                "completion_tokens": sum(r["completion_tokens"] for r in items),
+                "accelerator": hardware,
+            }
+            if uninterrupted:
+                rate = sum(r["completion_tokens"] for r in uninterrupted) / sum(
+                    r["generation_seconds_this_attempt"] for r in uninterrupted
+                )
+                hours = (1358781 - conversations) * total_tokens / conversations / rate * 4 / 3600
+                summary.update(
+                    completion_tokens_per_node_second_uninterrupted_shards=rate,
+                    remaining_accelerator_hours_if_all_on_this_cluster_excluding_startup=hours,
+                )
+                if len(cohorts) == 1 and cluster == "clariden":
+                    progress["completion_tokens_per_node_second_uninterrupted_shards"] = rate
+                    progress["projected_remaining_generation_gh200_hours_excluding_startup"] = hours
+            progress["by_teacher_cluster"][cluster] = summary
         atomic(self.control / "full-shard-progress.json", progress)
 
     def native(self):
@@ -225,6 +249,9 @@ class Driver:
             if not cache.exists():
                 atomic(cache, current)
             self._pilot_verified = True
+        if plan_paths(self.data):
+            status = handoff_control.clariden(self)
+            self.state["teacher_handoff"] = status or "checking approved destination slots"
         if (self.data / "matched/comparison.json").exists():
             return "complete"
         if self.active("opb70b-match"):
@@ -244,8 +271,6 @@ class Driver:
                 (self.data / "coverage.json").rename(backup / "prior-coverage.json")
             corrupt.rename(backup / "damaged-output.json")
         self.part_progress()
-        if self.active("opb70b-on-parts"):
-            return "full generation active"
         missing = [
             i
             for i in range(256)
@@ -258,6 +283,12 @@ class Driver:
                 ["bash", self.scripts / "campaign.sh"],
                 {"MODE": "assemble", "CAMPAIGN": str(self.data)},
             )
+        if self.active("opb70b-on-parts"):
+            return "full generation active"
+        reserved = part_claims(self.data)
+        missing = [i for i in missing if i not in reserved]
+        if not missing:
+            return "waiting for admitted Beverin shards"
         chunk = missing[: self.state.get("chunk_size", 256)]
         indices = ",".join(str(i) for i in chunk)
         # Repaired parts and new subsets get their own bounded retry history.
@@ -348,6 +379,11 @@ class Driver:
     def beverin(self):
         for key in list(self.intents):
             return self.reconcile(key)
+        if (self.data / "teacher-handoff/batches").exists():
+            status = handoff_control.beverin(self)
+            self.state["teacher_handoff"] = status or "checking approved destination slots"
+            if status:
+                return status
         ready = self.data / "matched/comparison.json"
         if not ready.exists():
             return "waiting for complete, matched training corpus"

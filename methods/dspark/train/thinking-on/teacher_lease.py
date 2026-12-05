@@ -1,0 +1,294 @@
+"""Transfer one materialized, held Clariden array task to a live, unassigned Beverin worker."""
+
+import argparse
+import contextlib
+import fcntl
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from pilot_gate import file_hash
+from teacher_cohorts import load, publish, verify_admission_links
+
+ARRAY = "4108136"
+TAG = "opb70-clariden-3eb37cca3a6ed40b3153663f"
+ACCOUNT = "infra01"
+
+
+def command(argv):
+    return subprocess.check_output(argv, stderr=subprocess.STDOUT, universal_newlines=True)  # noqa: UP021
+
+
+def info(ident, run=command):
+    text = run(["scontrol", "show", "job", "-o", ident]).strip()
+    if not text or "\n" in text:
+        raise ValueError("ambiguous Slurm job lookup: " + ident)
+    return dict(x.split("=", 1) for x in text.split() if "=" in x)
+
+
+def live_worker(data, worker, now):
+    if (
+        worker.get("cluster") != "beverin"
+        or not re.fullmatch(r"\d+", worker["job"])
+        or not (0 <= now - worker["heartbeat"] < 90)
+    ):
+        return False
+    past = load(data / "control/beverin.json").get("history", {}).get(worker["slot"], [])
+    return any(r.get("id") == worker["job"] and r.get("tag") == worker["slurm_tag"] for r in past)
+
+
+def verify_single(record, part, name):
+    return (
+        record.get("ArrayJobId") == ARRAY
+        and record.get("ArrayTaskId") == str(part)
+        and re.fullmatch(r"\d+", record.get("JobId", ""))
+        and record["JobId"] != ARRAY
+        and record["Account"] == ACCOUNT
+        and record.get("JobName") == name
+        and record.get("Comment") == TAG
+    )
+
+
+def untouched(data, part):
+    dest = data / "parts" / f"part-{part:03d}"
+    return not dest.exists() or all(p.name == "generate.lock" for p in dest.iterdir())
+
+
+def pending_indices(run=command):
+    text = run(["squeue", "--array", "-h", "-j", ARRAY, "-o", "%F|%K|%T|%k|%j"])
+    return {
+        int(ix)
+        for line in text.splitlines()
+        if len(line.split("|")) == 5
+        for parent, ix, state, tag, name in [line.strip().split("|")]
+        if parent == ARRAY
+        and ix.isdigit()
+        and state == "PENDING"
+        and tag == TAG
+        and name == "opb70b-on-parts"
+    }
+
+
+def ticket_name(claim):
+    return "opb70-handoff-" + claim["batch"] + "-" + str(claim["slot_number"])
+
+
+def hold_one(data, claim, run=command):
+    part = claim["part"]
+    elem = f"{ARRAY}_{part}"
+    name = ticket_name(claim)
+    record = info(elem, run)
+    if not verify_single(record, part, name):
+        if not untouched(data, part) or part not in pending_indices(run):
+            return None
+        # Slurm 25.05 scancel can cancel the entire unsplit array. Never invoke scancel.
+        # A supported per-element JobName update creates an individual numeric Slurm job.
+        run(["scontrol", "update", "JobId=" + elem, "Name=" + name])
+        record = info(elem, run)
+    if not verify_single(record, part, name):
+        raise ValueError("Slurm did not split a unique element from the incumbent array")
+    jid = record["JobId"]
+    if record["JobState"] != "PENDING" or not untouched(data, part):
+        return None
+    if record["Reason"] not in {"JobHeldUser", "JobHeldAdmin"}:
+        run(["scontrol", "hold", jid])
+    held = info(jid, run)
+    if not (
+        verify_single(held, part, name)
+        and held["JobState"] == "PENDING"
+        and held["Reason"] == "JobHeldUser"
+        and held["Priority"] == "0"
+        and untouched(data, part)
+    ):
+        if held["JobState"] in {"RUNNING", "CONFIGURING", "COMPLETING"}:
+            return None
+        raise ValueError("exact incumbent element is not demonstrably user-held")
+    return {
+        "part": part,
+        "array_job": ARRAY,
+        "array_task": elem,
+        "numeric_id": jid,
+        "state": held["JobState"],
+        "reason": held["Reason"],
+        "name": name,
+        "source_tag": TAG,
+    }
+
+
+def release_one(held, run=command):
+    jid = held["numeric_id"]
+    if jid == ARRAY or not re.fullmatch(r"\d+", jid):
+        raise ValueError("refusing to release a whole array")
+    try:
+        record = info(jid, run)
+    except subprocess.CalledProcessError:
+        accounting = run(["sacct", "-nPX", "-j", jid, "-o", "JobID,State,Comment%80"])
+        terminal = {
+            "COMPLETED",
+            "CANCELLED",
+            "FAILED",
+            "TIMEOUT",
+            "NODE_FAIL",
+            "OUT_OF_MEMORY",
+            "PREEMPTED",
+        }
+        if any(
+            c[0] == held["array_task"] and c[1].split()[0] in terminal and c[2] == TAG
+            for line in accounting.splitlines()
+            for c in [line.strip().rstrip("|").split("|")]
+            if len(c) == 3
+        ):
+            return
+        raise
+    if not verify_single(record, held["part"], held["name"]):
+        raise ValueError("source element no longer matches its immutable lease")
+    if (
+        record["Reason"] == "JobHeldUser"
+        and record["JobState"] == "PENDING"
+        and record["Priority"] == "0"
+    ):
+        run(["scontrol", "release", jid])
+
+
+def part_claims(data):
+    root = data / "teacher-handoff"
+    result = {}
+    for path in (root / "claims").glob("part-*.json"):
+        lease = load(path)
+        if not (root / "returned" / path.name).exists():
+            result[lease["part"]] = lease
+    return result
+
+
+def plan_paths(data):
+    return sorted((data / "teacher-handoff/batches").glob("*/plan.json"))
+
+
+def slots(plan):
+    for i in range(plan["workers"]):
+        yield i, "teacher-worker:{}:{}".format(plan["batch"], i)
+
+
+def verify_plan(data, path):
+    plan = load(path)
+    root = data / "teacher-handoff"
+    if (
+        path.parent.name != plan["batch"]
+        or not re.fullmatch(r"[a-z0-9-]{1,16}", plan["batch"])
+        or plan["source_array"] != ARRAY
+        or plan["source_tag"] != TAG
+        or not re.fullmatch(r"[a-f0-9]{40}", plan["runtime_revision"])
+        or not (
+            1 <= plan["concurrency"] <= min(8, plan["workers"])
+            and 1 <= plan["workers"] <= len(set(plan["eligible_parts"])) <= 256
+        )
+        or any(type(i) is not int or not 0 <= i < 256 for i in plan["eligible_parts"])
+    ):
+        raise ValueError("invalid migration plan")
+    approval = root / "admissions" / (plan["runtime_revision"] + ".json")
+    if file_hash(approval) != plan["admission_sha256"]:
+        raise ValueError("migration plan and native ROCm admission disagree")
+    verify_admission_links(data, load(approval))
+    return plan
+
+
+def declare_plan(data, batch, approval, eligible, workers, concurrency=1):
+    if (
+        not re.fullmatch(r"[a-z0-9-]{1,16}", batch)
+        or approval.parent.resolve() != (data / "teacher-handoff/admissions").resolve()
+    ):
+        raise ValueError("invalid immutable batch name or admission path")
+    if (
+        len(set(eligible)) != len(eligible)
+        or not (1 <= concurrency <= min(8, workers) and 1 <= workers <= len(eligible) <= 256)
+        or not all(0 <= x < 256 for x in eligible)
+    ):
+        raise ValueError("invalid predeclared worker or cohort counts")
+    record = load(approval)
+    path = data / "teacher-handoff/batches" / batch / "plan.json"
+    plan = {
+        "batch": batch,
+        "workers": workers,
+        "concurrency": concurrency,
+        "eligible_parts": eligible,
+        "source_array": ARRAY,
+        "source_tag": TAG,
+        "runtime_revision": record["revision"],
+        "admission_sha256": file_hash(approval),
+    }
+    reserve = path.parent / "reservation.json"
+    if reserve.exists():
+        r = load(reserve)
+        if r["runtime_revision"] != record["revision"] or r["pilot_job"] != record["job"]:
+            raise ValueError("conditional standby reserved a different pilot")
+    publish(path, plan)
+    verify_plan(data, path)
+    return path
+
+
+@contextlib.contextmanager
+def locked(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def reserve_standby(data, batch, pilot, revision):
+    if (
+        not re.fullmatch(r"[a-z0-9-]{1,16}", batch)
+        or not re.fullmatch(r"\d+", pilot)
+        or not re.fullmatch(r"[a-f0-9]{40}", revision)
+    ):
+        raise ValueError("invalid proposal for one conditional standby")
+    target = data / "teacher-handoff/batches" / batch / "reservation.json"
+    publish(target, {"batch": batch, "pilot_job": pilot, "runtime_revision": revision})
+    return target
+
+
+def standby_worker(data, plan_path, slot_number):
+    from teacher_worker import work
+
+    reservation = plan_path.parent / "reservation.json"
+    if not plan_path.exists():
+        if slot_number != 0 or not reservation.exists():
+            raise ValueError("unapproved standby")
+        limit = time.monotonic() + 600
+        while not plan_path.exists():
+            if time.monotonic() >= limit or (data / "teacher-handoff/STOP").exists():
+                publish(
+                    plan_path.parent / "0/standby-expired.json",
+                    {"job": os.environ["SLURM_JOB_ID"], "source_shards_assigned": 0},
+                )
+                return
+            time.sleep(5)
+    work(data, plan_path, slot_number)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="action")
+    conf = sub.add_parser("declare")
+    for a in ("campaign", "admission"):
+        conf.add_argument(a, type=Path)
+    conf.add_argument("batch")
+    conf.add_argument("--eligible", nargs="+", required=True, type=int)
+    conf.add_argument("--workers", required=True, type=int)
+    conf.add_argument("--concurrency", type=int, default=1)
+    reserv = sub.add_parser("reserve")
+    reserv.add_argument("campaign", type=Path)
+    for arg in ("batch", "pilot", "revision"):
+        reserv.add_argument(arg)
+    worker = sub.add_parser("worker")
+    worker.add_argument("campaign", type=Path)
+    worker.add_argument("plan", type=Path)
+    worker.add_argument("slot", type=int)
+    a = ap.parse_args()
+    if a.action == "declare":
+        print(declare_plan(a.campaign, a.batch, a.admission, a.eligible, a.workers, a.concurrency))
+    elif a.action == "reserve":
+        print(reserve_standby(a.campaign, a.batch, a.pilot, a.revision))
+    elif a.action == "worker":
+        standby_worker(a.campaign, a.plan, a.slot)

@@ -1,0 +1,223 @@
+"""Coordinate a previously approved, small hardware cohort from each cluster's existing daemon."""
+
+import time
+
+from teacher_cohorts import file_hash, load, publish
+from teacher_lease import (
+    ARRAY,
+    hold_one,
+    live_worker,
+    locked,
+    part_claims,
+    pending_indices,
+    plan_paths,
+    release_one,
+    slots,
+    untouched,
+    verify_plan,
+)
+from teacher_worker import publish_part
+
+
+def beverin(driver):
+    data = driver.data
+    root = data / "teacher-handoff"
+    if (root / "STOP").exists():
+        return None
+    for reserve in sorted((root / "batches").glob("*/reservation.json")):
+        plan_file = reserve.parent / "plan.json"
+        rec = load(reserve)
+        if plan_file.exists():
+            continue
+        slot = "teacher-worker:{}:0".format(rec["batch"])
+        if driver.history.get(slot) or slot in driver.intents:
+            continue
+        name = "opb70-amd-" + rec["batch"] + "-0"
+        return driver.submit(
+            slot,
+            name,
+            ["bash", driver.scripts / "submit-teacher-worker.sh"],
+            {
+                "CAMPAIGN": str(data),
+                "MIGRATION_PLAN": str(plan_file),
+                "SLOT": "0",
+                "WORKER_NAME": name,
+                "PILOT_DEPENDENCY": rec["pilot_job"],
+            },
+        )
+    for path in plan_paths(data):
+        plan = verify_plan(data, path)
+        last_states = {
+            key: driver.finished(driver.history[key][-1]["id"])
+            for _, key in slots(plan)
+            if driver.history.get(key)
+        }
+        occupied = sum(not states for states in last_states.values())
+        for slot, key in slots(plan):
+            folder = path.parent / str(slot)
+            if (folder / "complete.json").exists() or (folder / "abort.json").exists():
+                continue
+            past = driver.history.get(key, [])
+            if past:
+                prev = past[-1]["id"]
+                states = last_states[key]
+                if not states:
+                    continue
+                grant = root / "grants" / (prev + ".json")
+                if grant.is_file():
+                    rec = load(grant)
+                    dest = data / "parts" / f"part-{rec['part']:03d}" / "READY.json"
+                    cert = root / "published" / f"part-{rec['part']:03d}.json"
+                    private = (
+                        root / "outputs" / plan["runtime_revision"] / f"part-{rec['part']:03d}"
+                    )
+                    if (private / "READY.json").is_file() and not dest.exists():
+                        admission = load(root / "admissions" / (plan["runtime_revision"] + ".json"))
+                        with locked(dest.parent / "generate.lock"):
+                            publish_part(data, rec, admission, private, dest.parent)
+                    if (
+                        dest.exists()
+                        and cert.exists()
+                        and file_hash(dest) == load(cert)["ready_sha256"]
+                    ):
+                        publish(
+                            folder / "complete.json",
+                            {"job": prev, "part": rec["part"], "receipt_sha256": file_hash(cert)},
+                        )
+                        continue
+                if len(past) >= 3 or not set(states) <= {"NODE_FAIL", "PREEMPTED", "TIMEOUT"}:
+                    publish(
+                        folder / "abort.json",
+                        {
+                            "job": prev,
+                            "slurm_states": states,
+                            "reason": "worker terminated without a published part",
+                        },
+                    )
+                    continue
+            if occupied >= plan["concurrency"]:
+                continue
+            name = "opb70-amd-" + plan["batch"] + "-" + str(slot)
+            return driver.submit(
+                key,
+                name,
+                ["bash", driver.scripts / "submit-teacher-worker.sh"],
+                {
+                    "CAMPAIGN": str(data),
+                    "MIGRATION_PLAN": str(path),
+                    "SLOT": str(slot),
+                    "WORKER_NAME": name,
+                },
+            )
+
+
+def clariden(driver):
+    data = driver.data
+    root = data / "teacher-handoff"
+    claims = part_claims(data)
+    for path in plan_paths(data):
+        plan = verify_plan(data, path)
+        psha = file_hash(path)
+        for num, slot in slots(plan):
+            folder = path.parent / str(num)
+            owned = next((v for v in claims.values() if v["slot"] == slot), None)
+            complete = folder / "complete.json"
+            abort = folder / "abort.json"
+            if owned is not None and (complete.exists() or abort.exists()):
+                part = owned["part"]
+                name = f"part-{part:03d}.json"
+                held = root / "holds" / name
+                if not held.exists():
+                    # Reconcile a host interruption between the Slurm hold and its receipt
+                    # before changing ownership back to its original producer.
+                    record = hold_one(data, owned)
+                    if record:
+                        publish(held, record)
+                if complete.exists():
+                    result = load(complete)
+                    if (
+                        result["part"] != part
+                        or file_hash(root / "published" / name) != result["receipt_sha256"]
+                    ):
+                        raise ValueError("worker completion differs from its publication record")
+                elif not untouched(data, part):
+                    raise ValueError(
+                        "partial canonical publication requires recovery before releasing source"
+                    )
+                if held.exists():
+                    release_one(load(held))
+                evidence = complete if complete.exists() else abort
+                publish(
+                    root / "returned" / name,
+                    {
+                        "part": part,
+                        "disposition": "sealed" if complete.exists() else "untouched",
+                        "worker_evidence_sha256": file_hash(evidence),
+                    },
+                )
+                return "released incumbent element after " + evidence.stem
+            if complete.exists() or abort.exists():
+                continue
+            workers = []
+            for marker in (root / "workers").glob("*.json"):
+                w = load(marker)
+                if (
+                    w.get("slot") == slot
+                    and w.get("plan_sha256") == psha
+                    and live_worker(data, w, time.time())
+                ):
+                    workers.append(w)
+            if len(workers) > 1:
+                raise ValueError("multiple live workers for one approved slot")
+            if not workers:
+                continue
+            w = workers[0]
+            grant_path = root / "grants" / (w["job"] + ".json")
+            if grant_path.exists():
+                continue
+            if (root / "STOP").exists():
+                continue
+            if owned is None:
+                pending = pending_indices()
+                candidates = [
+                    i
+                    for i in plan["eligible_parts"]
+                    if i in pending
+                    and not (root / "claims" / f"part-{i:03d}.json").exists()
+                    and untouched(data, i)
+                ]
+                if not candidates:
+                    continue
+                part = candidates[0]
+                owned = {
+                    "part": part,
+                    "batch": plan["batch"],
+                    "slot": slot,
+                    "slot_number": num,
+                    "source_array": ARRAY,
+                    "plan_sha256": psha,
+                }
+                publish(root / "claims" / f"part-{part:03d}.json", owned)
+            part = owned["part"]
+            held_path = root / "holds" / f"part-{part:03d}.json"
+            proof = hold_one(data, owned)
+            if not proof:
+                publish(
+                    root / "returned" / f"part-{part:03d}.json",
+                    {"part": part, "disposition": "incumbent already started"},
+                )
+                return "kept active incumbent shard"
+            publish(held_path, proof)
+            if not live_worker(data, load(root / "workers" / (w["job"] + ".json")), time.time()):
+                return "awaiting destination worker heartbeat"
+            publish(
+                grant_path,
+                {
+                    **owned,
+                    "job": w["job"],
+                    "admission_sha256": plan["admission_sha256"],
+                    "runtime_revision": plan["runtime_revision"],
+                    "source_hold_sha256": file_hash(held_path),
+                },
+            )
+            return "granted source part {} to live Beverin job {}".format(part, w["job"])
