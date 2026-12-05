@@ -74,7 +74,7 @@ occurred.
 Beverin's measured completion rate was 17.7% of Clariden's on this same
 192-conversation workload. The first separate full Clariden shard (part 004,
 job 4111253) generated 14,034,011 completion tokens for 5,308 conversations at
-4,018.47 tokens/s during generation and 3,223.99 tokens/s over its allocation
+4,018.48 tokens/s during generation and 3,223.99 tokens/s over its allocation
 of 4,353 seconds (4.837 GPU-hours). The small pilot and full shard have
 different concurrency profiles. A Beverin full shard is needed for a direct
 comparison at production scale.
