@@ -34,3 +34,35 @@ practical reference. Treat improvements as evidence for further investigation
 if they hold on the same test prompts and budget, with counts and
 verification efficiency reported separately. Report replay efficiency in
 tokens per active request-step, with no latency or throughput inference.
+
+## Reproduce the published files
+
+The [report](../../docs/qwen3-4b-accepted-draft-counts.md) identifies the
+Clariden results archive. For the cluster-only replay and confidence
+analysis, run `run-clariden.sbatch` against the pinned source and original
+captures. The archive includes the exact source bundle, the batch script,
+its dependency archive, and the resulting `replay-cells.json` and
+`prediction.json`. The cluster result checksums apply to those two files.
+The script arguments are the source bundle directory, original greedy study
+root, original native capture directory, new output directory, x86 Python
+archive, x86 package archive, and SHA-256 of the package archive.
+
+Reconstruct the served counts and render the final tables and figures from
+the repository root. Use a fresh output directory and set `replay_cells` to
+the verified aggregate replay file from the Clariden archive.
+
+```bash
+export PYTHONPATH="$PWD/src:$PWD/methods/tree"
+input=results/qwen3-4b/workload-shape
+output=$(mktemp -d)
+python3 experiments/qwen-acceptance-cdf/cdf.py \
+    --aggregate "$input/full-20261127-4052179/aggregate.json" \
+    --output "$output/served-cells.json" served \
+    --gate "$input/gate-20261127-4052199"
+python3 experiments/qwen-acceptance-cdf/render.py \
+    --served "$output/served-cells.json" --replay "$replay_cells" \
+    --output "$output"
+```
+
+The archived served extraction and rendering used Python 3.13.5,
+NumPy 2.5.2 and Matplotlib 3.11.1.
