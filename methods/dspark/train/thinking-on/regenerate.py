@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 
+CLARIDEN_IMAGE_SHA256 = "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5"
 MODEL_REVISION = "aeba489e0809b4d72f8fc69701af66cd545f7ec3"
 MAX_CONTEXT = 262144
 SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "max_tokens": 8192}
@@ -220,7 +221,13 @@ async def run(args):
                 "source_sha256": digest(args.part), "limit": args.limit,
                 "template_sha256": digest(args.model / "chat_template.jinja"),
                 "client_sha256": digest(Path(__file__)), "context_length": MAX_CONTEXT,
-                "image_sha256": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5"}
+                "image_sha256": args.image_sha256}
+    if args.image_sha256 != CLARIDEN_IMAGE_SHA256:
+        if not args.native_model_sha256:
+            raise ValueError("a different image requires its native model source digest")
+        identity["native_model_sha256"] = args.native_model_sha256
+        identity["tokenizer_sha256"] = digest(args.model / "tokenizer.json")
+        identity["model_config_sha256"] = digest(args.model / "config.json")
     contract = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     source_counts = collections.Counter()
     prompts = load_prompts(args.part, args.limit, source_counts)
@@ -281,4 +288,6 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int)
     parser.add_argument("--concurrency", type=int, default=256)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--image-sha256", default=CLARIDEN_IMAGE_SHA256)
+    parser.add_argument("--native-model-sha256")
     asyncio.run(run(parser.parse_args()))
