@@ -38,7 +38,7 @@ The submission and validation entry points are under `methods/dspark/train/think
 
 The Beverin pilot uses the same first 192 conversations from part 000 as the revised Clariden pilot, job 4107741. Both backends use four accelerators, BF16, native thinking-on formatting, the same turn seeds and the full 262,144-token context. Each deployment separately verifies the released model and records its own runtime and image. Sampling can produce different completions on the two platforms.
 
-Run the aggregate comparison on the restricted store after both pilots seal. The fourth argument is a new JSON output path.
+Run the aggregate comparison on the restricted store after both pilots seal. The fourth argument is a new JSON output path. On Beverin, `finish-beverin-pilot.sh CAMPAIGN PILOT_REVISION JOB_ID` waits for successful Slurm accounting, certifies the pilot and publishes the verified comparison at `teacher-handoff/pilots/JOB_ID/paired-platform.json`.
 
 ```sh
 python3 methods/dspark/train/thinking-on/compare_pilots.py \
