@@ -11,6 +11,9 @@ target=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.
 prompts="${DATA}/source/prompts"
 relative="parts/part-${part}.jsonl"
 client="${REPO_ROOT}/methods/dspark/train/thinking-on/regenerate.py"
+certify="${REPO_ROOT}/methods/dspark/beverin/teacher-certify.py"
+mode=parts
+if [[ "${1:-}" == --limit ]]; then mode=pilot; fi
 image="$(sed -n 's/^image = "\(.*\)"$/\1/p' "${ENVIRONMENT}")"
 revision="$(cat "${REPO_ROOT}/REVISION")"
 reference="${DATA}/pilots/49a461c01ab7172c79401c38b423c763c77554fe"
@@ -32,7 +35,13 @@ flock -n 9
 test -f "${prompts}/READY"
 (cd "${prompts}" && grep -F "  ${relative}" SHA256SUMS | sha256sum -c)
 if [[ -f "${out}/READY.json" ]]; then
-    python3 "${client}" --verify-only --out "${out}" --model "${target}" --part "${prompts}/${relative}"
+    if [[ "${mode}" == pilot ]]; then
+        PYTHONPATH="$(dirname "${client}")${PYTHONPATH:+:${PYTHONPATH}}" \
+            python3 "${certify}" "${prompts}/${relative}" "${out}" \
+                --reference-runtime "${reference}/launch-4107741/runtime-sha256.txt" --verify-only
+    else
+        python3 "${client}" --verify-only --out "${out}" --model "${target}" --part "${prompts}/${relative}"
+    fi
     exit 0
 fi
 launch="${out}/launch-${SLURM_JOB_ID}"
@@ -64,8 +73,6 @@ if [[ -n "${BEVERIN_IMAGE_SHA256:-}" && "${BEVERIN_IMAGE_SHA256}" != "${image_ha
     echo 'The resolved image differs from the admitted Beverin image.' >&2
     exit 1
 fi
-mode=parts
-if [[ "${1:-}" == --limit ]]; then mode=pilot; fi
 printf '%s\n' "git=${revision}" "branch=$(cat "${REPO_ROOT}/SOURCE_BRANCH")" "job=${SLURM_JOB_ID}" \
     "node=$(hostname)" "image_sha256=${image_hash}" "native_model_sha256=${model_hash}" \
     "part=${part}" "mode=${mode}" > "${launch}/run.txt"
@@ -98,4 +105,7 @@ if [[ "${mode}" == pilot ]]; then
     PYTHONPATH="$(dirname "${client}")${PYTHONPATH:+:${PYTHONPATH}}" \
         python3 "${REPO_ROOT}/methods/dspark/beverin/teacher-context.py" "${target}" \
         > "${launch}/native-context.json" 2> "${launch}/native-context.log"
+    PYTHONPATH="$(dirname "${client}")${PYTHONPATH:+:${PYTHONPATH}}" \
+        python3 "${certify}" "${prompts}/${relative}" "${out}" \
+            --reference-runtime "${reference}/launch-4107741/runtime-sha256.txt" --job "${SLURM_JOB_ID}"
 fi

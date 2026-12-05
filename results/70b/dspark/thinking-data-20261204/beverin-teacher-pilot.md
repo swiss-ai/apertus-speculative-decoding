@@ -19,3 +19,10 @@ the dynamic completion budget. Compare first-turn prompt IDs exactly with
 Clariden and report completion and eligibility differences. Compare steady
 generation throughput, initialization and overall GPU-hours. This is a
 bounded pilot on one node.
+
+A pilot's `READY.json` seals its corpus output. `PILOT_COMPLETE.json` also
+binds the same job's successful boundary probe, native thinking-mode probe,
+released target and runtime manifest. Pilot admission requires both the
+attestation and a completed Beverin Slurm job. The first submission used
+runtime commit `6bb2c5cc0c0258d63760bdb947788d25adf4bfd2`. The committed
+certifier can attest its preserved records after Slurm completes successfully.
