@@ -4,7 +4,11 @@ import argparse
 import collections
 import hashlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from match_training import EOS
 from regenerate import (
@@ -17,7 +21,9 @@ from regenerate import (
     verify_ready,
 )
 
-SAME_SETTINGS = (
+CLARIDEN_READY_SHA256 = "cee28244c40bdb00315e47064a881ae0ed9a9bc43be7f358287ee7f254612288"
+BEVERIN_SETTINGS = ("native_model_sha256", "tokenizer_sha256", "model_config_sha256")
+TEACHER_SETTINGS = (
     "model_revision",
     "source_sha256",
     "template_sha256",
@@ -25,8 +31,8 @@ SAME_SETTINGS = (
     "limit",
     "mode",
     "context_length",
-    "covered_ids_sha256",
 )
+SAME_SETTINGS = (*TEACHER_SETTINGS, "covered_ids_sha256")
 OUTCOMES = {
     (True, True): "both",
     (True, False): "clariden_only",
@@ -44,8 +50,19 @@ FLAGS = (
 )
 
 
+def verify_identity(receipt):
+    fields = (*TEACHER_SETTINGS, "image_sha256", "client_sha256")
+    if any(k in receipt for k in BEVERIN_SETTINGS):
+        fields += BEVERIN_SETTINGS
+    declared = {k: receipt[k] for k in fields}
+    contract = hashlib.sha256(json.dumps(declared, sort_keys=True).encode()).hexdigest()
+    if contract != receipt["contract"]:
+        raise ValueError("declared pilot identity differs from the attempt contract")
+
+
 def read_pilot(folder, part):
     receipt = verify_ready(folder, part)
+    verify_identity(receipt)
     if (
         receipt["limit"],
         receipt["mode"],
@@ -112,6 +129,7 @@ def paired_rows(left, right):
                 "same_history_exact_completions",
                 "same_history_exact_prompt_tokens",
                 "first_turn_exact_prompt_tokens",
+                "both_generated_with_verified_seeds",
                 "same_history_turns",
                 "clariden_completion_tokens",
                 "beverin_completion_tokens",
@@ -138,6 +156,7 @@ def paired_rows(left, right):
                 cap = min(SAMPLING["max_tokens"], MAX_CONTEXT - r["prompt_tokens"])
                 if f["generated"] and (r["seed"] != seed or r["max_tokens"] != cap):
                     raise ValueError("wrong turn seed or native context cap")
+            coverage["both_generated_with_verified_seeds"] += af["generated"] and bf["generated"]
             if same_history:
                 coverage["same_history_turns"] += 1
                 if a["status"] != b["status"] or a["prompt_tokens"] != b["prompt_tokens"]:
@@ -163,10 +182,28 @@ def compare(clariden, beverin, part):
         raise ValueError(
             "teacher, source, template, sampling or coverage differs between platforms"
         )
-    if first["job"] != "4107741":
+    if digest(clariden / "READY.json") != CLARIDEN_READY_SHA256:
         raise ValueError("expected revised Clariden pilot 4107741")
     if first["image_sha256"] == second["image_sha256"]:
         raise ValueError("expected distinct accelerator image digests")
+    script_dir = Path(__file__).resolve().parent
+    certifier = script_dir.parents[1] / "beverin/teacher-certify.py"
+    reference = clariden / "launch-4107741/runtime-sha256.txt"
+    subprocess.run(
+        [
+            sys.executable,
+            certifier,
+            part,
+            beverin,
+            "--reference-runtime",
+            reference,
+            "--job",
+            second["job"],
+            "--verify-only",
+        ],
+        env={**os.environ, "PYTHONPATH": str(script_dir)},
+        check=True,
+    )
     output = paired_rows(a, b)
     output["common_settings"] = {k: first[k] for k in SAME_SETTINGS}
     output["runs"] = {}
@@ -183,10 +220,27 @@ def compare(clariden, beverin, part):
                 "seconds_this_attempt",
             )
         } | {"ready_sha256": digest(folder / "READY.json")}
-    output["runs"]["beverin"].update(
-        {k: second[k] for k in ("native_model_sha256", "tokenizer_sha256", "model_config_sha256")}
-    )
+        if receipt["previously_done"] == 0:
+            output["runs"][platform]["generation_tokens_per_second"] = (
+                receipt["completion_tokens"] / receipt["generation_seconds_this_attempt"]
+            )
+    output["runs"]["beverin"]["pilot_complete_sha256"] = digest(beverin / "PILOT_COMPLETE.json")
+    output["runs"]["beverin"].update({k: second[k] for k in BEVERIN_SETTINGS})
     return output
+
+
+def publish(path, result):
+    payload = json.dumps(result, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
+        temporary = Path(output.name)
+        output.write(payload)
+    try:
+        os.link(temporary, path)
+    except FileExistsError:
+        if path.read_text() != payload:
+            raise ValueError(f"existing pilot comparison differs at {path}") from None
+    finally:
+        temporary.unlink()
 
 
 if __name__ == "__main__":
@@ -195,6 +249,4 @@ if __name__ == "__main__":
         cli.add_argument(name, type=Path)
     args = cli.parse_args()
     result = compare(args.clariden_pilot, args.beverin_pilot, args.source_part)
-    with args.new_aggregate.open("x") as out:
-        json.dump(result, out, sort_keys=True, indent=2, allow_nan=False)
-        out.write("\n")
+    publish(args.new_aggregate, result)

@@ -1,8 +1,11 @@
 import copy
 import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from compare_pilots import paired_rows
+from compare_pilots import BEVERIN_SETTINGS, TEACHER_SETTINGS, paired_rows, publish, verify_identity
 from regenerate import SAMPLING
 
 KEY = "opb-0000001"
@@ -26,6 +29,28 @@ def row(turn, prompt, completion):
 
 
 class PairedPilotTest(unittest.TestCase):
+    def test_retry_can_reuse_an_identical_aggregate_and_preserves_an_existing_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "result.json"
+            for _ in range(2):
+                publish(path, {"conversations": 192})
+            with self.assertRaisesRegex(ValueError, "existing pilot comparison differs"):
+                publish(path, {"conversations": 1})
+            self.assertEqual(json.loads(path.read_text()), {"conversations": 192})
+
+    def test_relabeling_sealed_identity_cannot_change_the_recorded_accelerator(self):
+        identity = dict.fromkeys((*TEACHER_SETTINGS, "client_sha256", "image_sha256"), "reference")
+        encoded = json.dumps(identity, sort_keys=True).encode()
+        receipt = {**identity, "contract": hashlib.sha256(encoded).hexdigest()}
+        verify_identity(receipt)
+        relabeled = {
+            **receipt,
+            "image_sha256": "different",
+            **dict.fromkeys(BEVERIN_SETTINGS, "other"),
+        }
+        with self.assertRaisesRegex(ValueError, "attempt contract"):
+            verify_identity(relabeled)
+
     def test_changed_prompt_tokens_raise_until_histories_diverge(self):
         first = [row(0, [1, 3], [15, 2]), row(1, [1, 4], [2])]
         for i in (0, 1):
