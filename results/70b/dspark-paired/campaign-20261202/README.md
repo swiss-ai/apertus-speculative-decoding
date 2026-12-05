@@ -37,3 +37,31 @@ Both original screen jobs started on preemptable and were interrupted during eng
 The two preemptions used 0.386 GPU-hours combined. The replacement jobs charge `infra01` on normal and request 12 hours. Their pinned source is `58a2be4eaa782851d94614b8648539ab776c64fc`. Both were pending at the first confirmation of their launch receipts. The interrupted result and launch directories have job-specific paths, and their bytes and accounting enter the final archive.
 
 The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.preempt-controller.out`.
+
+## Confirmation, December 5
+
+The five paired blocks (Slurm jobs 4103990–4103994) served all 520 planned cells with valid timing, usage, and counters. Screening selected k=7 at C=1 and k=3 at C=32 in both modes. All C=128 comparisons used k=3. The same target, image, overlays, head, corpus digest and fresh plain restart were checked for each block.
+
+On the preregistered 70B reasoning group (GSM8K and HumanEval, equally weighted within block), both thinking-on settings cleared the 1.10× throughput threshold and the p95 latency limits. The five independent effects are in block order. Intervals resample deployment blocks.
+
+| Request mode | C | k | Five throughput ratios | Median (95% interval) | Greedy controls |
+|---|---:|---:|---|---|---|
+| Thinking on | 1 | 7 | 4.803, 4.752, 4.711, 4.769, 4.808 | 4.769× (4.711–4.808) | 4/5 deployments passed |
+| Thinking on | 32 | 3 | 2.342, 2.380, 2.289, 2.341, 2.383 | 2.342× (2.289–2.383) | 3/5 deployments passed |
+| Thinking off | 1 | 7 | See the confirmation report | 5.053× (5.003–5.206) | 4/5 deployments passed |
+| Thinking off | 32 | 3 | See the confirmation report | 2.560× (2.429–2.724) | 4/5 deployments passed |
+
+| Thinking-on workload | C | Output tokens/s, plain → DSpark | Requests/s, plain → DSpark | p95 TTFT ms, plain → DSpark | p95 TPOT ms, plain → DSpark |
+|---|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 70 → 299 | 0.06 → 0.25 | 36 → 39 | 14.24 → 3.64 |
+| HumanEval | 1 | 70 → 376 | 0.49 → 2.65 | 37 → 40 | 14.20 → 2.93 |
+| GSM8K | 32 | 1,035 → 2,665 | 0.83 → 2.17 | 375 → 384 | 16.43 → 6.95 |
+| HumanEval | 32 | 1,397 → 3,019 | 9.86 → 21.41 | 453 → 491 | 18.47 → 9.64 |
+
+The absolute metrics are block medians. All six slices, p50 and p95 end-to-end and token latencies, completed answers, truncation, seed-matched GSM8K accuracy, acceptance by position, and KV-cache measurements are in the [confirmation report](confirmation/confirmation-report.json.gz).
+
+At C=128, GSM8K gained 2.32× with thinking off and 1.71× with thinking on by median paired throughput. Chat measured 0.99× off and 1.14× on. Chat queued requests in all five blocks in both arms and modes. Peak cache usage over those chat blocks was 27.6% for plain and 32.7% for DSpark. No KV-cache preemptions occurred in the GSM8K or chat comparisons. Thinking-on chat p95 TPOT rose from 73.0 to 87.2 ms at the block medians. [High-load pairs in the confirmation report](confirmation/confirmation-report.json.gz)
+
+**Verdict. Hold 70B qualification at the tested settings.** Greedy divergence exceeded the independent-plain allowance in three thinking-on deployment/mode checks and two thinking-off checks. Both captured repeats reproduced the failed check in each of those five deployment/mode checks. The C=1 thinking-on GSM8K sample at seed 29 also crossed the five-percentage-point review threshold, with an 8.33-point median paired accuracy drop. The other two seeds had zero median paired accuracy drop at that operating point. These settings already cleared the throughput criterion, so the measured blocker gives no basis to recommend a mixed-training pilot for low acceptance.
+
+The campaign used **89.531 allocated GPU-hours** across 11 jobs, including the failed smoke and two preempted screens. The original timing cells, captures, commands, checkpoint and corpus hashes, overlays, and logs remain in the [Clariden archive receipt](confirmation/raw-archive-receipt.json). The Git mirror contains the [Slurm accounting](confirmation/slurm-accounting.json), [frozen selection](confirmation/selection.json), [correctness controls and checksums](confirmation/), and [raw archive manifest](confirmation/raw-archive-sha256.json.gz).
