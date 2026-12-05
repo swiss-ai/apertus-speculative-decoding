@@ -1,0 +1,1475 @@
+{
+  "gates": [
+    {
+      "block": 5,
+      "partition": 1,
+      "arm": "think-off",
+      "k": 3,
+      "mode": "off",
+      "passed": false,
+      "deployment_id": "paired70b-4103994-think-off-k3",
+      "plain_deployment_id": "paired70b-4103994-plain",
+      "plain_restart_deployment_id": "paired70b-4103994-plain-restart"
+    },
+    {
+      "block": 5,
+      "partition": 1,
+      "arm": "think-off",
+      "k": 7,
+      "mode": "off",
+      "passed": true,
+      "deployment_id": "paired70b-4103994-think-off-k7",
+      "plain_deployment_id": "paired70b-4103994-plain",
+      "plain_restart_deployment_id": "paired70b-4103994-plain-restart"
+    },
+    {
+      "block": 5,
+      "partition": 1,
+      "arm": "think-off",
+      "k": 3,
+      "mode": "on",
+      "passed": true,
+      "deployment_id": "paired70b-4103994-think-off-k3",
+      "plain_deployment_id": "paired70b-4103994-plain",
+      "plain_restart_deployment_id": "paired70b-4103994-plain-restart"
+    },
+    {
+      "block": 5,
+      "partition": 1,
+      "arm": "think-off",
+      "k": 7,
+      "mode": "on",
+      "passed": true,
+      "deployment_id": "paired70b-4103994-think-off-k7",
+      "plain_deployment_id": "paired70b-4103994-plain",
+      "plain_restart_deployment_id": "paired70b-4103994-plain-restart"
+    }
+  ],
+  "calibrated_comparisons": [
+    {
+      "mode": "off",
+      "arm": "think-off",
+      "k": 3,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k3",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 54.0,
+          "minimum_common_prefix_fraction": 0.04679376083188908,
+          "maximum_normalized_edit_distance": 0.3522595596755504,
+          "maximum_completion_token_difference": 4.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k3/correctness/off/capture-1.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 16,
+        "minimum_common_prefix_fraction": 0.12841328413284134,
+        "maximum_normalized_edit_distance": 0.273972602739726,
+        "maximum_completion_token_difference": 0.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.04679376083188908,
+          "allowance": 0.07841328413284133,
+          "passed": false
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.3522595596755504,
+          "allowance": 0.323972602739726,
+          "passed": false
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 4.0,
+          "allowance": 2.0,
+          "passed": false
+        }
+      ],
+      "passed": false,
+      "verdict": "exceeds_control_envelope",
+      "claim": "greedy divergence between the two arms exceeds the calibrated same-configuration envelope, which is evidence of a real distributional violation rather than deployment-level numerical nondeterminism"
+    },
+    {
+      "mode": "off",
+      "arm": "think-off",
+      "k": 3,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k3",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 54.0,
+          "minimum_common_prefix_fraction": 0.04679376083188908,
+          "maximum_normalized_edit_distance": 0.3522595596755504,
+          "maximum_completion_token_difference": 4.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k3/correctness/off/capture-2.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 16,
+        "minimum_common_prefix_fraction": 0.12841328413284134,
+        "maximum_normalized_edit_distance": 0.273972602739726,
+        "maximum_completion_token_difference": 0.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.04679376083188908,
+          "allowance": 0.07841328413284133,
+          "passed": false
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.3522595596755504,
+          "allowance": 0.323972602739726,
+          "passed": false
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 4.0,
+          "allowance": 2.0,
+          "passed": false
+        }
+      ],
+      "passed": false,
+      "verdict": "exceeds_control_envelope",
+      "claim": "greedy divergence between the two arms exceeds the calibrated same-configuration envelope, which is evidence of a real distributional violation rather than deployment-level numerical nondeterminism"
+    },
+    {
+      "mode": "off",
+      "arm": "think-off",
+      "k": 7,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k7",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 138.0,
+          "minimum_common_prefix_fraction": 0.12841328413284134,
+          "maximum_normalized_edit_distance": 0.273972602739726,
+          "maximum_completion_token_difference": 2.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k7/correctness/off/capture-1.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 16,
+        "minimum_common_prefix_fraction": 0.12841328413284134,
+        "maximum_normalized_edit_distance": 0.273972602739726,
+        "maximum_completion_token_difference": 0.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.12841328413284134,
+          "allowance": 0.07841328413284133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.273972602739726,
+          "allowance": 0.323972602739726,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 2.0,
+          "allowance": 2.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    },
+    {
+      "mode": "off",
+      "arm": "think-off",
+      "k": 7,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k7",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 138.0,
+          "minimum_common_prefix_fraction": 0.12841328413284134,
+          "maximum_normalized_edit_distance": 0.273972602739726,
+          "maximum_completion_token_difference": 2.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k7/correctness/off/capture-2.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 416.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 1,
+          "worst_case": {
+            "minimum_common_prefix_characters": 138.0,
+            "minimum_common_prefix_fraction": 0.12841328413284134,
+            "maximum_normalized_edit_distance": 0.273972602739726,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/off/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/off/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 16,
+        "minimum_common_prefix_fraction": 0.12841328413284134,
+        "maximum_normalized_edit_distance": 0.273972602739726,
+        "maximum_completion_token_difference": 0.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.12841328413284134,
+          "allowance": 0.07841328413284133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.273972602739726,
+          "allowance": 0.323972602739726,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 2.0,
+          "allowance": 2.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    },
+    {
+      "mode": "on",
+      "arm": "think-off",
+      "k": 3,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k3",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 73.0,
+          "minimum_common_prefix_fraction": 0.048731642189586116,
+          "maximum_normalized_edit_distance": 0.657860824742268,
+          "maximum_completion_token_difference": 6.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k3/correctness/on/capture-1.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 395.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 402.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 12,
+        "minimum_common_prefix_fraction": 0.059922680412371136,
+        "maximum_normalized_edit_distance": 0.6218434343434344,
+        "maximum_completion_token_difference": 5.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.048731642189586116,
+          "allowance": 0.009922680412371133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.657860824742268,
+          "allowance": 0.6718434343434344,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 6.0,
+          "allowance": 7.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    },
+    {
+      "mode": "on",
+      "arm": "think-off",
+      "k": 3,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k3",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 1,
+        "worst_case": {
+          "minimum_common_prefix_characters": 73.0,
+          "minimum_common_prefix_fraction": 0.048731642189586116,
+          "maximum_normalized_edit_distance": 0.657860824742268,
+          "maximum_completion_token_difference": 6.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k3/correctness/on/capture-2.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 395.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 402.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 12,
+        "minimum_common_prefix_fraction": 0.059922680412371136,
+        "maximum_normalized_edit_distance": 0.6218434343434344,
+        "maximum_completion_token_difference": 5.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.048731642189586116,
+          "allowance": 0.009922680412371133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.657860824742268,
+          "allowance": 0.6718434343434344,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 6.0,
+          "allowance": 7.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    },
+    {
+      "mode": "on",
+      "arm": "think-off",
+      "k": 7,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k7",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 0,
+        "worst_case": {
+          "minimum_common_prefix_characters": 84.0,
+          "minimum_common_prefix_fraction": 0.061467283542630535,
+          "maximum_normalized_edit_distance": 0.6063144329896907,
+          "maximum_completion_token_difference": 5.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k7/correctness/on/capture-1.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 395.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 402.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 12,
+        "minimum_common_prefix_fraction": 0.059922680412371136,
+        "maximum_normalized_edit_distance": 0.6218434343434344,
+        "maximum_completion_token_difference": 5.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.061467283542630535,
+          "allowance": 0.009922680412371133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.6063144329896907,
+          "allowance": 0.6718434343434344,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 5.0,
+          "allowance": 7.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    },
+    {
+      "mode": "on",
+      "arm": "think-off",
+      "k": 7,
+      "schema_version": 1,
+      "criterion": "calibrated_greedy_divergence",
+      "tolerance": {
+        "normalized_edit_distance_margin": 0.05,
+        "common_prefix_fraction_margin": 0.05,
+        "completion_token_difference_margin": 2
+      },
+      "treatment": {
+        "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+        "candidate_model": "swiss-ai/Apertus-v1.5-70B-dspark-k7",
+        "same_deployment": false,
+        "total_cases": 6,
+        "comparable_cases": 6,
+        "exact_matches": 0,
+        "worst_case": {
+          "minimum_common_prefix_characters": 84.0,
+          "minimum_common_prefix_fraction": 0.061467283542630535,
+          "maximum_normalized_edit_distance": 0.6063144329896907,
+          "maximum_completion_token_difference": 5.0
+        },
+        "captures": [
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+          "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/think-off-k7/correctness/on/capture-2.json"
+        ]
+      },
+      "controls": [
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 395.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": true,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 6,
+          "worst_case": {
+            "minimum_common_prefix_characters": 402.0,
+            "minimum_common_prefix_fraction": 1.0,
+            "maximum_normalized_edit_distance": 0.0,
+            "maximum_completion_token_difference": 0.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-1.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-1.json"
+          ]
+        },
+        {
+          "baseline_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "candidate_model": "swiss-ai/Apertus-v1.5-70B-plain",
+          "same_deployment": false,
+          "total_cases": 6,
+          "comparable_cases": 6,
+          "exact_matches": 0,
+          "worst_case": {
+            "minimum_common_prefix_characters": 84.0,
+            "minimum_common_prefix_fraction": 0.059922680412371136,
+            "maximum_normalized_edit_distance": 0.6218434343434344,
+            "maximum_completion_token_difference": 5.0
+          },
+          "captures": [
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain/correctness/on/capture-2.json",
+            "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-5/partition-1/plain-restart/correctness/on/capture-2.json"
+          ]
+        }
+      ],
+      "control_envelope": {
+        "pairs": 6,
+        "cross_deployment_pairs": 4,
+        "comparable_cases": 36,
+        "exact_matches": 12,
+        "minimum_common_prefix_fraction": 0.059922680412371136,
+        "maximum_normalized_edit_distance": 0.6218434343434344,
+        "maximum_completion_token_difference": 5.0
+      },
+      "checks": [
+        {
+          "name": "all_cases_comparable",
+          "treatment": 6,
+          "allowance": 6,
+          "passed": true
+        },
+        {
+          "name": "minimum_common_prefix_fraction",
+          "treatment": 0.061467283542630535,
+          "allowance": 0.009922680412371133,
+          "passed": true
+        },
+        {
+          "name": "maximum_normalized_edit_distance",
+          "treatment": 0.6063144329896907,
+          "allowance": 0.6718434343434344,
+          "passed": true
+        },
+        {
+          "name": "maximum_completion_token_difference",
+          "treatment": 5.0,
+          "allowance": 7.0,
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "verdict": "within_control_envelope",
+      "claim": "greedy divergence between the two arms stays inside the divergence measured between independently launched deployments of a single configuration, so this run shows no divergence beyond deployment-level numerical nondeterminism; that is consistent with losslessness and is not a proof of it"
+    }
+  ],
+  "passed": false
+}
