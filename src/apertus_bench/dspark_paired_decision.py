@@ -175,6 +175,9 @@ def comparison(
             )
     if estimate < threshold or low <= 1.0:
         result["reasons"].append("throughput threshold or interval criterion unmet")
+    if report["complete"] is not True:
+        result["reasons"].append("confirmation matrix is incomplete")
+        return result
     if not result["reasons"]:
         result["verdict"] = "meets operating-point criteria"
     elif failed:
@@ -207,6 +210,11 @@ def summarize(report: dict, gates: dict) -> dict:
     ]
     specialist = None
     if size == "8b":
+        general_modes = {
+            row["mode"]
+            for row in results
+            if row["numerator"] == head and row["verdict"] == "meets operating-point criteria"
+        }
         for load in LOADS:
             direct = comparison(report, gates, "think-off", head, "off", load, SLICES, 1.10)
             results.append(direct)
@@ -219,10 +227,12 @@ def summarize(report: dict, gates: dict) -> dict:
                     == ("think-off", "plain", "off", load)
                 )
                 if specialist == "meets operating-point criteria":
-                    if plain["verdict"] == specialist:
+                    if plain["verdict"] != specialist:
+                        specialist = "specialist gain over plain unconfirmed"
+                    elif general_modes == set(MODES):
                         specialist = "publish specialist for thinking-off at C=32"
                     else:
-                        specialist = "specialist gain over plain unconfirmed"
+                        specialist = "specialist gain confirmed, general head qualification open"
     return {
         "size": size,
         "matrix_complete": report["complete"],

@@ -44,8 +44,19 @@ def test_incremental_verdict_requires_paired_specialist_and_baseline_gates():
     direct, gates = evidence(SLICES, arm="think-off", comparator="think-on")
     plain, other = evidence(SLICES, arm="think-off")
     gates.update(other)
-    report = {"rows": direct + plain, "size": "8b", "complete": True}
+    general_on, on_gates = evidence(SLICES, mode="on")
+    general_off, off_gates = evidence(SLICES, load=1)
+    gates.update(on_gates)
+    gates.update(off_gates)
+    report = {"rows": direct + plain + general_off, "size": "8b", "complete": True}
+    assert "general head qualification open" in summarize(report, gates)["specialist_at_c32"]
+    report["rows"].extend(general_on)
     assert summarize(report, gates)["specialist_at_c32"].startswith("publish specialist")
+    report["complete"] = False
+    result = summarize(report, gates)
+    assert result["specialist_at_c32"] == "inconclusive"
+    assert any(row["effects"] for row in result["comparisons"])
+    report["complete"] = True
     gates["3-2-think-on", "think-on", "off", 3, 2, 7] = False
     assert summarize(report, gates)["specialist_at_c32"] == "blocked by greedy correctness"
     gates.pop(("3-2-think-on", "think-on", "off", 3, 2, 7))

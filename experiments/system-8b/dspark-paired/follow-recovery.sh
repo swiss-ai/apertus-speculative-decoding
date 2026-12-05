@@ -57,4 +57,12 @@ python3 -m apertus_bench.dspark_paired report --size 8b --root "${control}/confi
 archive="${campaign}-shareable"
 python3 "${entry}/archive.py" --raw "${campaign}" --out "${archive}"
 (cd "${archive}" && sha256sum --check --quiet SHAREABLE-SHA256SUMS)
+python3 - "${control}/report.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+if json.loads(Path(sys.argv[1]).read_text())["complete"] is not True:
+    raise SystemExit("confirmation report lists incomplete or rejected comparisons")
+PY
 printf '%s\n' "${archive}" > "${campaign}/shareable-archive.txt"
