@@ -219,6 +219,7 @@ def verify_plan(data, path):
             1 <= plan["concurrency"] <= min(8, plan["workers"])
             and 1 <= plan["workers"] <= len(set(plan["eligible_parts"])) <= 256
         )
+        or plan.get("attempt_limit", 3) not in (1, 2, 3)
         or any(type(i) is not int or not 0 <= i < 256 for i in plan["eligible_parts"])
     ):
         raise ValueError("invalid migration plan")
@@ -229,7 +230,7 @@ def verify_plan(data, path):
     return plan
 
 
-def declare_plan(data, batch, approval, eligible, workers, concurrency=1):
+def declare_plan(data, batch, approval, eligible, workers, concurrency=1, attempt_limit=3):
     if (
         not re.fullmatch(r"[a-z0-9-]{1,16}", batch)
         or approval.parent.resolve() != (data / "teacher-handoff/admissions").resolve()
@@ -238,6 +239,7 @@ def declare_plan(data, batch, approval, eligible, workers, concurrency=1):
     if (
         len(set(eligible)) != len(eligible)
         or not (1 <= concurrency <= min(8, workers) and 1 <= workers <= len(eligible) <= 256)
+        or attempt_limit not in (1, 2, 3)
         or not all(0 <= x < 256 for x in eligible)
     ):
         raise ValueError("invalid predeclared worker or cohort counts")
@@ -253,6 +255,8 @@ def declare_plan(data, batch, approval, eligible, workers, concurrency=1):
         "runtime_revision": record["revision"],
         "admission_sha256": file_hash(approval),
     }
+    if attempt_limit != 3:
+        plan["attempt_limit"] = attempt_limit
     reserve = path.parent / "reservation.json"
     if reserve.exists():
         r = load(reserve)
@@ -271,7 +275,7 @@ def locked(path):
         yield
 
 
-def reserve_standby(data, batch, pilot, revision):
+def reserve_standby(data, batch, pilot, revision, admission=None):
     if (
         not re.fullmatch(r"[a-z0-9-]{1,16}", batch)
         or not re.fullmatch(r"\d+", pilot)
@@ -279,7 +283,15 @@ def reserve_standby(data, batch, pilot, revision):
     ):
         raise ValueError("invalid proposal for one conditional standby")
     target = data / "teacher-handoff/batches" / batch / "reservation.json"
-    publish(target, {"batch": batch, "pilot_job": pilot, "runtime_revision": revision})
+    record = {"batch": batch, "pilot_job": pilot, "runtime_revision": revision}
+    if admission is not None:
+        if (
+            admission.resolve()
+            != (data / "teacher-handoff/admissions" / (revision + ".json")).resolve()
+        ):
+            raise ValueError("standby admission path does not match the pilot revision")
+        record["admission_sha256"] = file_hash(admission)
+    publish(target, record)
     return target
 
 

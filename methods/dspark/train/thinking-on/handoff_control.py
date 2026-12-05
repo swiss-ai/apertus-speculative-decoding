@@ -2,7 +2,7 @@
 
 import time
 
-from teacher_cohorts import file_hash, load, publish
+from teacher_cohorts import file_hash, load, publish, verify_admission_links
 from teacher_lease import (
     ARRAY,
     hold_one,
@@ -37,6 +37,19 @@ def beverin(driver):
         if driver.history.get(slot) or slot in driver.intents:
             continue
         name = "opb70-amd-" + rec["batch"] + "-0"
+        dependency = rec["pilot_job"]
+        if "admission_sha256" in rec:
+            approval = root / "admissions" / (rec["runtime_revision"] + ".json")
+            admitted = load(approval)
+            if (
+                file_hash(approval) != rec["admission_sha256"]
+                or admitted["job"] != dependency
+                or admitted["revision"] != rec["runtime_revision"]
+            ):
+                raise ValueError("reservation no longer matches its certified completed pilot")
+            verify_admission_links(data, admitted)
+            # A completed, certified pilot may have expired from Slurm's dependency database.
+            dependency = ""
         return driver.submit(
             slot,
             name,
@@ -46,7 +59,7 @@ def beverin(driver):
                 "MIGRATION_PLAN": str(plan_file),
                 "SLOT": "0",
                 "WORKER_NAME": name,
-                "PILOT_DEPENDENCY": rec["pilot_job"],
+                "PILOT_DEPENDENCY": dependency,
             },
         )
     for path in plan_paths(data):
@@ -91,7 +104,7 @@ def beverin(driver):
                         continue
                 if (
                     stopped
-                    or len(past) >= 3
+                    or len(past) >= plan.get("attempt_limit", 3)
                     or not set(states) <= {"NODE_FAIL", "PREEMPTED", "TIMEOUT"}
                 ):
                     publish(
