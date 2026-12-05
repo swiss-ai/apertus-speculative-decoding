@@ -37,3 +37,7 @@ Both original screen jobs started on preemptable and were interrupted during eng
 The two preemptions used 0.386 GPU-hours combined. The replacement jobs charge `infra01` on normal and request 12 hours. Their pinned source is `58a2be4eaa782851d94614b8648539ab776c64fc`. Both were pending at the first confirmation of their launch receipts. The interrupted result and launch directories have job-specific paths, and their bytes and accounting enter the final archive.
 
 The live result root is `/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired`. The controller log is the sibling file `results-20261202-paired.preempt-controller.out`.
+
+## Confirmation
+
+All five jobs completed. The thinking-off-trained reference sped up thinking-on GSM8K and HumanEval by 4.77× at C=1 and 2.34× at C=32. Both configurations failed the calibrated greedy gate. The confirmation report includes the decision, complete paired measurements, visual and reproducibility records. [Confirmation report](confirm/README.md)

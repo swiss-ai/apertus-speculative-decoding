@@ -1,0 +1,98 @@
+{
+  "source_revision": "58a2be4eaa782851d94614b8648539ab776c64fc",
+  "source_branch": "experiment/dspark-paired-70b-20261202",
+  "argv": [
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/code-58a2be4ea/experiments/system-70b/dspark-paired/run-paired.py",
+    "confirm",
+    "--campaign",
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired",
+    "--block",
+    "1",
+    "--partition",
+    "1",
+    "--partitions",
+    "1",
+    "--selection",
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/selection.json",
+    "--output",
+    "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-paired/confirm/block-1/partition-1"
+  ],
+  "slurm_job_id": "4103990",
+  "node": "nid006302",
+  "target_model": "/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B",
+  "target_revision": "aeba489e0809b4d72f8fc69701af66cd545f7ec3",
+  "target_tensor_parallel_size": 4,
+  "image": "/capstor/store/cscs/swissai/infra01/container-images/ci/vllm_apertus_1.5_release-arm64.sqsh",
+  "image_sha256": "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+  "vllm_version": "0.23.1rc1.dev1029+ga601a9d99.precompiled",
+  "checkpoint_sha256": "b3107c84eb21490e4435bac198dedce545ae026b9738da6238dede9652c7a297",
+  "chat_template_sha256": "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
+  "drafter_provenance": {
+    "run": "opb-thinkoff-16n-alps-10epoch-20261107T134658Z/checkpoints/epochs/epoch-9",
+    "global_step": "81795"
+  },
+  "physical_gpu": "0,1,2,3",
+  "gpu_inventory": "index, uuid, name, memory.total [MiB], clocks.max.sm [MHz], power.limit [W]\n0, GPU-815520a9-06a3-be1c-3576-040db0590b70, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n1, GPU-b5c2f8fb-a8d7-cf57-df42-990abb2df4de, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n2, GPU-bb78c966-be91-a685-ac17-8cad297df538, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n3, GPU-0d44b751-45a3-95fd-a41f-283cffb4dc0e, NVIDIA GH200 120GB, 97871 MiB, 1980 MHz, 900.00 W\n",
+  "pinned_runtime": {
+    "passed": true,
+    "checks": {
+      "preflight_passed": true,
+      "expected_pins": true,
+      "target_files": true,
+      "target_revision": true,
+      "native_template": true,
+      "overlays": true
+    },
+    "mounted_overlays": {
+      "workspace/vllm/vllm/v1/spec_decode/llm_base_proposer.py": {
+        "expected": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc",
+        "actual": "0e58aca33210246d305e00546487523e671419c8cfc3731773233a5b2d98b3fc"
+      },
+      "workspace/vllm/vllm/model_executor/models/interfaces.py": {
+        "expected": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70",
+        "actual": "aa19923fdb16aad1f406f2c75a3d91b41925da9b7f740488db9e7bf1dafe2a70"
+      },
+      "workspace/vllm/vllm/v1/worker/gpu/spec_decode/dspark/utils.py": {
+        "expected": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312",
+        "actual": "cc8caf1533025f3d6e35d5525fac1e84e518ac38d142139ef9dfdea0fb6a1312"
+      },
+      "workspace/vllm/vllm/transformers_utils/configs/speculators/algos.py": {
+        "expected": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96",
+        "actual": "debc64af5f14ae5504c706b33403c51e27f43026c25582ee3217262fa89e0a96"
+      }
+    }
+  },
+  "shared_source_revision": "12e86cbdb85c146795f20791c548d28f9e136337",
+  "corpus_sha256": "31d85972fe923b464c846ecc8ca01ee7d3722e9adcd9de8a1ba6a10a50809e0b",
+  "gsm8k_references_sha256": "159c4c6beb3bb9c28d3d44176ab0f981932614380282ecdc7a83847b24b75bec",
+  "correctness_corpus_sha256": "316fb566a18e32305b98929e34fdac515b9a43c6c7329994b319870f879952af",
+  "smoke": {
+    "path": "/iopsstor/scratch/cscs/faruk_zahiragic/apertus-dspark-paired-70b/results-20261202-smoke-retry/smoke",
+    "deployments": {
+      "plain": {
+        "deployment_id": "paired70b-4088841-plain",
+        "checks": {
+          "different_tokens": true,
+          "off": true,
+          "on": true
+        },
+        "gpu_memory_drained": true
+      },
+      "think-off-k3": {
+        "deployment_id": "paired70b-4088841-think-off-k3",
+        "checks": {
+          "different_tokens": true,
+          "off": true,
+          "on": true
+        },
+        "gpu_memory_drained": true
+      }
+    },
+    "runtime_recheck": true
+  },
+  "stage": "confirm",
+  "block": 1,
+  "partition": 1,
+  "partitions": 1,
+  "selection_sha256": "ec79fea7c098e6711b7b1102475d2d0ea9a25b6c4bbdd1ae803b75db0889e460"
+}

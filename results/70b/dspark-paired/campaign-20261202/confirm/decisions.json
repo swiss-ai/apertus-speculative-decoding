@@ -1,0 +1,244 @@
+{
+  "size": "70b",
+  "matrix_complete": true,
+  "comparisons": [
+    {
+      "numerator": "think-off",
+      "denominator": "plain",
+      "mode": "off",
+      "concurrency": 1,
+      "slices": [
+        "math-gsm8k",
+        "probe-humaneval"
+      ],
+      "throughput_threshold": 1.0,
+      "effects": [
+        5.052582239056376,
+        5.029565654098888,
+        5.20558298667954,
+        5.146292168945074,
+        5.003381980455026
+      ],
+      "verdict": "blocked by greedy correctness",
+      "reasons": [
+        "failed calibrated greedy correctness",
+        "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+      ],
+      "median": 5.052582239056376,
+      "interval_95": [
+        5.003381980455026,
+        5.20558298667954
+      ],
+      "median_p95_ratios_by_slice": {
+        "math-gsm8k": {
+          "p95_ttft_ratio": 1.1381679335619053,
+          "p95_tpot_ratio": 0.21805505285098975
+        },
+        "probe-humaneval": {
+          "p95_ttft_ratio": 1.0859528273771661,
+          "p95_tpot_ratio": 0.21545397498163424
+        }
+      },
+      "missing_correctness": [],
+      "failed_correctness": [
+        "('paired70b-4103992-think-off-k7', 'think-off', 'off', 3, 1, 7)"
+      ]
+    },
+    {
+      "numerator": "think-off",
+      "denominator": "plain",
+      "mode": "off",
+      "concurrency": 32,
+      "slices": [
+        "math-gsm8k",
+        "probe-humaneval"
+      ],
+      "throughput_threshold": 1.0,
+      "effects": [
+        2.429136491173683,
+        2.7236448200847625,
+        2.4668058928811725,
+        2.670926247793173,
+        2.560399686359753
+      ],
+      "verdict": "blocked by greedy correctness",
+      "reasons": [
+        "failed calibrated greedy correctness"
+      ],
+      "median": 2.560399686359753,
+      "interval_95": [
+        2.429136491173683,
+        2.7236448200847625
+      ],
+      "median_p95_ratios_by_slice": {
+        "math-gsm8k": {
+          "p95_ttft_ratio": 1.0253017515251381,
+          "p95_tpot_ratio": 0.4181936542082983
+        },
+        "probe-humaneval": {
+          "p95_ttft_ratio": 1.0054366803936192,
+          "p95_tpot_ratio": 0.48163867426820367
+        }
+      },
+      "missing_correctness": [],
+      "failed_correctness": [
+        "('paired70b-4103994-think-off-k3', 'think-off', 'off', 5, 1, 3)"
+      ]
+    },
+    {
+      "numerator": "think-off",
+      "denominator": "plain",
+      "mode": "on",
+      "concurrency": 1,
+      "slices": [
+        "math-gsm8k",
+        "probe-humaneval"
+      ],
+      "throughput_threshold": 1.1,
+      "effects": [
+        4.803350855878955,
+        4.752262366314054,
+        4.711224943291164,
+        4.769336989978756,
+        4.808179242192219
+      ],
+      "verdict": "blocked by greedy correctness",
+      "reasons": [
+        "failed calibrated greedy correctness",
+        "sampled accuracy or completion fell by five percentage points"
+      ],
+      "median": 4.769336989978756,
+      "interval_95": [
+        4.711224943291164,
+        4.808179242192219
+      ],
+      "median_p95_ratios_by_slice": {
+        "math-gsm8k": {
+          "p95_ttft_ratio": 1.071642571410783,
+          "p95_tpot_ratio": 0.256453751202898
+        },
+        "probe-humaneval": {
+          "p95_ttft_ratio": 1.0927407530769002,
+          "p95_tpot_ratio": 0.20633327956596872
+        }
+      },
+      "missing_correctness": [],
+      "failed_correctness": [
+        "('paired70b-4103993-think-off-k7', 'think-off', 'on', 4, 1, 7)"
+      ],
+      "sampled_quality": [
+        {
+          "slice": "math-gsm8k",
+          "seed": 11,
+          "completion_rate": 0.0,
+          "gsm8k_accuracy": 0.0
+        },
+        {
+          "slice": "math-gsm8k",
+          "seed": 29,
+          "completion_rate": -0.04166666666666663,
+          "gsm8k_accuracy": -0.08333333333333326
+        },
+        {
+          "slice": "math-gsm8k",
+          "seed": 47,
+          "completion_rate": 0.0,
+          "gsm8k_accuracy": 0.0
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 11,
+          "completion_rate": 0.0
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 29,
+          "completion_rate": 0.0
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 47,
+          "completion_rate": 0.0
+        }
+      ]
+    },
+    {
+      "numerator": "think-off",
+      "denominator": "plain",
+      "mode": "on",
+      "concurrency": 32,
+      "slices": [
+        "math-gsm8k",
+        "probe-humaneval"
+      ],
+      "throughput_threshold": 1.1,
+      "effects": [
+        2.341963576164107,
+        2.3801849626227325,
+        2.2892175087425732,
+        2.341044694502395,
+        2.382803938789307
+      ],
+      "verdict": "blocked by greedy correctness",
+      "reasons": [
+        "failed calibrated greedy correctness"
+      ],
+      "median": 2.341963576164107,
+      "interval_95": [
+        2.2892175087425732,
+        2.382803938789307
+      ],
+      "median_p95_ratios_by_slice": {
+        "math-gsm8k": {
+          "p95_ttft_ratio": 1.0267295425723078,
+          "p95_tpot_ratio": 0.42588705463720933
+        },
+        "probe-humaneval": {
+          "p95_ttft_ratio": 1.082052536296376,
+          "p95_tpot_ratio": 0.5215076589222635
+        }
+      },
+      "missing_correctness": [],
+      "failed_correctness": [
+        "('paired70b-4103990-think-off-k3', 'think-off', 'on', 1, 1, 3)",
+        "('paired70b-4103992-think-off-k3', 'think-off', 'on', 3, 1, 3)"
+      ],
+      "sampled_quality": [
+        {
+          "slice": "math-gsm8k",
+          "seed": 11,
+          "completion_rate": 0.02777777777777779,
+          "gsm8k_accuracy": 0.04166666666666674
+        },
+        {
+          "slice": "math-gsm8k",
+          "seed": 29,
+          "completion_rate": -0.02777777777777779,
+          "gsm8k_accuracy": -0.02777777777777779
+        },
+        {
+          "slice": "math-gsm8k",
+          "seed": 47,
+          "completion_rate": 0.0,
+          "gsm8k_accuracy": -0.01388888888888884
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 11,
+          "completion_rate": 0.0
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 29,
+          "completion_rate": 0.0
+        },
+        {
+          "slice": "probe-humaneval",
+          "seed": 47,
+          "completion_rate": 0.0
+        }
+      ]
+    }
+  ],
+  "specialist_at_c32": null
+}
