@@ -4,10 +4,11 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
-from teacher_cohorts import file_hash, load, publish, weight_hashes
+from teacher_cohorts import file_hash, load, publish, verify_admission_links, weight_hashes
 from teacher_lease import ACCOUNT, info, locked, slots, verify_plan
 
 
@@ -32,7 +33,7 @@ def check_files(private, ready):
     return attempts
 
 
-def publish_part(data, grant, admit, private, canonical):
+def publication(data, grant, admit, private):
     part = grant["part"]
     ready = load(private / "READY.json")
     source = data / "source/prompts/parts" / f"part-{part:03d}.jsonl"
@@ -56,15 +57,6 @@ def publish_part(data, grant, admit, private, canonical):
             for k in ("part", "slot", "runtime_revision", "admission_sha256", "source_hold_sha256")
         ):
             raise ValueError("destination attempt has no matching held-source authorization")
-    allowed = {"generate.lock", "READY.json"} | names
-    if any(p.name not in allowed for p in canonical.iterdir()):
-        raise ValueError("canonical directory contains another producer's output")
-    for name in sorted(names):
-        path = canonical / name
-        if path.exists() and not path.samefile(private / name):
-            raise ValueError("canonical destination conflict")
-        if not path.exists():
-            os.link(str(private / name), str(path))
     certificate = {
         "part": part,
         "source_hold_sha256": grant["source_hold_sha256"],
@@ -76,6 +68,22 @@ def publish_part(data, grant, admit, private, canonical):
         "ready_sha256": file_hash(private / "READY.json"),
         "final_job": str(ready["job"]),
     }
+    return certificate, names
+
+
+def publish_part(data, grant, admit, private, canonical):
+    certificate, names = publication(data, grant, admit, private)
+    outputs = data / "teacher-handoff"
+    part = grant["part"]
+    allowed = {"generate.lock", "READY.json"} | names
+    if any(p.name not in allowed for p in canonical.iterdir()):
+        raise ValueError("canonical directory contains another producer's output")
+    for name in sorted(names):
+        path = canonical / name
+        if path.exists() and not path.samefile(private / name):
+            raise ValueError("canonical destination conflict")
+        if not path.exists():
+            os.link(str(private / name), str(path))
     publish(outputs / "published" / f"part-{part:03d}.json", certificate)
     dest = canonical / "READY.json"
     if dest.exists():
@@ -83,6 +91,44 @@ def publish_part(data, grant, admit, private, canonical):
             raise ValueError("canonical READY conflict")
     else:
         os.link(str(private / "READY.json"), str(dest))
+
+
+def restore_publication(data, part):
+    """Restore canonical links only from the exact original private, hash-verified output."""
+    stem = f"part-{part:03d}"
+    root = data / "teacher-handoff"
+    cert = load(root / "published" / (stem + ".json"))
+    revision = cert["runtime_revision"]
+    private = root / "outputs" / revision / stem
+    approval = root / "admissions" / (revision + ".json")
+    if (
+        cert["part"] != part
+        or cert["private_output"] != str(private)
+        or file_hash(approval) != cert["admission_sha256"]
+        or file_hash(root / "holds" / (stem + ".json")) != cert["source_hold_sha256"]
+    ):
+        raise ValueError("published AMD cohort, admission or source hold changed")
+    admitted = load(approval)
+    verify_admission_links(data, admitted)
+    grant = load(root / "grants" / (cert["final_job"] + ".json"))
+    dest = data / "parts" / stem
+    with locked(dest / "generate.lock"):
+        rebuilt, names = publication(data, grant, admitted, private)
+        if rebuilt != cert:
+            raise ValueError("private AMD publication no longer matches the original certificate")
+        expected = names | {"READY.json"}
+        if any(p.name not in expected | {"generate.lock"} for p in dest.iterdir()):
+            raise ValueError("unexpected canonical files require operator repair")
+        conflicts = [
+            p for p in dest.iterdir() if p.name in expected and not p.samefile(private / p.name)
+        ]
+        if conflicts:
+            archive = data / "recovery" / (stem + "-beverin")
+            archive.mkdir(parents=True, exist_ok=True)
+            previous = Path(tempfile.mkdtemp(prefix="canonical-", dir=str(archive)))
+            for old in conflicts:
+                old.rename(previous / old.name)
+        publish_part(data, grant, admitted, private, dest)
 
 
 def work(data, plan_path, slot_number):
@@ -127,6 +173,7 @@ def work(data, plan_path, slot_number):
         if (
             time.monotonic() >= deadline
             or (root / "STOP").exists()
+            or (plan_path.parent / str(slot_number) / "fenced.json").exists()
             or (data / "control/PAUSE").exists()
         ):
             raise RuntimeError("standby ended without an assigned source shard")

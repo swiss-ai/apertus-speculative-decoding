@@ -16,8 +16,9 @@ import handoff_control
 from pilot_gate import admit
 from slurm_receipts import receipt_ids
 from smoke_binding import verify as verify_smoke
-from teacher_cohorts import expected_part_runtime
-from teacher_lease import part_claims, plan_paths
+from teacher_cohorts import expected_part_runtime, file_hash, load
+from teacher_lease import TERMINAL, part_claims, plan_paths
+from teacher_worker import restore_publication
 from training_recovery import inspect_run
 
 
@@ -68,9 +69,13 @@ class Driver:
         return sorted(set(line.strip().split("_")[0] for line in raw.splitlines() if line.strip()))
 
     def finished(self, ident):
-        raw = command(["sacct", "-nPX", "-j", str(ident), "-o", "State"])
+        raw = command(["sacct", "-nPX", "-j", str(ident), "-o", "State%32"])
         states = {line.strip().split()[0].rstrip("+|") for line in raw.splitlines() if line.strip()}
-        if not states or states & {"PENDING", "RUNNING", "COMPLETING", "RESIZING", "SUSPENDED"}:
+        if not states or not states <= TERMINAL:
+            return None
+        # Requeued/preempted allocations can reappear in squeue before sacct is updated.
+        queued = command(["squeue", "--me", "-h", "-o", "%F"])
+        if str(ident) in set(queued.split()):
             return None
         return sorted(states)
 
@@ -129,7 +134,7 @@ class Driver:
                 return "waiting for accounting " + past[-1]["id"]
             if len(past) >= 3:
                 return "attention: three attempts without the required receipt for " + key
-        if self.active(name):
+        if not key.startswith("parts:") and self.active(name):
             return "waiting for active job named " + name
         tag = f"opb70-{self.args.role}-{secrets.token_hex(12)}"
         folder = self.control / "submissions" / tag
@@ -221,6 +226,84 @@ class Driver:
             progress["by_teacher_cluster"][cluster] = summary
         atomic(self.control / "full-shard-progress.json", progress)
 
+    def generation_candidates(self, missing):
+        # A renamed split still belongs to its submitted array. Missing queue AND accounting
+        # evidence is ambiguous, so only terminal, tagged records unlock a previously issued part.
+        issued = {}
+        for key, history in self.history.items():
+            if key.startswith("parts:"):
+                parts = set(map(int, key[6:].split(","))) & set(missing)
+                if parts:
+                    for row in history:
+                        issued[row["id"]] = (row["tag"], parts)
+        if not issued:
+            return missing
+        queue = command(["squeue", "--array", "--me", "-h", "-o", "%F|%K|%T|%k"])
+        active = set()
+        for line in queue.splitlines():
+            job, idx, _, tag = line.strip().split("|", 3)
+            if job in issued and idx.isdigit() and int(idx) in issued[job][1]:
+                if tag != issued[job][0]:
+                    raise ValueError("active generation array has a different submission tag")
+                active.add(int(idx))
+        unresolved = {
+            (job, idx) for job, (_, parts) in issued.items() for idx in parts if idx not in active
+        }
+        if unresolved:
+            ids = ",".join(sorted({job for job, _ in unresolved}))
+            rows = command(["sacct", "-nPX", "-j", ids, "-o", "JobID,State%32,Comment%80"])
+            for line in rows.splitlines():
+                ident, state, tag = line.strip().rstrip("|").split("|")
+                job, _, ix = ident.partition("_")
+                if (
+                    ix.isdigit()
+                    and job in issued
+                    and tag == issued[job][0]
+                    and state.split()[0] in TERMINAL
+                ):
+                    unresolved.discard((job, int(ix)))
+        reserved = active | {idx for _, idx in unresolved}
+        return [idx for idx in missing if idx not in reserved]
+
+    def recover_published(self, damaged):
+        root = self.data / "teacher-handoff"
+        published, blocked = set(), set()
+        for cert in (root / "published").glob("part-*.json"):
+            part = int(cert.stem.split("-")[1])
+            published.add(part)
+            ready = self.data / "parts" / cert.stem / "READY.json"
+            issue = self.control / "repair-needed" / cert.name
+            reported = damaged.exists() and load(damaged)["part"] == cert.stem
+            if (
+                not (reported or issue.exists())
+                and ready.exists()
+                and file_hash(ready) == load(cert)["ready_sha256"]
+            ):
+                continue
+            try:
+                restore_publication(self.data, part)
+            except BlockingIOError:
+                blocked.add(part)
+                continue
+            except (OSError, ValueError, KeyError) as exc:
+                blocked.add(part)
+                issue.parent.mkdir(exist_ok=True)
+                atomic(
+                    issue,
+                    {
+                        "part": part,
+                        "certificate_sha256": file_hash(cert),
+                        "policy": "preserve the published Beverin cohort; operator repair required",
+                        "error": str(exc),
+                    },
+                )
+                continue
+            for report in ([damaged] if reported else []) + ([issue] if issue.exists() else []):
+                previous = self.data / "recovery" / (cert.stem + "-beverin")
+                previous.mkdir(parents=True, exist_ok=True)
+                report.rename(previous / ("verified-repair-" + file_hash(report) + ".json"))
+        return published, blocked
+
     def native(self):
         for key in list(self.intents):
             status = self.reconcile(key)
@@ -242,7 +325,7 @@ class Driver:
         }
         # Recheck each controller process and before a new allocation, including cache hits.
         cache = self.control / "pilot-admitted.json"
-        if not getattr(self, "_pilot_verified", False) or not self.active("opb70b-on-parts"):
+        if not getattr(self, "_pilot_verified", False):
             current = admit(self.data, generation, revision, allowed)
             if cache.exists() and json.loads(cache.read_text()) != current:
                 raise ValueError("cached pilot admission does not match the live inputs")
@@ -257,7 +340,8 @@ class Driver:
         if self.active("opb70b-match"):
             return "assembling and checking complete training corpus"
         corrupt = self.control / "damaged-output.json"
-        if corrupt.exists():
+        published, blocked = self.recover_published(corrupt)
+        if corrupt.exists() and int(load(corrupt)["part"].split("-")[1]) not in published:
             info = json.loads(corrupt.read_text())
             stem = info["part"]
             if not re.fullmatch(r"part-\d{3}", stem):
@@ -270,25 +354,33 @@ class Driver:
             if (self.data / "coverage.json").exists():
                 (self.data / "coverage.json").rename(backup / "prior-coverage.json")
             corrupt.rename(backup / "damaged-output.json")
-        self.part_progress()
+        if not blocked:
+            self.part_progress()
         missing = [
             i
             for i in range(256)
             if not (self.data / "parts" / (f"part-{i:03d}") / "READY.json").exists()
         ]
-        if not missing:
+        if not missing and not blocked:
             return self.submit(
                 "assemble",
                 "opb70b-match",
                 ["bash", self.scripts / "campaign.sh"],
                 {"MODE": "assemble", "CAMPAIGN": str(self.data)},
             )
-        if self.active("opb70b-on-parts"):
-            return "full generation active"
         reserved = part_claims(self.data)
-        missing = [i for i in missing if i not in reserved]
+        missing = self.generation_candidates(
+            [i for i in missing if i not in reserved and i not in published]
+        )
         if not missing:
-            return "waiting for admitted Beverin shards"
+            if blocked:
+                return "attention: published Beverin parts require verified recovery: " + str(
+                    sorted(blocked)
+                )
+            return "full generation active or awaiting tagged accounting"
+        current = admit(self.data, generation, revision, allowed)
+        if current != load(cache):
+            raise ValueError("cached pilot admission changed before generation retry")
         chunk = missing[: self.state.get("chunk_size", 256)]
         indices = ",".join(str(i) for i in chunk)
         # Repaired parts and new subsets get their own bounded retry history.

@@ -11,6 +11,7 @@ from teacher_lease import (
     part_claims,
     pending_indices,
     plan_paths,
+    recover_hold,
     release_one,
     slots,
     untouched,
@@ -22,12 +23,11 @@ from teacher_worker import publish_part
 def beverin(driver):
     data = driver.data
     root = data / "teacher-handoff"
-    if (root / "STOP").exists():
-        return None
+    stopped = (root / "STOP").exists()
     for reserve in sorted((root / "batches").glob("*/reservation.json")):
         plan_file = reserve.parent / "plan.json"
         rec = load(reserve)
-        if plan_file.exists():
+        if stopped or plan_file.exists():
             continue
         slot = "teacher-worker:{}:0".format(rec["batch"])
         if driver.history.get(slot) or slot in driver.intents:
@@ -55,7 +55,7 @@ def beverin(driver):
         occupied = sum(not states for states in last_states.values())
         for slot, key in slots(plan):
             folder = path.parent / str(slot)
-            if (folder / "complete.json").exists() or (folder / "abort.json").exists():
+            if any((folder / f).exists() for f in ("complete.json", "abort.json", "fenced.json")):
                 continue
             past = driver.history.get(key, [])
             if past:
@@ -85,7 +85,11 @@ def beverin(driver):
                             {"job": prev, "part": rec["part"], "receipt_sha256": file_hash(cert)},
                         )
                         continue
-                if len(past) >= 3 or not set(states) <= {"NODE_FAIL", "PREEMPTED", "TIMEOUT"}:
+                if (
+                    stopped
+                    or len(past) >= 3
+                    or not set(states) <= {"NODE_FAIL", "PREEMPTED", "TIMEOUT"}
+                ):
                     publish(
                         folder / "abort.json",
                         {
@@ -95,7 +99,7 @@ def beverin(driver):
                         },
                     )
                     continue
-            if occupied >= plan["concurrency"]:
+            if stopped or occupied >= plan["concurrency"]:
                 continue
             name = "opb70-amd-" + plan["batch"] + "-" + str(slot)
             return driver.submit(
@@ -123,14 +127,24 @@ def clariden(driver):
             owned = next((v for v in claims.values() if v["slot"] == slot), None)
             complete = folder / "complete.json"
             abort = folder / "abort.json"
-            if owned is not None and (complete.exists() or abort.exists()):
+            fenced = folder / "fenced.json"
+            if (
+                owned is not None
+                and (root / "STOP").exists()
+                and not any(p.exists() for p in (complete, abort, fenced))
+            ):
+                # Only Clariden publishes grants. Once fenced, this slot can never receive one.
+                granted = any(load(g)["slot"] == slot for g in (root / "grants").glob("*.json"))
+                if not granted:
+                    publish(fenced, {"part": owned["part"], "reason": "stopped before grant"})
+            if owned is not None and any(p.exists() for p in (complete, abort, fenced)):
                 part = owned["part"]
                 name = f"part-{part:03d}.json"
                 held = root / "holds" / name
                 if not held.exists():
                     # Reconcile a host interruption between the Slurm hold and its receipt
                     # before changing ownership back to its original producer.
-                    record = hold_one(data, owned)
+                    record = recover_hold(owned)
                     if record:
                         publish(held, record)
                 if complete.exists():
@@ -140,13 +154,13 @@ def clariden(driver):
                         or file_hash(root / "published" / name) != result["receipt_sha256"]
                     ):
                         raise ValueError("worker completion differs from its publication record")
-                elif not untouched(data, part):
+                elif not fenced.exists() and not untouched(data, part):
                     raise ValueError(
                         "partial canonical publication requires recovery before releasing source"
                     )
                 if held.exists():
                     release_one(load(held))
-                evidence = complete if complete.exists() else abort
+                evidence = next(p for p in (complete, abort, fenced) if p.exists())
                 publish(
                     root / "returned" / name,
                     {
@@ -156,7 +170,7 @@ def clariden(driver):
                     },
                 )
                 return "released incumbent element after " + evidence.stem
-            if complete.exists() or abort.exists():
+            if any(p.exists() for p in (complete, abort, fenced)):
                 continue
             workers = []
             for marker in (root / "workers").glob("*.json"):
@@ -208,7 +222,9 @@ def clariden(driver):
                 )
                 return "kept active incumbent shard"
             publish(held_path, proof)
-            if not live_worker(data, load(root / "workers" / (w["job"] + ".json")), time.time()):
+            if (root / "STOP").exists() or not live_worker(
+                data, load(root / "workers" / (w["job"] + ".json")), time.time()
+            ):
                 return "awaiting destination worker heartbeat"
             publish(
                 grant_path,

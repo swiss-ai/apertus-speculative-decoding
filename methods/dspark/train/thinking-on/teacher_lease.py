@@ -15,6 +15,18 @@ from teacher_cohorts import load, publish, verify_admission_links
 ARRAY = "4108136"
 TAG = "opb70-clariden-3eb37cca3a6ed40b3153663f"
 ACCOUNT = "infra01"
+TERMINAL = {
+    "BOOT_FAIL",
+    "CANCELLED",
+    "COMPLETED",
+    "DEADLINE",
+    "FAILED",
+    "NODE_FAIL",
+    "OUT_OF_MEMORY",
+    "PREEMPTED",
+    "REVOKED",
+    "TIMEOUT",
+}
 
 
 def command(argv):
@@ -75,46 +87,78 @@ def ticket_name(claim):
     return "opb70-handoff-" + claim["batch"] + "-" + str(claim["slot_number"])
 
 
+def hold_record(claim, record):
+    part, name = claim["part"], ticket_name(claim)
+    if not (
+        verify_single(record, part, name)
+        and record.get("JobState") == "PENDING"
+        and record.get("Reason") == "JobHeldUser"
+        and record.get("Priority") == "0"
+    ):
+        return None
+    return {
+        "part": part,
+        "array_job": ARRAY,
+        "array_task": f"{ARRAY}_{part}",
+        "numeric_id": record["JobId"],
+        "state": record["JobState"],
+        "reason": record["Reason"],
+        "name": name,
+        "source_tag": TAG,
+    }
+
+
+def recover_hold(claim, run=command):
+    # Read-only recovery of an existing ticket, including a crash just after scontrol hold.
+    elem = f"{ARRAY}_{claim['part']}"
+    try:
+        return hold_record(claim, info(elem, run))
+    except subprocess.CalledProcessError:
+        rows = run(["sacct", "-nPX", "-j", elem, "-o", "JobID,State%32,Comment%80"])
+        for line in rows.splitlines():
+            job, state, tag = line.strip().split("|")
+            if job == elem and state.split()[0] in TERMINAL and tag == TAG:
+                return None
+        raise
+
+
 def hold_one(data, claim, run=command):
     part = claim["part"]
     elem = f"{ARRAY}_{part}"
     name = ticket_name(claim)
     record = info(elem, run)
-    if not verify_single(record, part, name):
-        if not untouched(data, part) or part not in pending_indices(run):
+    ticket = verify_single(record, part, name)
+    if record.get("JobState") != "PENDING" or not untouched(data, part):
+        return None
+    if ticket:
+        prior = hold_record(claim, record)
+        if prior:
+            return prior
+    if record.get("Reason") in {"JobHeldUser", "JobHeldAdmin"} or record.get("Priority") == "0":
+        return None
+    if not ticket:
+        if part not in pending_indices(run):
             return None
-        # Slurm 25.05 scancel can cancel the entire unsplit array. Never invoke scancel.
-        # A supported per-element JobName update creates an individual numeric Slurm job.
+        # An exact-element name change materializes a unique job. Never scancel the unsplit array.
         run(["scontrol", "update", "JobId=" + elem, "Name=" + name])
         record = info(elem, run)
     if not verify_single(record, part, name):
         raise ValueError("Slurm did not split a unique element from the incumbent array")
-    jid = record["JobId"]
-    if record["JobState"] != "PENDING" or not untouched(data, part):
-        return None
-    if record["Reason"] not in {"JobHeldUser", "JobHeldAdmin"}:
-        run(["scontrol", "hold", jid])
-    held = info(jid, run)
-    if not (
-        verify_single(held, part, name)
-        and held["JobState"] == "PENDING"
-        and held["Reason"] == "JobHeldUser"
-        and held["Priority"] == "0"
-        and untouched(data, part)
+    if (
+        record["JobState"] != "PENDING"
+        or not untouched(data, part)
+        or record["Reason"] in {"JobHeldUser", "JobHeldAdmin"}
+        or record["Priority"] == "0"
     ):
-        if held["JobState"] in {"RUNNING", "CONFIGURING", "COMPLETING"}:
-            return None
-        raise ValueError("exact incumbent element is not demonstrably user-held")
-    return {
-        "part": part,
-        "array_job": ARRAY,
-        "array_task": elem,
-        "numeric_id": jid,
-        "state": held["JobState"],
-        "reason": held["Reason"],
-        "name": name,
-        "source_tag": TAG,
-    }
+        return None
+    run(["scontrol", "hold", record["JobId"]])
+    held = info(record["JobId"], run)
+    receipt = hold_record(claim, held)
+    if receipt and untouched(data, part):
+        return receipt
+    if held["JobState"] in {"RUNNING", "CONFIGURING", "COMPLETING"}:
+        return None
+    raise ValueError("exact incumbent element is not demonstrably user-held")
 
 
 def release_one(held, run=command):
@@ -125,17 +169,8 @@ def release_one(held, run=command):
         record = info(jid, run)
     except subprocess.CalledProcessError:
         accounting = run(["sacct", "-nPX", "-j", jid, "-o", "JobID,State,Comment%80"])
-        terminal = {
-            "COMPLETED",
-            "CANCELLED",
-            "FAILED",
-            "TIMEOUT",
-            "NODE_FAIL",
-            "OUT_OF_MEMORY",
-            "PREEMPTED",
-        }
         if any(
-            c[0] == held["array_task"] and c[1].split()[0] in terminal and c[2] == TAG
+            c[0] == held["array_task"] and c[1].split()[0] in TERMINAL and c[2] == TAG
             for line in accounting.splitlines()
             for c in [line.strip().rstrip("|").split("|")]
             if len(c) == 3

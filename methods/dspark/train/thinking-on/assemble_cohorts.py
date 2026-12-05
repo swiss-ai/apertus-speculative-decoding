@@ -53,7 +53,7 @@ def assemble(args):
                 != budget["on_tokens"] + budget["off_tokens"]
             ):
                 raise ValueError("source hardware strata disagree with the packed training budget")
-        data["source_teacher_cluster_by_split_arm_and_row_mode"] = table
+        data["paired_thinking_on_generation_cohort_by_split_arm_and_row_mode"] = table
         report.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
         args.out.rename(dest)
 

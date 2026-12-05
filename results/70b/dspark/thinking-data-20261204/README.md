@@ -41,3 +41,8 @@ Each worker holds the original part lock, saves attempts in its hardware-specifi
 ## Source and outputs
 
 The submission and validation entry points are under `methods/dspark/train/thinking-on/`. The restricted campaign directory holds frozen source archives, Slurm scripts, resolved environments, per-node serving logs and the token-level records. Final heads appear under `heads/on-only` and `heads/mixed` after source-to-export validation. Their receipts distinguish the combined checkpoint manifest SHA256 from the weight-file SHA256 and bind actual training budgets, exact held-out population and dataset manifests to the exported weights.
+
+
+The migration STOP marker prevents assignments and submissions. Existing workers and publications continue to reconcile. An interrupted, ungranted hold is fenced before its exact numeric job is released. The source controller tracks active indices by Slurm array ID, task ID and submission tag, including renamed tasks and supplemental arrays. Previously issued indices require positive terminal accounting before retry. A damaged published Beverin part may be restored from its verified private attempts under the original admission and certificate. If those bytes fail verification, the controller preserves the evidence and records the part under `control/repair-needed` for operator repair on the same cohort.
+
+The matching report stratifies each arm by the **paired thinking-on generation cohort** and row mode. For a mixed arm row that uses a historical thinking-off answer, the cohort identifies the hardware used for its paired regenerated thinking-on answer.

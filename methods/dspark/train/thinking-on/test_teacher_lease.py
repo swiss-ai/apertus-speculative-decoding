@@ -2,6 +2,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from teacher_cohorts import file_hash, load, publish
 from teacher_lease import ARRAY, TAG, hold_one, live_worker, release_one, reserve_standby
@@ -73,6 +75,94 @@ class LeaseTest(unittest.TestCase):
             (part / "attempt-1.jsonl").touch()
             self.assertIsNone(hold_one(root, claim, FakeSlurm()))
 
+    def test_unrelated_user_admin_and_zero_priority_holds_are_never_renamed(self):
+        claim = {"part": 17, "batch": "b0", "slot_number": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            for reason, raw in (
+                ("JobHeldUser", ARRAY),
+                ("JobHeldAdmin", "51122"),
+                ("Priority", "51122"),
+            ):
+                sched = FakeSlurm()
+                sched.reason, sched.raw = reason, raw
+                with self.subTest(reason=reason, raw=raw):
+
+                    def existing_hold(argv, scheduler=sched):
+                        return scheduler(argv).replace("Priority=123", "Priority=0")
+
+                    self.assertIsNone(hold_one(Path(tmp), claim, existing_hold))
+                    self.assertFalse(
+                        any(a[1] in ("update", "hold", "release") for a in sched.calls)
+                    )
+
+    def test_stop_fences_ungranted_claim_and_recovers_hold_without_mutating_array(self):
+        from handoff_control import clariden
+        from teacher_lease import recover_hold
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            root = data / "teacher-handoff"
+            plan = root / "batches/t/plan.json"
+            publish(plan, {"batch": "t", "workers": 1})
+            slot = "teacher-worker:t:0"
+            claim = {"slot": slot, "part": 17, "batch": "t", "slot_number": 0}
+            publish(root / "claims/part-017.json", claim)
+            (root / "STOP").touch()
+            scheduler = FakeSlurm()
+            hold_one(data, claim, scheduler)  # host interrupts before a hold receipt or grant
+            scheduler.calls = []
+            with (
+                patch("handoff_control.verify_plan", return_value=load(plan)),
+                patch(
+                    "handoff_control.recover_hold", side_effect=lambda c: recover_hold(c, scheduler)
+                ),
+                patch(
+                    "handoff_control.release_one", side_effect=lambda h: release_one(h, scheduler)
+                ),
+            ):
+                self.assertIn("released", clariden(SimpleNamespace(data=data)))
+            self.assertTrue((plan.parent / "0/fenced.json").exists())
+            self.assertFalse((root / "grants").exists())
+            self.assertEqual(
+                [a for a in scheduler.calls if a[1] in ("update", "hold", "release")],
+                [["scontrol", "release", "51122"]],
+            )
+
+    def test_stop_reconciles_inflight_publication_only_after_verified_termination(self):
+        from handoff_control import beverin, clariden
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            root = data / "teacher-handoff"
+            slot = "teacher-worker:t:0"
+            plan = root / "batches/t/plan.json"
+            publish(plan, {"batch": "t", "workers": 1, "concurrency": 1, "runtime_revision": "rev"})
+            claim = {"part": 17, "slot": slot, "batch": "t", "slot_number": 0}
+            publish(root / "claims/part-017.json", claim)
+            sched = FakeSlurm()
+            held = hold_one(data, claim, sched)
+            publish(root / "holds/part-017.json", held)
+            publish(root / "grants/71.json", dict(claim, job="71"))
+            ready = data / "parts/part-017/READY.json"
+            publish(ready, {"rows": 5})
+            publish(root / "published/part-017.json", {"ready_sha256": file_hash(ready)})
+            (root / "STOP").touch()
+            drv = SimpleNamespace(
+                data=data, history={slot: [{"id": "71"}]}, finished=lambda _: None
+            )
+            with (
+                patch("handoff_control.verify_plan", return_value=load(plan)),
+                patch("handoff_control.release_one", side_effect=lambda h: release_one(h, sched)),
+            ):
+                self.assertIsNone(beverin(drv))
+                self.assertIsNone(clariden(drv))
+                self.assertEqual(sched.reason, "JobHeldUser")
+                drv.finished = lambda _: ["COMPLETED"]
+                self.assertIsNone(beverin(drv))
+                self.assertTrue((plan.parent / "0/complete.json").exists())
+                self.assertIn("released", clariden(drv))
+            self.assertEqual(load(root / "returned/part-017.json")["disposition"], "sealed")
+
     def test_worker_must_be_live_and_match_owned_beverin_job_and_tag(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -121,7 +211,6 @@ class LeaseTest(unittest.TestCase):
                 "admission_sha256": "approval",
                 "source_hold_sha256": "hold",
             }
-            publish(hand / "grants/71.json", grant)
             attempt = private / "attempt-71-1.jsonl"
             attempt.write_bytes(b"attempt\n")
             launch = private / "launch-71"
@@ -131,6 +220,25 @@ class LeaseTest(unittest.TestCase):
                 "fingerprint": {"image_sha256": "image"},
                 "weight_files": {"weights.safetensors": "f" * 64},
             }
+            from control import Driver
+            from teacher_cohorts import PRIMARY
+
+            for field, pin in (
+                ("paired_analysis_sha256", hand / "pilots/90/paired-platform.json"),
+                ("pilot_complete_sha256", root / "pilots-beverin/rev/PILOT_COMPLETE.json"),
+                ("ready_sha256", root / "pilots-beverin/rev/READY.json"),
+                ("clariden_ready_sha256", root / "pilots" / PRIMARY / "READY.json"),
+                ("dataset_sha256", root / "source/prompts/SHA256SUMS"),
+            ):
+                publish(pin, {"field": field})
+                admit[field] = file_hash(pin)
+            admit.update(revision="rev", job="90")
+            admission = hand / "admissions/rev.json"
+            hold = hand / "holds/part-017.json"
+            publish(admission, admit)
+            publish(hold, {"part": 17})
+            grant.update(admission_sha256=file_hash(admission), source_hold_sha256=file_hash(hold))
+            publish(hand / "grants/71.json", grant)
             ready = {
                 "job": "71",
                 "image_sha256": "image",
@@ -156,14 +264,48 @@ class LeaseTest(unittest.TestCase):
                 load(hand / "published/part-017.json")["ready_sha256"],
                 file_hash(dest / "READY.json"),
             )
+            driver = Driver(
+                SimpleNamespace(
+                    campaign=root,
+                    role="clariden",
+                    pilot="4107741",
+                    generation=root / "code" / PRIMARY,
+                )
+            )
+            damage = driver.control / "damaged-output.json"
+            (dest / "READY.json").unlink()
+            (dest / attempt.name).unlink()
+            (dest / attempt.name).write_text("substituted canonical")
+            publish(damage, {"part": "part-017", "job": "81"})
+            self.assertEqual(driver.recover_published(damage), ({17}, set()))
+            self.assertTrue((dest / "READY.json").samefile(private / "READY.json"))
+            self.assertTrue((dest / attempt.name).samefile(attempt))
+            self.assertEqual(
+                len(list((root / "recovery/part-017-beverin").glob("canonical-*/attempt*"))), 1
+            )
+            self.assertFalse(damage.exists())
             attempt.write_bytes(b"changed\n")
             with self.assertRaisesRegex(ValueError, "attempt bytes"):
                 publish_part(root, grant, admit, private, dest)
 
-    def test_only_real_capacity_and_reviewed_plan_can_withdraw_one_source_task(self):
-        from types import SimpleNamespace
-        from unittest.mock import patch
+            publish(damage, {"part": "part-017", "job": "82"})
+            for ix in range(256):
+                f = root / "parts" / f"part-{ix:03d}" / "READY.json"
+                if not f.exists():
+                    publish(f, {})
+            driver._pilot_verified = True
+            with (
+                patch.object(driver, "active", return_value=[]),
+                patch.object(
+                    driver, "submit", side_effect=AssertionError("impossible GH200 retry")
+                ),
+            ):
+                self.assertIn("require verified recovery", driver.native())
+            self.assertTrue(damage.exists())
+            self.assertTrue((driver.control / "repair-needed/part-017.json").exists())
+            self.assertEqual((dest / attempt.name).read_bytes(), b"changed\n")
 
+    def test_only_real_capacity_and_reviewed_plan_can_withdraw_one_source_task(self):
         from handoff_control import clariden
         from teacher_cohorts import PRIMARY
         from teacher_lease import declare_plan

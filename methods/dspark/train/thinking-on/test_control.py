@@ -86,6 +86,44 @@ class ControlTest(unittest.TestCase):
             ):
                 driver.native()
 
+    def test_generation_retries_only_missing_indices_with_positive_terminal_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            driver = Driver(SimpleNamespace(campaign=Path(temp), role="clariden"))
+            driver.history.update(
+                {
+                    "parts:1,2,3,4,6": [{"id": "4108136", "tag": "original"}],
+                    "parts:3,4": [{"id": "5000", "tag": "supplemental"}],
+                }
+            )
+            calls = []
+
+            def query(argv):
+                calls.append(argv)
+                if argv[0] == "squeue":
+                    # Only live original element has been renamed and materialized as its own job.
+                    self.assertNotIn("-n", argv)
+                    self.assertIn("--array", argv)
+                    return "4108136|1|PENDING|original\n5000|3|CONFIGURING|supplemental\n"
+                return (
+                    "4108136_2|FAILED|original\n4108136_4|TIMEOUT|original\n"
+                    "5000_4|UNKNOWN|supplemental\n4108136_6|FAILED|wrong-tag\n"
+                )
+
+            with patch("control.command", side_effect=query):
+                self.assertEqual(driver.generation_candidates([1, 2, 3, 4, 5, 6]), [2, 5])
+            self.assertEqual([c[0] for c in calls], ["squeue", "sacct"])
+
+    def test_slurm_only_explicit_terminal_states_can_release_or_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            driver = Driver(SimpleNamespace(campaign=Path(temp), role="beverin"))
+            for status in ("CONFIGURING", "REQUEUED", "SIGNALING", "UNKNOWN", "NEW_STATE", ""):
+                with self.subTest(status=status), patch("control.command", return_value=status):
+                    self.assertIsNone(driver.finished("71"))
+            with patch("control.command", side_effect=["CANCELLED by 9\nTIMEOUT", ""]):
+                self.assertEqual(driver.finished("71"), ["CANCELLED", "TIMEOUT"])
+            with patch("control.command", side_effect=["PREEMPTED", "70\n71\n72"]):
+                self.assertIsNone(driver.finished("71"))
+
     def test_unfinished_beverin_assembly_does_no_remote_work(self):
         with tempfile.TemporaryDirectory() as temp:
             driver = Driver(SimpleNamespace(campaign=Path(temp), role="beverin"))
