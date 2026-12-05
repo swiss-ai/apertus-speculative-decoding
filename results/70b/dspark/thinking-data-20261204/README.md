@@ -33,3 +33,16 @@ Clariden array 4108136 covers all 256 immutable source parts, with up to eight s
 ## Source and outputs
 
 The submission and validation entry points are under `methods/dspark/train/thinking-on/`. The restricted campaign directory holds frozen source archives, Slurm scripts, resolved environments, per-node serving logs and the token-level records. Final heads appear under `heads/on-only` and `heads/mixed` after source-to-export validation. Their receipts distinguish the combined checkpoint manifest SHA256 from the weight-file SHA256 and bind actual training budgets, exact held-out population and dataset manifests to the exported weights.
+
+## Matched platform pilot
+
+The Beverin pilot uses the same first 192 conversations from part 000 as the revised Clariden pilot, job 4107741. Both backends use four accelerators, BF16, native thinking-on formatting, the same turn seeds and the full 262,144-token context. Each deployment separately verifies the released model and records its own runtime and image. Sampling can produce different completions on the two platforms.
+
+Run the aggregate comparison on the restricted store after both pilots seal. The fourth argument is a new JSON output path.
+
+```sh
+python3 methods/dspark/train/thinking-on/compare_pilots.py \
+  "$clariden_pilot" "$beverin_pilot" "$source_part" "$new_aggregate"
+```
+
+The comparison verifies the sealed attempts against the source and joins turns by original conversation and turn index. It checks exact prompt tokens on initial requests and on later requests whose preceding raw completions are identical. It compares reasoning markers, incomplete answers, output caps, unclean ancestry and the training row filters across all pilot turns before the held-out split. Each flag reports how often both platforms, one platform, or neither satisfied it. Report end-to-end Slurm elapsed time separately from the client generation interval. A resumed run's interval covers only its last attempt.
