@@ -76,8 +76,12 @@ Beverin's measured completion rate was 17.7% of Clariden's on this same
 job 4111253) generated 14,034,011 completion tokens for 5,308 conversations at
 4,018.48 tokens/s during generation and 3,223.99 tokens/s over its allocation
 of 4,353 seconds (4.837 GPU-hours). The small pilot and full shard have
-different concurrency profiles. A Beverin full shard is needed for a direct
-comparison at production scale.
+different concurrency profiles. The overflow controller extrapolated from
+the Beverin pilot's conversation rate and estimated 14.72 hours for a full
+shard against a 12-hour allocation. The assessment at 06:36 CET rejected
+the transfer, leaving the source array as the producer. The assessment is
+recorded under `teacher-handoff/decisions/overflow-777882`, and there is no
+measured Beverin full-shard rate.
 
 The protected campaign root is
 `/capstor/store/cscs/swissai/infra01/speculative-decoding/dspark-opb-70b-thinking-on-dec04`.
