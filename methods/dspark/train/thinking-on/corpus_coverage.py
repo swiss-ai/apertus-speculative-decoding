@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 from regenerate import digest, load_prompts, read_attempts, sealed_outputs, verify_ready
+from teacher_cohorts import expected_part_runtime
 
 
 def build(campaign):
@@ -16,7 +17,8 @@ def build(campaign):
         line.strip().split()[::-1] for line in (source / "SHA256SUMS").read_text().splitlines()
     )
     total = collections.Counter()
-    runtime = None
+    runtimes = {}
+    by_cluster = collections.defaultdict(collections.Counter)
     parts = []
     next_id = 0
     for part in range(256):
@@ -43,22 +45,9 @@ def build(campaign):
                 temp.write_text(json.dumps(damaged) + "\n")
                 temp.replace(control / "damaged-output.json")
             raise
-        fingerprint = {
-            k: ready[k]
-            for k in (
-                "model_revision",
-                "sampling",
-                "mode",
-                "template_sha256",
-                "client_sha256",
-                "context_length",
-                "image_sha256",
-            )
-        }
-        if runtime is None:
-            runtime = fingerprint
+        cluster, fingerprint = expected_part_runtime(campaign, part, ready)
         if (
-            fingerprint != runtime
+            runtimes.setdefault(cluster, fingerprint) != fingerprint
             or ready["limit"] is not None
             or ready["source_sha256"] != hashes[f"parts/{stem}.jsonl"]
         ):
@@ -83,11 +72,15 @@ def build(campaign):
         next_id += len(done)
         counts.update(results)
         maximum = counts.pop("max_rendered_prompt_tokens")
+        by_cluster[cluster].update(counts)
+        by_cluster[cluster]["conversations"] += len(done)
+        by_cluster[cluster]["parts"] += 1
         total.update(counts)
         total["max_rendered_prompt_tokens"] = max(total["max_rendered_prompt_tokens"], maximum)
         parts.append(
             {
                 "part": part,
+                "teacher_cluster": cluster,
                 "source_sha256": ready["source_sha256"],
                 "ready_sha256": digest(folder / "READY.json"),
                 "attempts": ready["attempts"],
@@ -103,7 +96,8 @@ def build(campaign):
     return {
         "conversations": next_id,
         "parts": parts,
-        "runtime": runtime,
+        "runtime_by_teacher_cluster": runtimes,
+        "counts_by_teacher_cluster": dict(by_cluster),
         "totals": total,
         "source_manifest_sha256": digest(source / "SHA256SUMS"),
         "historic_turn_indexing": "Nonempty user turns from zero (Speculators 7046ac6).",

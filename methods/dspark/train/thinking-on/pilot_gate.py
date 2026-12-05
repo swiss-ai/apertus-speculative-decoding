@@ -14,8 +14,13 @@ def file_hash(path):
     return h.hexdigest()
 
 
-def admit(campaign, generation, revision, allowed_jobs):
-    pilot = campaign / "pilots" / revision
+CLARIDEN_IMAGE = "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5"
+
+
+def admit(
+    campaign, generation, revision, allowed_jobs, pilot_root="pilots", image_sha256=CLARIDEN_IMAGE
+):
+    pilot = campaign / pilot_root / revision
     ready = json.loads((pilot / "READY.json").read_text())
     job = str(ready["job"])
     if job not in allowed_jobs or (generation / "REVISION").read_text().strip() != revision:
@@ -48,9 +53,7 @@ def admit(campaign, generation, revision, allowed_jobs):
         "teacher": ready["model_revision"] == "aeba489e0809b4d72f8fc69701af66cd545f7ec3",
         "sampling": ready["sampling"]
         == {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "max_tokens": 8192},
-        "image": record["image_sha256"]
-        == ready["image_sha256"]
-        == "f5fc017ff794fa8d80b73dd9a788028a1872dbfc2e21c0de043fb7738c11a0b5",
+        "image": record["image_sha256"] == ready["image_sha256"] == image_sha256,
         "template": ready["template_sha256"]
         == "d23af2850029e9df88bb017e06e0c14a0462604588f1dbe4f519cdfac3e260e0",
         "output": bool(ready["attempts"])

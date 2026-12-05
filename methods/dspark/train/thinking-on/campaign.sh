@@ -49,7 +49,7 @@ assemble)
     export HF_HOME="${scratch}/hf-cache" HF_DATASETS_CACHE="${scratch}/hf-cache/datasets"
     sbatch --parsable -A infra01 -p normal -N1 -n1 -c72 -t 12:00:00 -J opb70b-match \
         -o "${campaign}/provenance/assemble-%j.out" "${dep[@]}" --wrap \
-        'set -eu; umask 007; /users/faruk_zahiragic/miniconda/bin/python "$SOURCE_TREE/methods/dspark/train/thinking-on/match_training.py" --campaign "$CAMPAIGN" --out "$CAMPAIGN/matched" --cache "$SCRATCH_BUILD"'
+        'set -eu; umask 007; /users/faruk_zahiragic/miniconda/bin/python "$SOURCE_TREE/methods/dspark/train/thinking-on/assemble_cohorts.py" --campaign "$CAMPAIGN" --out "$CAMPAIGN/matched" --cache "$SCRATCH_BUILD"'
     ;;
 scan|train|export)
     case "${ARM:?on-only or mixed}" in on-only|mixed) ;; *) exit 2;; esac
