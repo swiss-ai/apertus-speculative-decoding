@@ -1,60 +1,78 @@
-# Chonk v0.2 longer drafts · interim results
+# Chonk v0.2 compact replay at three, five and seven draft tokens
 
-On four GH200s with a 16 GiB cache budget per GPU, compact replay started all 64 offered requests per GPU at both five and seven draft tokens. At the same budget, snapshots started 37 at five tokens and 27 at seven. The probe offered 256 requests with explicit rank routing and checked simultaneous running and waiting counts before the first completion. All five arms returned HTTP 200 for every offer and emitted zero forbidden tokens during the probe.
+**Keep compact replay at three draft tokens as the speed reference.** It finished first in all five matched blocks. Five- and seven-token compact replay saved 18.72% and 22.29% of total elapsed time versus same-length snapshots, respectively, but both missed the speed and answer-reward requirements for replacing three tokens. The full-model forced-prefix score check exceeded tolerance in every speculative arm, including the three-token reference. [Frozen experiment protocol](../../../experiments/chonk-rollout/long-draft-protocol.md)
 
-| Draft length | State storage | Running per GPU | Queued per GPU | Running across four GPUs | Fixed 16 requests per GPU, two repeats |
-|---:|---|---:|---:|---:|---|
-| 3 | Compact replay | 64 | 0 | 256 | 3.675 s / 3.502 s |
-| 5 | Snapshots | 37 | 27 | 148 | 3.983 s / 3.617 s |
-| 5 | Compact replay | 64 | 0 | 256 | 3.691 s / 3.779 s |
-| 7 | Snapshots | 27 | 37 | 108 | 4.007 s / 3.824 s |
-| 7 | Compact replay | 64 | 0 | 256 | 3.938 s / 3.860 s |
+![Completion times for all five matched blocks, initial per-GPU admission, and paired answer-reward intervals](timing-admission-quality.png)
 
-The fixed-work tests forced 256 output tokens per request. All 20 cells observed the intended load of 1 or 16 requests per GPU and reconciled the recorded draft-depth counters. At 16 requests per GPU, the faster method changed between repeats at both longer depths. Both trained-prefix checks covered all 31 recurrent layers at verification widths of six and eight, with zero through full draft acceptance. [Experiment protocol](../../../experiments/chonk-rollout/long-draft-protocol.md)
+## Whole-group completion time
 
-## Full-batch status
+Each block ran all five arms consecutively on the same four-GH200 node. The second round 6 block reversed the deployment order. Each cell released the same 256 requests from one client barrier, with 16 samples per prompt and identical seeds across arms. The timer ended at the last completed response. The serving setup used the same Chonk v0.2 target and DSpark drafter, 16 GiB cache per GPU, FP8 attention KV, TP1 × DP4 × EP4, temperature 1, the 120-token mask and a 16,384-token context. All 6,400 responses in the 25 timed cells passed the request, mask and verification-depth checks. These are development groups. [Serving recipe](../../../experiments/chonk-rollout/long/README.md) · [Cell metrics and provenance](matrix.json)
 
-Clariden preempted all five full-batch jobs after 15 of 25 planned 256-answer cells completed. Three active cells had persisted partial request records. The complete cells passed the request, mask and counter checks. Each complete comparison will be rerun as a block on one node to preserve the planned matching.
+| Development block | Compact 3 | Snapshots 5 | Compact 5 | Snapshots 7 | Compact 7 |
+|---|---:|---:|---:|---:|---:|
+| Round 6, first | 280.90 s | 409.92 s | 297.90 s | 441.26 s | 312.44 s |
+| Round 6, repeat | 281.23 s | 401.44 s | 293.29 s | 447.53 s | 318.60 s |
+| Round 0 | 247.42 s | 269.53 s | 258.62 s | 303.30 s | 268.38 s |
+| Round 2 | 217.43 s | 255.30 s | 228.53 s | 287.77 s | 238.17 s |
+| Round 4 | 259.29 s | 330.29 s | 276.27 s | 365.97 s | 296.80 s |
 
-| Block | Preempted Slurm job | Allocated seconds | Arms that completed | Dec 4 retry |
-|---|---:|---:|---|---:|
-| Round 6, first repeat | 4067337 | 2,927 | Compact 3, snapshots 5, compact 5, snapshots 7 | 4106104 |
-| Round 6, second repeat | 4067333 | 2,135 | Compact 7, snapshots 7 | 4106112 |
-| Round 0 | 4067334 | 2,064 | Snapshots 5, compact 5, snapshots 7 | 4106119 |
-| Round 2 | 4067336 | 2,925 | Compact 5, snapshots 7, compact 7, compact 3 | 4106122 |
-| Round 4 | 4067335 | 2,064 | Snapshots 7, compact 7 | 4106124 |
+- **Five vs three compact draft tokens.** The slow round took 6.05% and 4.29% longer. The three other rounds all lost, with 5.43% longer summed time.
+- **Seven vs three compact draft tokens.** The slow round took 11.23% and 13.29% longer. The three other rounds all lost, with 10.94% longer summed time.
+- **Compact replay vs same-length snapshots.** Compact replay won every block. It saved 26.94–27.33% at five tokens and 28.81–29.19% at seven in the two slow repeats. Summed time over the other three rounds fell 10.72% and 16.06%, respectively.
 
-The smoke allocation `4067332` used 2,258 seconds on `nid007095`. The serial control `4067370` used 2,034 seconds on `nid006696`. Together the seven original four-GPU allocations used 18.23 GH200 GPU-hours. The smoke and both sets of full blocks use serving source `ec1d7dea61da1f9cca8d70611fa11916fa3941ca`. The first retry started on debug with a 90-minute budget. Clariden's job limit refused a second debug submission. The other four retries were submitted to normal.
+Promotion required winning both slow repeats, with mean percentage savings greater than the gap between repeats, and winning at least two of the other three rounds with lower total time. Both longer depths missed the first and replication requirements. [Timing contrasts by block](matrix.json)
 
-The serial control reproduced all 16 greedy continuations and their selected token log probabilities on repeat for plain and each speculative setting. Compact and snapshots agreed on 9/16 entire continuations at five drafts and 10/16 at seven. Every first split shared the same top-two token choices. This checks natural greedy continuations. Separate untimed job `4106225` will compare full-model next-token scores on 47 forced-prefix cases, including ten short terminal windows. The diagnostic source is `1c0dff469507f5a43f894eb51657640c3aea1b85`.
+## Admission and fixed output work
 
-Archive jobs `4067369` and `4067372` completed with checksums for every original GPU allocation. The original grading and reduction jobs `4067373` and `4067377` were canceled before starting.
+| Arm | Initially running / queued per GPU | Two repeats at 16 requests/GPU | Mean accepted draft tokens per proposal in natural groups |
+|---|---:|---:|---:|
+| Compact 3 | 64 / 0 | 3.675 s / 3.502 s | 1.561 |
+| Snapshots 5 | 37 / 27 | 3.983 s / 3.617 s | 1.953 |
+| Compact 5 | 64 / 0 | 3.691 s / 3.779 s | 1.945 |
+| Snapshots 7 | 27 / 37 | 4.007 s / 3.824 s | 2.124 |
+| Compact 7 | 64 / 0 | 3.938 s / 3.860 s | 2.119 |
 
-| Dec 4 processing | Slurm job | Role |
-|---|---:|---|
-| Matched runs archive | 4106158 | Archive all five retries after they finish |
-| Answer grading | 4106159 | Score the 6,400 responses after all five retries pass |
-| Smoke summary | 4106212 | Completed, with receipts in `smoke-report-20261204-v2` |
-| Timing and quality report | 4106211 | Reduce the timed groups once grading finishes |
-| Forced-prefix archive | 4106232 | Archive the full-target diagnostic after any terminal outcome |
-| Final report | 4106247 | Verify the archived diagnostic and score gates |
+Compact replay admitted 27 and 37 more requests per GPU at five and seven tokens under the controlled 64-per-GPU offer. On round 6 the last finisher queued for 199–242 s across the snapshot arms and had zero recorded scheduler queue time under compact replay. Across all blocks, the two snapshot arms recorded 464 and 392 request-preemption events. Each compact arm recorded zero. The identity of the last finisher varied across arms.
 
-The first CPU smoke reduction `4106181` failed because the inherited Python executable targeted ARM. The replacement uses the scorer's pinned x86 Python. The pending original report job `4106180` was canceled before starting. Raw prompts, answers, and token-logit traces stay in the protected Clariden campaign directory `chonk-v02-long-drafts-20261129`.
+Both longer compact drafts accepted more draft tokens per proposal and took longer in each fixed-work repeat at 16 requests per GPU. All 20 fixed-work cells at 1 or 16 requests per GPU produced 256 tokens per request at the intended admitted load without preemptions. Across the natural groups, compact five generated 0.43% fewer tokens than compact three and compact seven generated 1.46% more. These results combine the cost of longer verification and state recovery with sampled acceptance. They leave the individual kernel costs unmeasured. [Admission, fixed-work and scheduler counters](matrix.json)
 
-## First completed matched block
+## Answer reward
 
-Compact replay at three draft tokens finished the first slow group in **280.90 s**. Five tokens took 6.05% longer and seven took 11.23% longer. The frozen rule requires both slow-group repeats to beat three tokens, so neither longer draft can qualify as the default in this experiment. The remaining four blocks and answer grading will establish how timing and quality vary across the full workload. [Decision rules](../../../experiments/chonk-rollout/long-draft-protocol.md)
+The pinned training recipe uses Math-Verify and assigns zero credit at the output cap. Each arm generated 1,280 answers. Reward differences and 95% bootstrap intervals weight the 64 distinct prompts equally and keep both round 6 repeats in the same prompt cluster. The credit counts are raw totals across responses. [Grader recipe and postprocessing](../../../experiments/chonk-rollout/long-v028/postprocessing.md)
 
-| State | Draft tokens | Time for all 256 answers | Generated tokens | Answers at length limit |
-|---|---:|---:|---:|---:|
-| Compact | 3 | 280.90 s | 2,356,682 | 42 |
-| Snapshots | 5 | 409.92 s | 2,390,912 | 47 |
-| Compact | 5 | 297.90 s | 2,431,418 | 48 |
-| Snapshots | 7 | 441.26 s | 2,387,932 | 45 |
-| Compact | 7 | 312.44 s | 2,402,746 | 48 |
+| Compact replay comparison | Credit counts, compact / reference | Paired reward difference | 95% interval |
+|---|---:|---:|---:|
+| Five vs three compact tokens | 749 / 755 | −0.88 pp | −3.17 to +1.37 pp |
+| Seven vs three compact tokens | 720 / 755 | −2.78 pp | −5.32 to −0.24 pp |
+| Five vs five-token snapshots | 749 / 745 | +0.05 pp | −2.93 to +3.08 pp |
+| Seven vs seven-token snapshots | 720 / 741 | −1.71 pp | −4.93 to +1.42 pp |
 
-At the same draft length, compact replay reduced time versus snapshots by 27.33% at five and 29.19% at seven in this block. Each arm ran the same 16 prompts with 16 samples each. Measured time spans client barrier release through the last answer. CPU job `4108118` checked all 1,280 raw request records, reconciled completion times and token counts, and verified the common input and deployment settings. GPU job `4106104` occupied four GH200s for 56 min 52 s (3.79 GPU-hours). [Aggregate, run identity and checksums](round-6-r0.json) · [Rerun procedure](../../../experiments/chonk-rollout/long/README.md)
+Both longer depths missed the −3 pp minimum lower bound versus compact three. The same-length snapshot comparisons span zero. Output-cap rates were 15.00%, 15.94%, 14.92%, 14.84% and 15.78% for compact three, snapshots five, compact five, snapshots seven and compact seven, respectively. [Per-cell grade counts and paired intervals](matrix.json)
 
-The last finisher started streaming at 216.11 s with five-token snapshots and 231.94 s with seven-token snapshots, measured from each request's dispatch. The corresponding compact replay finishers started streaming at 1.75 s and 1.29 s. The identity of the last finisher can vary across deployments. Time to first token includes queueing and prefill.
+## Correctness
 
-Compact replay accepted an average of 1.56, 1.93 and 2.11 draft tokens per proposal at depths three, five and seven, respectively. At 16 requests per GPU, both longer depths took more time than depth three in each 256-token fixed-work repeat, with the intended load and zero preemptions. In the natural slow group, they also generated 3.17% and 1.95% more output tokens, respectively. These output length differences contribute to the measured group times. The fixed-work runs isolate the cost at a common load and output length.
+The trained-layer checks covered recurrent and convolution state across all 31 recurrent layers at widths six and eight. The untimed full-target diagnostic then measured next-token scores under exact serial matching histories across 47 forced-prefix cases, including ten short terminal windows. It compared scores at verification and after state commit with two plain serial replays per case and stage. All 94 plain-repeat comparisons met both tolerances. Of the 188 speculative-versus-plain comparisons, 74 exceeded at least one tolerance.
+
+| Arm | Speculative-vs-plain comparisons outside tolerance | Max absolute logit difference | Max RMS logit difference |
+|---|---:|---:|---:|
+| Compact 3 | 12 / 28 | 0.938 | 0.143 |
+| Snapshots 5 | 14 / 36 | 0.996 | 0.146 |
+| Compact 5 | 10 / 36 | 0.719 | 0.130 |
+| Snapshots 7 | 16 / 44 | 0.719 | 0.130 |
+| Compact 7 | 22 / 44 | 0.719 | 0.129 |
+
+The preregistered limits were 0.50 absolute and 0.10 RMS. Slurm job `4106225` exited with the failed check and the result was archived. The score differences occurred with both storage methods, including at the three-token speed reference. The diagnostic leaves their cause unresolved and the timing conclusion applies to the measured setup. [Diagnostic procedure](../../../experiments/chonk-rollout/long-v028/forced_prefix/README.md) · [Aggregate correctness receipt](matrix.json)
+
+## Compute and artifacts
+
+The campaign used **38.19 GH200 GPU-hours** across 13 allocations, including **17.69 GPU-hours** for the five matched blocks and **2.27 GPU-hours** for the forced-prefix check. Five original full-batch allocations were preempted after 15 of their 25 cells completed. Their complete and partial records were archived and the five matched blocks were rerun. The reported timing matrix uses the complete matched blocks. [Slurm accounting](accounting.psv)
+
+| Matched block | Preempted job | Completed job | Completed job node |
+|---|---:|---:|---|
+| Round 6, first | 4067337 | 4106104 | nid007649 |
+| Round 6, repeat | 4067333 | 4106112 | nid007237 |
+| Round 0 | 4067334 | 4106119 | nid006077 |
+| Round 2 | 4067336 | 4106122 | nid005425 |
+| Round 4 | 4067335 | 4106124 | nid006265 |
+
+The timed serving revision was `ec1d7dea61da1f9cca8d70611fa11916fa3941ca`. CPU jobs `4106159`, `4106158` and `4106232` graded the answers and archived the matched runs and diagnostic. Final reducer `4106247` checked the grade and diagnostic receipts and produced the final report under `chonk-v02-long-drafts-20261129/report-final-20261204` in the protected Clariden results archive. The archive holds raw requests, logs, images and overlay receipts, exact commands, model and corpus hashes, grading details and per-case token-logit traces. The shareable aggregate retains checksums, deployment order, timings and grade counts. [Archive manifest digests](archive-manifests.sha256) · [Independent first-block audit](round-6-r0.json) · [Postprocessing entry points](../../../experiments/chonk-rollout/long-v028/postprocessing.md)
