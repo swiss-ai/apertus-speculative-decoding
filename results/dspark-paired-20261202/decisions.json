@@ -1,0 +1,886 @@
+[
+  {
+    "size": "8b",
+    "matrix_complete": true,
+    "comparisons": [
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          2.4174213135458853,
+          2.443560489687132,
+          2.4496252505442127,
+          2.443634676300762,
+          2.4295974225179338
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 2.443560489687132,
+        "interval_95": [
+          2.4174213135458853,
+          2.4496252505442127
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.3313309760508827,
+            "p95_tpot_ratio": 0.22819329810106506
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.2058186505060822,
+            "p95_tpot_ratio": 0.23922362620842666
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.1080943146072322,
+            "p95_tpot_ratio": 0.4920560839882703
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0296525638711342,
+            "p95_tpot_ratio": 1.129505399028963
+          },
+          "summarization": {
+            "p95_ttft_ratio": 1.0128667440010046,
+            "p95_tpot_ratio": 0.8193402501522065
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.196242500334635,
+            "p95_tpot_ratio": 0.9352792664170687
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103829-think-off-k7', 'think-off', 'off', 1, 1, 7)",
+          "('4103830-think-off-k7', 'think-off', 'off', 2, 1, 7)",
+          "('4103831-think-off-k7', 'think-off', 'off', 3, 1, 7)",
+          "('4103833-think-off-k7', 'think-off', 'off', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          1.645877935153226,
+          1.6337097641284042,
+          1.6209429350699036,
+          1.6450426526748358,
+          1.6284552421181007
+        ],
+        "verdict": "inconclusive",
+        "reasons": [
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 1.6337097641284042,
+        "interval_95": [
+          1.6209429350699036,
+          1.645877935153226
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.1056232257103102,
+            "p95_tpot_ratio": 0.45457741264157164
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0457385636859302,
+            "p95_tpot_ratio": 0.4844904794176982
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.031044920005868,
+            "p95_tpot_ratio": 0.7242498974469459
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0152018130201426,
+            "p95_tpot_ratio": 1.1701141870483325
+          },
+          "summarization": {
+            "p95_ttft_ratio": 0.9956074807382767,
+            "p95_tpot_ratio": 0.8871328921782976
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.1123761393179974,
+            "p95_tpot_ratio": 1.017282872215121
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": []
+      },
+      {
+        "numerator": "think-on",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          2.4040183565077844,
+          2.4078465823115223,
+          2.41867865057536,
+          2.4196023364076797,
+          2.4195053321747344
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 2.41867865057536,
+        "interval_95": [
+          2.4040183565077844,
+          2.4196023364076797
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.2742549503970215,
+            "p95_tpot_ratio": 0.24337914201296793
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.2592247757249526,
+            "p95_tpot_ratio": 0.24097408475231408
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.0985217337171682,
+            "p95_tpot_ratio": 0.495072618536239
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.080102135882098,
+            "p95_tpot_ratio": 1.1164603212531221
+          },
+          "summarization": {
+            "p95_ttft_ratio": 0.9977464025500677,
+            "p95_tpot_ratio": 0.7808839192091512
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.2471952936324986,
+            "p95_tpot_ratio": 0.9240876348679351
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103829-think-on-k7', 'think-on', 'off', 1, 1, 7)",
+          "('4103830-think-on-k7', 'think-on', 'off', 2, 1, 7)",
+          "('4103831-think-on-k7', 'think-on', 'off', 3, 1, 7)",
+          "('4103833-think-on-k7', 'think-on', 'off', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-on",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          1.5944435279942422,
+          1.5965462909067631,
+          1.6287816676006412,
+          1.6294091661607608,
+          1.622257937221632
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 1.622257937221632,
+        "interval_95": [
+          1.5944435279942422,
+          1.6294091661607608
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.1594233930756201,
+            "p95_tpot_ratio": 0.46385700816090186
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0222767665272596,
+            "p95_tpot_ratio": 0.4786770653073222
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.0255799947613824,
+            "p95_tpot_ratio": 0.780760076538868
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0162842747005854,
+            "p95_tpot_ratio": 1.1218465934329533
+          },
+          "summarization": {
+            "p95_ttft_ratio": 0.9662903088279661,
+            "p95_tpot_ratio": 0.9101392965770058
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.0681506628745503,
+            "p95_tpot_ratio": 1.0055624189536518
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103831-think-on-k3', 'think-on', 'off', 3, 1, 3)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          2.602018281776383,
+          2.594586626479016,
+          2.5933472307875576,
+          2.59611398001103,
+          2.6101531507276654
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 2.59611398001103,
+        "interval_95": [
+          2.5933472307875576,
+          2.6101531507276654
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.2442291045638247,
+            "p95_tpot_ratio": 0.31849425804540105
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.2042582888621483,
+            "p95_tpot_ratio": 0.3848971637696015
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.0990454020616973,
+            "p95_tpot_ratio": 0.4501493750143174
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.045994215880476,
+            "p95_tpot_ratio": 1.0794881413884467
+          },
+          "summarization": {
+            "p95_ttft_ratio": 1.0019271101238192,
+            "p95_tpot_ratio": 0.5193719548940927
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.1888909240725576,
+            "p95_tpot_ratio": 0.6806414399099046
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103830-think-off-k7', 'think-off', 'on', 2, 1, 7)",
+          "('4103831-think-off-k7', 'think-off', 'on', 3, 1, 7)",
+          "('4103833-think-off-k7', 'think-off', 'on', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          1.9664176390884374,
+          1.9200424054920409,
+          2.0271513708029305,
+          1.935460431670005,
+          1.898062552443842
+        ],
+        "verdict": "inconclusive",
+        "reasons": [
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 1.935460431670005,
+        "interval_95": [
+          1.898062552443842,
+          2.0271513708029305
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.046203990794461,
+            "p95_tpot_ratio": 0.4800730699160587
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0352846526086754,
+            "p95_tpot_ratio": 0.5677142583954996
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.0394868957204548,
+            "p95_tpot_ratio": 0.5885376734811625
+          },
+          "chat": {
+            "p95_ttft_ratio": 0.9992378199568048,
+            "p95_tpot_ratio": 1.2565672272551416
+          },
+          "summarization": {
+            "p95_ttft_ratio": 0.9980290666739441,
+            "p95_tpot_ratio": 0.7161613138114389
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.0028285301595266,
+            "p95_tpot_ratio": 0.8205395815790948
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": []
+      },
+      {
+        "numerator": "think-on",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          3.1902100155131605,
+          3.1550375451576107,
+          3.169330711318728,
+          3.260173026568455,
+          3.165722062583439
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 3.169330711318728,
+        "interval_95": [
+          3.1550375451576107,
+          3.260173026568455
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.2621344401398369,
+            "p95_tpot_ratio": 0.2334571962599384
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.221451659607249,
+            "p95_tpot_ratio": 0.2964254261760127
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.118759488304722,
+            "p95_tpot_ratio": 0.4163827600611733
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0455669454601852,
+            "p95_tpot_ratio": 1.0314395178876012
+          },
+          "summarization": {
+            "p95_ttft_ratio": 1.0325998059084598,
+            "p95_tpot_ratio": 0.45112515254318397
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.2144502101449388,
+            "p95_tpot_ratio": 0.6059499756572653
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103830-think-on-k7', 'think-on', 'on', 2, 1, 7)",
+          "('4103831-think-on-k7', 'think-on', 'on', 3, 1, 7)",
+          "('4103833-think-on-k7', 'think-on', 'on', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-on",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          2.4391759114854423,
+          2.2837969813545183,
+          2.3784111874171168,
+          2.3694341129333587,
+          2.312174130781327
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 2.3694341129333587,
+        "interval_95": [
+          2.2837969813545183,
+          2.4391759114854423
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.067012493549723,
+            "p95_tpot_ratio": 0.3657085611557157
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0202865105551868,
+            "p95_tpot_ratio": 0.4473689773618562
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.0415848519733641,
+            "p95_tpot_ratio": 0.5828471353743314
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0222459588505415,
+            "p95_tpot_ratio": 1.6010020479598877
+          },
+          "summarization": {
+            "p95_ttft_ratio": 0.9572980549667124,
+            "p95_tpot_ratio": 0.7462953895225912
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.0677199818028427,
+            "p95_tpot_ratio": 0.8479205137055529
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103830-think-on-k7', 'think-on', 'on', 2, 1, 7)",
+          "('4103831-think-on-k7', 'think-on', 'on', 3, 1, 7)",
+          "('4103833-think-on-k7', 'think-on', 'on', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "think-on",
+        "mode": "off",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.1,
+        "effects": [
+          1.0055752307389079,
+          1.0148323018742018,
+          1.012794837363571,
+          1.0099323510857416,
+          1.0041711378805387
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "throughput threshold or interval criterion unmet"
+        ],
+        "median": 1.0099323510857416,
+        "interval_95": [
+          1.0041711378805387,
+          1.0148323018742018
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.0210294160178874,
+            "p95_tpot_ratio": 0.9313223560664243
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 0.9981630614353527,
+            "p95_tpot_ratio": 0.9730524596651592
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 0.9969207189621171,
+            "p95_tpot_ratio": 0.9200552468936957
+          },
+          "chat": {
+            "p95_ttft_ratio": 1.0009756142137378,
+            "p95_tpot_ratio": 1.0101602177760445
+          },
+          "summarization": {
+            "p95_ttft_ratio": 1.0021441603031491,
+            "p95_tpot_ratio": 1.047242446882831
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 0.9872788088502215,
+            "p95_tpot_ratio": 1.0121110067128352
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103829-think-off-k7', 'think-off', 'off', 1, 1, 7)",
+          "('4103829-think-on-k7', 'think-on', 'off', 1, 1, 7)",
+          "('4103830-think-off-k7', 'think-off', 'off', 2, 1, 7)",
+          "('4103830-think-on-k7', 'think-on', 'off', 2, 1, 7)",
+          "('4103831-think-off-k7', 'think-off', 'off', 3, 1, 7)",
+          "('4103831-think-on-k7', 'think-on', 'off', 3, 1, 7)",
+          "('4103833-think-off-k7', 'think-off', 'off', 5, 1, 7)",
+          "('4103833-think-on-k7', 'think-on', 'off', 5, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "think-on",
+        "mode": "off",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval",
+          "multi-turn",
+          "chat",
+          "summarization",
+          "lang-deu"
+        ],
+        "throughput_threshold": 1.1,
+        "effects": [
+          1.0322585317422228,
+          1.023277416654505,
+          0.9951873644659294,
+          1.0095945738116294,
+          1.0038201723377496
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "throughput threshold or interval criterion unmet"
+        ],
+        "median": 1.0095945738116294,
+        "interval_95": [
+          0.9951873644659293,
+          1.0322585317422228
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 0.9239137131053728,
+            "p95_tpot_ratio": 0.9803180612448522
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0217238866911065,
+            "p95_tpot_ratio": 1.0128319576634088
+          },
+          "multi-turn": {
+            "p95_ttft_ratio": 1.005328619193432,
+            "p95_tpot_ratio": 0.9288833489144152
+          },
+          "chat": {
+            "p95_ttft_ratio": 0.9974014238265269,
+            "p95_tpot_ratio": 1.0463761836245797
+          },
+          "summarization": {
+            "p95_ttft_ratio": 1.021349997157584,
+            "p95_tpot_ratio": 0.98274908373148
+          },
+          "lang-deu": {
+            "p95_ttft_ratio": 1.0243562595404716,
+            "p95_tpot_ratio": 1.015275151456446
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('4103831-think-on-k3', 'think-on', 'off', 3, 1, 3)"
+        ]
+      }
+    ],
+    "specialist_at_c32": "blocked by greedy correctness"
+  },
+  {
+    "size": "70b",
+    "matrix_complete": true,
+    "comparisons": [
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          5.052582239056376,
+          5.029565654098888,
+          5.20558298667954,
+          5.146292168945074,
+          5.003381980455026
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "p95 latency exceeds 1.10\u00d7 comparator on at least one slice"
+        ],
+        "median": 5.052582239056376,
+        "interval_95": [
+          5.003381980455026,
+          5.20558298667954
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.1381679335619053,
+            "p95_tpot_ratio": 0.21805505285098975
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0859528273771661,
+            "p95_tpot_ratio": 0.21545397498163424
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('paired70b-4103992-think-off-k7', 'think-off', 'off', 3, 1, 7)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "off",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval"
+        ],
+        "throughput_threshold": 1.0,
+        "effects": [
+          2.429136491173683,
+          2.7236448200847625,
+          2.4668058928811725,
+          2.670926247793173,
+          2.560399686359753
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness"
+        ],
+        "median": 2.560399686359753,
+        "interval_95": [
+          2.429136491173683,
+          2.7236448200847625
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.0253017515251381,
+            "p95_tpot_ratio": 0.4181936542082983
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0054366803936192,
+            "p95_tpot_ratio": 0.48163867426820367
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('paired70b-4103994-think-off-k3', 'think-off', 'off', 5, 1, 3)"
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 1,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval"
+        ],
+        "throughput_threshold": 1.1,
+        "effects": [
+          4.803350855878955,
+          4.752262366314054,
+          4.711224943291164,
+          4.769336989978756,
+          4.808179242192219
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness",
+          "sampled accuracy or completion fell by five percentage points"
+        ],
+        "median": 4.769336989978756,
+        "interval_95": [
+          4.711224943291164,
+          4.808179242192219
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.071642571410783,
+            "p95_tpot_ratio": 0.256453751202898
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.0927407530769002,
+            "p95_tpot_ratio": 0.20633327956596872
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('paired70b-4103993-think-off-k7', 'think-off', 'on', 4, 1, 7)"
+        ],
+        "sampled_quality": [
+          {
+            "slice": "math-gsm8k",
+            "seed": 11,
+            "completion_rate": 0.0,
+            "gsm8k_accuracy": 0.0
+          },
+          {
+            "slice": "math-gsm8k",
+            "seed": 29,
+            "completion_rate": -0.04166666666666663,
+            "gsm8k_accuracy": -0.08333333333333326
+          },
+          {
+            "slice": "math-gsm8k",
+            "seed": 47,
+            "completion_rate": 0.0,
+            "gsm8k_accuracy": 0.0
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 11,
+            "completion_rate": 0.0
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 29,
+            "completion_rate": 0.0
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 47,
+            "completion_rate": 0.0
+          }
+        ]
+      },
+      {
+        "numerator": "think-off",
+        "denominator": "plain",
+        "mode": "on",
+        "concurrency": 32,
+        "slices": [
+          "math-gsm8k",
+          "probe-humaneval"
+        ],
+        "throughput_threshold": 1.1,
+        "effects": [
+          2.341963576164107,
+          2.3801849626227325,
+          2.2892175087425732,
+          2.341044694502395,
+          2.382803938789307
+        ],
+        "verdict": "blocked by greedy correctness",
+        "reasons": [
+          "failed calibrated greedy correctness"
+        ],
+        "median": 2.341963576164107,
+        "interval_95": [
+          2.2892175087425732,
+          2.382803938789307
+        ],
+        "median_p95_ratios_by_slice": {
+          "math-gsm8k": {
+            "p95_ttft_ratio": 1.0267295425723078,
+            "p95_tpot_ratio": 0.42588705463720933
+          },
+          "probe-humaneval": {
+            "p95_ttft_ratio": 1.082052536296376,
+            "p95_tpot_ratio": 0.5215076589222635
+          }
+        },
+        "missing_correctness": [],
+        "failed_correctness": [
+          "('paired70b-4103990-think-off-k3', 'think-off', 'on', 1, 1, 3)",
+          "('paired70b-4103992-think-off-k3', 'think-off', 'on', 3, 1, 3)"
+        ],
+        "sampled_quality": [
+          {
+            "slice": "math-gsm8k",
+            "seed": 11,
+            "completion_rate": 0.02777777777777779,
+            "gsm8k_accuracy": 0.04166666666666674
+          },
+          {
+            "slice": "math-gsm8k",
+            "seed": 29,
+            "completion_rate": -0.02777777777777779,
+            "gsm8k_accuracy": -0.02777777777777779
+          },
+          {
+            "slice": "math-gsm8k",
+            "seed": 47,
+            "completion_rate": 0.0,
+            "gsm8k_accuracy": -0.01388888888888884
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 11,
+            "completion_rate": 0.0
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 29,
+            "completion_rate": 0.0
+          },
+          {
+            "slice": "probe-humaneval",
+            "seed": 47,
+            "completion_rate": 0.0
+          }
+        ]
+      }
+    ],
+    "specialist_at_c32": null
+  }
+]
