@@ -1,6 +1,6 @@
 # Chonk v0.2 compact replay at three, five and seven draft tokens
 
-**Keep compact replay at three draft tokens as the speed reference.** It finished first in all five matched blocks. Five- and seven-token compact replay saved 18.72% and 22.29% of total elapsed time versus same-length snapshots, respectively, but both missed the speed and answer-reward requirements for replacing three tokens. The full-model forced-prefix score check exceeded tolerance in every speculative arm, including the three-token reference. [Frozen experiment protocol](../../../experiments/chonk-rollout/long-draft-protocol.md)
+**Keep compact replay at three draft tokens as the speed reference.** It finished first in all five matched blocks. Five- and seven-token compact replay saved 18.72% and 22.29% of total elapsed time versus same-length snapshots, respectively. Both longer depths missed the speed and answer-reward requirements for replacing three tokens. The full-model forced-prefix score check exceeded tolerance in every speculative arm, including the three-token reference. [Frozen experiment protocol](../../../experiments/chonk-rollout/long-draft-protocol.md)
 
 ![Completion times for all five matched blocks, initial per-GPU admission, and paired answer-reward intervals](timing-admission-quality.png)
 
