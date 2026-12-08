@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import time
@@ -251,16 +252,28 @@ class Driver:
         }
         if unresolved:
             ids = ",".join(sorted({job for job, _ in unresolved}))
-            rows = command(["sacct", "-nPX", "-j", ids, "-o", "JobID,State%32,Comment%80"])
+            rows = command(
+                ["sacct", "-nPX", "-j", ids, "-o", "JobID,State%32,Comment%80,SubmitLine%8000"]
+            )
             for line in rows.splitlines():
-                ident, state, tag = line.strip().rstrip("|").split("|")
+                fields = line.split("|", 3)
+                if len(fields) != 4:
+                    continue
+                ident, state, tag, submission = (field.strip() for field in fields)
                 job, _, ix = ident.partition("_")
-                if (
-                    ix.isdigit()
-                    and job in issued
-                    and tag == issued[job][0]
-                    and state.split()[0] in TERMINAL
-                ):
+                if not ix.isdigit() or (job, int(ix)) not in unresolved:
+                    continue
+                if state.split(" ", 1)[0] not in TERMINAL:
+                    continue
+                expected_tag = issued[job][0]
+                if not tag:
+                    # Slurm can retain SubmitLine after dropping the job comment.
+                    try:
+                        if "--comment=" + expected_tag in shlex.split(submission):
+                            tag = expected_tag
+                    except ValueError:
+                        continue
+                if tag == expected_tag:
                     unresolved.discard((job, int(ix)))
         reserved = active | {idx for _, idx in unresolved}
         return [idx for idx in missing if idx not in reserved]

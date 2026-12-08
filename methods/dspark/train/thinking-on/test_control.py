@@ -91,7 +91,7 @@ class ControlTest(unittest.TestCase):
             driver = Driver(SimpleNamespace(campaign=Path(temp), role="clariden"))
             driver.history.update(
                 {
-                    "parts:1,2,3,4,6": [{"id": "4108136", "tag": "original"}],
+                    "parts:1,2,3,4,6,7,8,9": [{"id": "4108136", "tag": "original"}],
                     "parts:3,4": [{"id": "5000", "tag": "supplemental"}],
                 }
             )
@@ -105,12 +105,15 @@ class ControlTest(unittest.TestCase):
                     self.assertIn("--array", argv)
                     return "4108136|1|PENDING|original\n5000|3|CONFIGURING|supplemental\n"
                 return (
-                    "4108136_2|FAILED|original\n4108136_4|TIMEOUT|original\n"
-                    "5000_4|UNKNOWN|supplemental\n4108136_6|FAILED|wrong-tag\n"
+                    "4108136_2|FAILED|original|\n4108136_4|TIMEOUT|original|\n"
+                    "5000_4|UNKNOWN|supplemental|\n"
+                    "4108136_6|FAILED|wrong-tag|sbatch --comment=original\n"
+                    "4108136_7|NODE_FAIL||sbatch --comment=original --array=0-255%8 run.sh\n"
+                    "4108136_8|NODE_FAIL||\n4108136_9|NODE_FAIL|\n"
                 )
 
             with patch("control.command", side_effect=query):
-                self.assertEqual(driver.generation_candidates([1, 2, 3, 4, 5, 6]), [2, 5])
+                self.assertEqual(driver.generation_candidates(list(range(1, 10))), [2, 5, 7])
             self.assertEqual([c[0] for c in calls], ["squeue", "sacct"])
 
     def test_slurm_only_explicit_terminal_states_can_release_or_retry(self):
