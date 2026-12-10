@@ -18,5 +18,66 @@
       "4151778": "The offline package list omitted Jinja2, which the pinned tokenizer needs to render the chat template.",
       "4151785": "The validation expected unpadded source row indexes. The archived HumanEval row IDs are padded to at least two digits."
     }
+  },
+  "fresh_capture_protocol": {
+    "cluster": "Beverin",
+    "partition": "mi300",
+    "gpu_architecture": "gfx942",
+    "reference_vllm": "0.26.0+apertus1p5.rocm",
+    "reference_settings": {
+      "temperature": 0.0,
+      "max_new_tokens": 512,
+      "tensor_parallel_size": 1,
+      "max_active_requests": 1,
+      "prefix_caching": false,
+      "enable_thinking": false,
+      "stop": "natural target EOS"
+    },
+    "capture_runtime": {
+      "torch": "2.11.0+gitd0c8b1f",
+      "hip": "7.2.53211",
+      "transformers": "4.57.3",
+      "dtype": "bfloat16"
+    },
+    "container_sha256": "6dd67fb56d2f27aea7abd6d96b6df1ea95a6f74031829f530866a8131a4e7ab3",
+    "archive_projection_manifest": "dscale-reproduction-dec04/runs/797744/archive-files.sha256"
+  },
+  "fresh_capture_attempts": {
+    "799059": {
+      "state": "TIMEOUT",
+      "allocated_gpu_seconds": 14440,
+      "source_revision": "d5b2155b63cb9d6cab4c8eda886d052c78b56337",
+      "source_archive_sha256": "b79a4e5734cc87f50f245b80acb3950703aa01d4855d70388d2ef23e96d9378c",
+      "protected_run": "runs/799059",
+      "archive_job_id": "4152134",
+      "archive_manifest_sha256": "da049121fcfd7d0e3073cdd1ff0c343b3fd9c7c2368d2e618ac482ae97245c51",
+      "sealed_recovery_manifest_sha256": "1f744f6e5a7a58d91b80437fdbd3a48fbb404255cd75bf2e5f989b4a0a815d91",
+      "development_reference_prompts": 128,
+      "development_trace_files": {
+        "4b": {
+          "math-gsm8k": 30,
+          "probe-humaneval": 20
+        },
+        "8b": {
+          "math-gsm8k": 32,
+          "probe-humaneval": 21
+        }
+      }
+    },
+    "799341": {
+      "state": "CANCELLED",
+      "allocated_gpu_seconds": 0,
+      "source_revision": "74cd71e8aa1f997f0fa26514fa1c982aa312cd6c",
+      "reason": "Held and canceled before allocation after correcting scalar serialization and version validation."
+    },
+    "799345": {
+      "state": "FAILED",
+      "allocated_gpu_seconds": 884,
+      "source_revision": "ade648be918ceda11957d1a391646ba1bbe12551",
+      "source_archive_sha256": "8fe0a132dee17e3aed10f1cb03b043e12d447633e6cf51359b663827a1c6e836",
+      "protected_run": "runs/799345",
+      "archive_manifest_sha256": "31a299f68828ace916b436fd6ef4e9592464e074e4673ac48f04c5baf618b8b1",
+      "reason": "The container mount rejected copying the reference files with source permission metadata."
+    }
   }
 }
