@@ -25,6 +25,12 @@ def load_profile(path, candidate):
     controls = {}
     policies = {POLICY_DCUT, POLICY_UNIFORM, candidate}
     files = [row for row in jsonl(path) if row["policy"] in policies]
+
+    def completions(row):
+        tokens = row.get("visible_token_sha256", row["token_sha256"])
+        reasons = row.get("finish_reasons", [None] * len(tokens))
+        return list(zip(tokens, reasons, strict=True))
+
     for row in files:
         k = row["workload"], row["live"], row["width"]
         if row["executed_target_tokens"] != row["live"] * row["width"] or row["steps"] < 1:
@@ -34,7 +40,7 @@ def load_profile(path, candidate):
             key = row["workload"], row["live"], row["repeat"]
             if key in controls:
                 raise ValueError(f"duplicate width-one control: {key}")
-            controls[key] = row["token_sha256"]
+            controls[key] = completions(row)
     expected = {
         (workload, live, width, policy)
         for workload in WORKLOADS
@@ -47,7 +53,8 @@ def load_profile(path, candidate):
     mismatch = Counter()
     for row in files:
         match = controls[row["workload"], row["live"], row["repeat"]]
-        misses = sum(a != b for a, b in zip(row["token_sha256"], match, strict=True))
+        observed = completions(row)
+        misses = sum(a != b for a, b in zip(observed, match, strict=True))
         if misses:
             mismatch[row["policy"]] += misses
     shape_ok = any(row["policy"] == POLICY_DCUT and row["ragged_steps"] for row in files)
@@ -154,7 +161,7 @@ def confirm(args):
         for value in estimates.values()
         for key in ("gain_over_tuned_dcut", "gain_over_best_fixed")
     )
-    pass_greedy = checks["greedy_exact"] and not mismatches
+    pass_greedy = checks.get("natural_stop_exact", checks["greedy_exact"]) and not mismatches
     pass_shape = checks["ragged_forward"] and shape_ok
     eligible = pass_greedy and pass_shape
     return {

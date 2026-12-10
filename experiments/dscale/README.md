@@ -55,8 +55,9 @@ The `profile` mode takes the frozen development prompt directory, final fit
 directory, and a JSON map of target to selected predictor. It retains the first
 eight prompts in each workload's frozen order and profiles every combination of
 active count and width using the corresponding prefix of that set. The two
-shuffled passes each measure up to the first 64 generated tokens, with EOS
-ignored to maintain a steady cohort. Each cell requires matching scheduled and
+shuffled passes each measure up to the first 64 generated tokens. The final
+profile honors natural stopping. The archived-controller diagnostic uses a
+forced horizon to keep the cohort active. Each cell requires matching scheduled and
 executed target counts. The complete engine-step time spans scheduling, model
 execution, sampling and the controller update. The raw phase events also record
 proposal, features, prediction, allocation, input and attention packing, target
@@ -74,7 +75,9 @@ confirmation cohorts. It takes the lower gain across all and reference-stable
 rows against the stronger of the two baselines. Progress uses committed tokens
 including the anchor and elapsed time includes the controller overhead. A
 corrected gain strictly above five percent plus the greedy and actual-shape
-checks is required to launch `trial` mode.
+checks is required to launch `trial` mode. The greedy check compares output
+through the first stop token, including equal termination. The forced-horizon
+probe retains full-sequence agreement as a separate diagnostic.
 
 The live trial runs all six arm orders on separate engine starts in one GPU
 allocation. It refills eight request slots as completions arrive and drives

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from budget_sweep import DEPTH, WIDTH, ranked_prefixes
-from engine_probe import digest, initialize_engine
+from engine_probe import digest, eos_token_ids, initialize_engine, visible_tokens
 
 WORKLOADS = ("math-gsm8k", "probe-humaneval")
 DCUT_WIDTHS = (4, 8, 12, 16)
@@ -173,7 +173,10 @@ def profile(args):
         policy_names += (args.candidate,)
         controllers[args.candidate] = PrefixController(args.candidate, args.fit, args.projections)
     prompts = {workload: args.development / f"{workload}.jsonl" for workload in WORKLOADS}
-    params = SamplingParams(temperature=0, seed=0, max_tokens=args.tokens, ignore_eos=True)
+    params = SamplingParams(
+        temperature=0, seed=0, max_tokens=args.tokens, ignore_eos=not args.natural_eos
+    )
+    eos = eos_token_ids(args.target, engine.get_tokenizer())
     settings = [
         (workload, live, width, policy)
         for workload in WORKLOADS
@@ -204,7 +207,8 @@ def profile(args):
         "candidate": args.candidate,
         "archived_smoke": args.archived_smoke,
         "profile_tokens": args.tokens,
-        "ignore_eos": True,
+        "ignore_eos": not args.natural_eos,
+        "eos_token_ids": eos,
         "enforce_eager": True,
         "max_model_len": 2048,
         "repetitions": args.repeats,
@@ -236,11 +240,14 @@ def profile(args):
                     workload=workload, live=live, width=width, policy=policy, repeat=repeat
                 )
                 matched = cost_cell(rows, live, width)
+                generated = [list(output.outputs[0].token_ids) for output in outputs]
                 measurement = {
                     **identity,
                     **matched,
                     "prompt_sha256": [digest(row) for row in ids[workload][:live]],
-                    "token_sha256": [digest(list(x.outputs[0].token_ids)) for x in outputs],
+                    "token_sha256": [digest(row) for row in generated],
+                    "visible_token_sha256": [digest(visible_tokens(row, eos)) for row in generated],
+                    "finish_reasons": [output.outputs[0].finish_reason for output in outputs],
                 }
                 raw.write(json.dumps({**identity, "steps": rows}, allow_nan=False) + "\n")
                 costs.write(json.dumps(measurement, allow_nan=False) + "\n")
@@ -258,6 +265,7 @@ def main():
     parser.add_argument("--fit", type=Path)
     parser.add_argument("--projections", type=Path)
     parser.add_argument("--archived-smoke", action="store_true")
+    parser.add_argument("--natural-eos", action="store_true")
     parser.add_argument("--tokens", type=int, default=64)
     parser.add_argument("--repeats", type=int, default=2)
     args = parser.parse_args()

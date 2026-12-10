@@ -5,6 +5,8 @@ import json
 from itertools import zip_longest
 from pathlib import Path
 
+from engine_probe import digest, visible_tokens
+
 
 def first_mismatch(left, right):
     """Use one-based output token positions so the first generated token is one."""
@@ -29,6 +31,14 @@ def token_comparison(plain, ragged, full, eos):
     ]
 
 
+def natural_hashes(row, eos):
+    if "visible_token_sha256" in row:
+        return row["visible_token_sha256"]
+    if "token_ids" in row:
+        return [digest(visible_tokens(tokens, eos)) for tokens in row["token_ids"]]
+    return None
+
+
 def summarize(run):
     result = {}
     for target in ("4b", "8b"):
@@ -45,6 +55,9 @@ def summarize(run):
             raise ValueError(f"probe arms used different allocated GPUs for {target}")
         reference = plain["measurements"][0]
         summary = {}
+        natural = {}
+        eos = plain.get("eos_token_ids", [])
+        expected_natural = natural_hashes(reference, eos)
         for arm in spec["measurements"]:
             width = arm["width"]
             matches = sum(
@@ -65,6 +78,11 @@ def summarize(run):
                 "prompt_count": len(arm["token_counts"]),
                 "ragged_steps": sum(len(set(row["scheduled"])) > 1 for row in full),
             }
+            arm_natural = natural_hashes(arm, eos)
+            if expected_natural is not None and arm_natural is not None:
+                natural[width] = sum(
+                    a == b for a, b in zip(expected_natural, arm_natural, strict=True)
+                )
         if summary.keys() != {1, 8, 16}:
             raise ValueError(f"the probe omitted a planned width for {target}")
         result[target] = {
@@ -76,6 +94,11 @@ def summarize(run):
             "gpu": spec["gpu"],
             "widths": summary,
         }
+        if natural.keys() == summary.keys():
+            result[target]["natural_stop_matching_prompts"] = natural
+            result[target]["natural_stop_exact"] = all(
+                matches == summary[width]["prompt_count"] for width, matches in natural.items()
+            )
         measures = {row["width"]: row for row in spec["measurements"]}
         ragged, full = measures[8], measures[16]
         result[target]["ragged_vs_full_matching_prompts"] = sum(
