@@ -29,18 +29,18 @@ class ServingGateTests(unittest.TestCase):
         result = projected_rate(cohorts, profile, "dcut", None)
         self.assertEqual(result["width_counts"], {4: 1})
         self.assertEqual(result["committed"], 11)
-        self.assertEqual(result["useful_tokens_per_second"], 2750)
+        self.assertEqual(result["projected_committed_tokens_per_second"], 2750)
 
     def test_replay_correction_can_only_lower_the_candidate_gain(self):
         key = "math-gsm8k", 2, 4, "uniform"
         cohorts = [(key[0], {"live": 2, "accepted": {"uniform": list(range(16))}})]
         profile = {key: 10}
         result = projected_rate(cohorts, profile, "uniform", 4, realization={key: 0.8})
-        self.assertEqual(result["useful_tokens_per_second"], 400)
+        self.assertEqual(result["projected_committed_tokens_per_second"], 400)
         result = projected_rate(cohorts, profile, "uniform", 4, realization={key: 0.8}, upper=True)
-        self.assertEqual(result["useful_tokens_per_second"], 500)
+        self.assertEqual(result["projected_committed_tokens_per_second"], 500)
         result = projected_rate(cohorts, profile, "uniform", 4, realization={})
-        self.assertIsNone(result["useful_tokens_per_second"])
+        self.assertIsNone(result["projected_committed_tokens_per_second"])
         self.assertEqual(result["missing_replay_cells"], [key])
 
     def test_profile_rejects_padded_and_downsized_draft_passes(self):

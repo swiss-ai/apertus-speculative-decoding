@@ -125,12 +125,14 @@ def projected_rate(cohorts, profile, policy, width, *, realization=None, upper=F
         committed += progress
         time_ms += profile[key]
         widths[selected] += 1
+    rate = 1000 * committed / time_ms if not missing else None
     return {
         "committed": committed if not missing else None,
         "step_ms": time_ms,
-        "useful_tokens_per_second": 1000 * committed / time_ms if not missing else None,
+        "projected_committed_tokens_per_second": rate,
         "width_counts": dict(widths),
         "missing_replay_cells": sorted(missing),
+        "missing_replay_cell_count": len(missing),
     }
 
 
@@ -147,7 +149,7 @@ def evaluate(cohorts, costs, candidate, width, fixed, *, realization=None):
 
 
 def gains(rates):
-    speeds = {key: value["useful_tokens_per_second"] for key, value in rates.items()}
+    speeds = {key: value["projected_committed_tokens_per_second"] for key, value in rates.items()}
     return {
         f"gain_over_{baseline}": speeds["candidate"] / speeds[baseline] - 1
         if speeds["candidate"] is not None and speeds[baseline] is not None
@@ -167,7 +169,7 @@ def select(args):
         return max(
             range(1, WIDTH + 1),
             key=lambda w: projected_rate(cohorts, costs, width_policy, w)[
-                "useful_tokens_per_second"
+                "projected_committed_tokens_per_second"
             ],
         )
 
@@ -239,6 +241,15 @@ def confirm(args):
     eligible = pass_greedy and pass_shape and gain is not None
     instrumented = receipt["phase_instrumentation"]
     needs_wall_only = eligible and instrumented and gain > CORRECTED_GAIN_THRESHOLD
+    blockers = []
+    if not pass_greedy:
+        blockers.append("greedy_output_or_termination_difference")
+    if not pass_shape:
+        blockers.append("ragged_execution_unverified")
+    if gain is None:
+        blockers.append("missing_matched_development_replay_factors")
+    if needs_wall_only:
+        blockers.append("uninstrumented_wall_timing_required")
     return {
         "frozen_settings_sha256": sha256(args.settings),
         "profile_sha256": sha256(args.profile),
@@ -253,6 +264,7 @@ def confirm(args):
         "pass_shape": pass_shape,
         "pass_replay_correction": gain is not None,
         "phase_instrumentation": instrumented,
+        "trial_blockers": blockers,
         "advance_to_c8_trial": gain > CORRECTED_GAIN_THRESHOLD
         if eligible and not needs_wall_only
         else None,

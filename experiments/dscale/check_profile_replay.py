@@ -151,6 +151,13 @@ def measure(args):
         actual = row["committed_per_request_step"]
         replay = int(progress[row["policy"]][row["width"] - 1]) / steps if steps else None
         admission_matches = list(keys) == sorted(keys)
+        reasons = []
+        if exact != len(keys):
+            reasons.append("capped_greedy_or_termination_difference")
+        if not admission_matches:
+            reasons.append("admission_order_difference")
+        if replay is None:
+            reasons.append("no_complete_live_replay_cohort")
         records.append(
             {
                 **{key: row[key] for key in ("workload", "live", "policy", "width", "repeat")},
@@ -161,9 +168,8 @@ def measure(args):
                 "replay_request_steps": steps,
                 "observed_committed_per_request_step": actual,
                 "replay_committed_per_request_step": replay,
-                "observed_over_replay": actual / replay
-                if replay is not None and admission_matches and exact == len(keys)
-                else None,
+                "missing_factor_reasons": reasons,
+                "observed_over_replay": actual / replay if not reasons else None,
             }
         )
     return {
