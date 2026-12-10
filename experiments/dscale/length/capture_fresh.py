@@ -165,8 +165,8 @@ def main():
                 "eligible": bool(len(trace["labels"])),
                 "eligible_steps": len(trace["labels"]),
                 "stable_steps": int(trace["hf_stable"].sum()),
-                "generated_tokens": trace["target_compared"],
-                "teacher_agree_tokens": trace["target_agree"],
+                "generated_tokens": int(trace["target_compared"]),
+                "teacher_agree_tokens": int(trace["target_agree"]),
             }
         )
     write_jsonl(args.output / "eligibility.jsonl", eligibility)
