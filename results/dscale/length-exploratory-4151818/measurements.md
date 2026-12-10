@@ -100,4 +100,3 @@ Gain compares committed tokens per request-step, including the anchor, with D-cu
 | 8B | reference_stable | GSM8K | 16 | -0.09 to 0.16 |
 | 8B | reference_stable | HumanEval | 16 | -0.25 to 0.08 |
 | 8B | reference_stable | Pooled | 32 | -0.08 to 0.10 |
-
