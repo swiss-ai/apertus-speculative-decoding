@@ -66,9 +66,12 @@ done
 
 if [[ -n $prior ]]; then
     test "$prior" != "$out"
-    for file in frozen-inputs.sha256 frozen-split.json heads.sha256 projections.sha256         4b-target.sha256 8b-target.sha256 image.sha256 gpus.txt vllm-version.txt         capture-overlay-packages.txt; do
+    for file in frozen-inputs.sha256 frozen-split.json heads.sha256 projections.sha256 \
+        4b-target.sha256 8b-target.sha256 image.sha256 gpus.txt \
+        generation-packages.txt capture-overlay-packages.txt; do
         cmp "$prior/$file" "$out/$file"
     done
+    test "$(tail -n 1 "$prior/vllm-version.txt")" = "$(tail -n 1 "$out/vllm-version.txt")"
     (cd "$prior" && find development -type f \
         \( -name 'trace-*.npz' -o -name '*-reference.json' \) -print0 \
         | sort -z | xargs -0 sha256sum > "$out/reused-results.partial")
