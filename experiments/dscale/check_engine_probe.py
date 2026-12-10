@@ -6,6 +6,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from engine_probe import digest, visible_tokens
+from profile_audit import runtime_record
 
 
 def first_mismatch(left, right):
@@ -53,6 +54,8 @@ def summarize(run):
             raise ValueError(f"plain and speculative probe identities differ for {target}")
         if plain.get("step_gpu_ids") != spec.get("step_gpu_ids"):
             raise ValueError(f"probe arms used different allocated GPUs for {target}")
+        if plain.get("gpu_uuid") != spec.get("gpu_uuid"):
+            raise ValueError(f"probe arms used different physical GPUs for {target}")
         reference = plain["measurements"][0]
         summary = {}
         natural = {}
@@ -94,6 +97,8 @@ def summarize(run):
             "gpu": spec["gpu"],
             "widths": summary,
         }
+        if spec.get("gpu_uuid") and (run / "image.sha256").exists():
+            result[target]["runtime"] = runtime_record(run, target, spec)
         if natural.keys() == summary.keys():
             result[target]["natural_stop_matching_prompts"] = natural
             result[target]["natural_stop_exact"] = all(

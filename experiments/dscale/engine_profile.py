@@ -1,16 +1,22 @@
 """Profile width-one through width-sixteen DFlash verification on live requests."""
 
 import argparse
-import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
 from budget_sweep import DEPTH, WIDTH, ranked_prefixes
-from engine_probe import digest, eos_token_ids, initialize_engine, visible_tokens
+from engine_probe import (
+    contract_eos_ids,
+    digest,
+    engine_identity,
+    initialize_engine,
+    visible_tokens,
+)
+from profile_audit import WORKLOADS as WORKLOADS
+from profile_audit import corpus_record, runtime_record
+from profile_audit import sha256 as sha256
 
-WORKLOADS = ("math-gsm8k", "probe-humaneval")
 DCUT_WIDTHS = (4, 8, 12, 16)
 
 
@@ -95,17 +101,16 @@ class PrefixController:
         return np.bincount(ordered[:kept] // DEPTH, minlength=live)
 
 
-def sha256(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def prompt_tokens(file):
+def prompt_rows(file):
     with file.open() as stream:
         rows = [json.loads(line) for line in stream]
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError(f"duplicate IDs in {file}")
-    return [row["prompt_ids"] for row in rows]
+    return rows
+
+
+def prompt_tokens(file):
+    return [row["prompt_ids"] for row in prompt_rows(file)]
 
 
 def resolve_times(steps):
@@ -160,10 +165,9 @@ def cost_cell(rows, live, width):
 
 
 def profile(args):
-    trace = {"width": WIDTH, "ragged": False, "measure_phases": True, "rows": []}
+    trace = {"width": WIDTH, "ragged": False, "measure_phases": not args.wall_only, "rows": []}
     engine = initialize_engine(args.target, args.head, trace, max_len=2048, max_batched=4096)
     import torch
-    import vllm
     from vllm import SamplingParams
 
     torch.set_num_threads(2)
@@ -173,10 +177,15 @@ def profile(args):
         policy_names += (args.candidate,)
         controllers[args.candidate] = PrefixController(args.candidate, args.fit, args.projections)
     prompts = {workload: args.development / f"{workload}.jsonl" for workload in WORKLOADS}
+    eos = contract_eos_ids(args.contract)
     params = SamplingParams(
-        temperature=0, seed=0, max_tokens=args.tokens, ignore_eos=not args.natural_eos
+        temperature=0,
+        seed=0,
+        max_tokens=args.tokens,
+        ignore_eos=not args.natural_eos,
+        stop_token_ids=eos if args.natural_eos else [],
+        skip_special_tokens=False,
     )
-    eos = eos_token_ids(args.target, engine.get_tokenizer())
     settings = [
         (workload, live, width, policy)
         for workload in WORKLOADS
@@ -191,28 +200,31 @@ def profile(args):
         settings.append((WORKLOADS[0], 8, 8, "archived_dscale"))
     # Warm the same two prompt types before collecting timings, then rotate cell
     # order reproducibly to avoid confounding budget with temperature or clock drift.
-    ids = {workload: prompt_tokens(file)[:8] for workload, file in prompts.items()}
+    corpus = {workload: prompt_rows(file) for workload, file in prompts.items()}
+    ids = {
+        workload: [row["prompt_ids"] for row in records[:8]] for workload, records in corpus.items()
+    }
     for tokens in ids.values():
         if len(tokens) != 8:
             raise ValueError("need at least eight development prompts per workload")
         engine.generate([{"prompt_token_ids": row} for row in tokens], params, use_tqdm=False)
     rng = np.random.default_rng(20261210)
     metadata = {
-        "gpu": torch.cuda.get_device_name(),
-        "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
-        "torch": torch.__version__,
-        "engine": vllm.__version__,
-        "target": str(args.target),
-        "head": str(args.head),
+        "runtime": runtime_record(
+            args.output.parent, args.model, engine_identity(args.target, args.head)
+        ),
         "candidate": args.candidate,
         "archived_smoke": args.archived_smoke,
         "profile_tokens": args.tokens,
         "ignore_eos": not args.natural_eos,
         "eos_token_ids": eos,
+        "contract_sha256": sha256(args.contract),
+        "phase_instrumentation": not args.wall_only,
         "enforce_eager": True,
         "max_model_len": 2048,
         "repetitions": args.repeats,
-        "development_files": {name: sha256(file) for name, file in prompts.items()},
+        "development": {name: corpus_record(file, corpus[name]) for name, file in prompts.items()},
+        "fit_directory": str(args.fit) if args.fit else None,
         "fit_files": {
             file.name: sha256(file) for file in sorted(args.fit.glob("*")) if file.is_file()
         }
@@ -267,6 +279,9 @@ def main():
     parser.add_argument("--projections", type=Path)
     parser.add_argument("--archived-smoke", action="store_true")
     parser.add_argument("--natural-eos", action="store_true")
+    parser.add_argument("--wall-only", action="store_true")
+    parser.add_argument("--model", choices=("4b", "8b"), required=True)
+    parser.add_argument("--contract", type=Path, required=True)
     parser.add_argument("--tokens", type=int, default=64)
     parser.add_argument("--repeats", type=int, default=2)
     args = parser.parse_args()

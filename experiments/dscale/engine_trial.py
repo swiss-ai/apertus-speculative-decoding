@@ -9,7 +9,7 @@ from time import perf_counter_ns
 
 import numpy as np
 from budget_sweep import WIDTH
-from engine_probe import digest, initialize_engine
+from engine_probe import contract_eos_ids, digest, initialize_engine
 from engine_profile import DCUT_WIDTHS, WORKLOADS, PrefixController, prompt_tokens, sha256
 from serving_gate import load_profile
 
@@ -101,8 +101,13 @@ def trial(args):
     from vllm import SamplingParams
 
     torch.set_num_threads(2)
-    params = SamplingParams(temperature=0, seed=0, max_tokens=512)
-    warm = SamplingParams(temperature=0, seed=0, max_tokens=24)
+    eos = contract_eos_ids(args.contract)
+    params = SamplingParams(
+        temperature=0, seed=0, max_tokens=512, stop_token_ids=eos, skip_special_tokens=False
+    )
+    warm = SamplingParams(
+        temperature=0, seed=0, max_tokens=24, stop_token_ids=eos, skip_special_tokens=False
+    )
     results = {
         "deployment": args.deployment,
         "gpu": torch.cuda.get_device_name(),
@@ -174,6 +179,7 @@ def trial(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--contract", type=Path, required=True)
     for argument in (
         "target",
         "head",
