@@ -158,7 +158,10 @@ def install_hooks(trace):
 
     @wraps(pack_inputs)
     def traced_pack_inputs(runner, *args, **kwargs):
-        return measure("pack_inputs", pack_inputs, runner, *args, **kwargs)
+        batch = measure("pack_inputs", pack_inputs, runner, *args, **kwargs)
+        if "step" in trace:
+            trace["step"]["prefill"] = bool(batch.is_prefilling_np.any())
+        return batch
 
     @wraps(pack_attention)
     def traced_pack_attention(runner, *args, **kwargs):
