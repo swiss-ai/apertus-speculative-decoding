@@ -232,7 +232,8 @@ def profile(args):
             for index in rng.permutation(len(settings)):
                 workload, live, width, policy = settings[index]
                 trace.update(width=width, rows=[], controller=controllers[policy])
-                batch = [{"prompt_token_ids": row} for row in ids[workload][:live]]
+                selected = sorted(ids[workload][:live], key=digest)
+                batch = [{"prompt_token_ids": row} for row in selected]
                 outputs = engine.generate(batch, params, use_tqdm=False)
                 rows = trace["rows"]
                 resolve_times(rows)
@@ -244,7 +245,7 @@ def profile(args):
                 measurement = {
                     **identity,
                     **matched,
-                    "prompt_sha256": [digest(row) for row in ids[workload][:live]],
+                    "prompt_sha256": list(map(digest, selected)),
                     "token_sha256": [digest(row) for row in generated],
                     "visible_token_sha256": [digest(visible_tokens(row, eos)) for row in generated],
                     "finish_reasons": [output.outputs[0].finish_reason for output in outputs],

@@ -11,11 +11,11 @@ from engine_profile import sha256
 from serving_gate import jsonl
 
 
-def replay_progress(path, keys, horizon, scorer, candidate):
+def replay_progress(path, horizons, scorer, candidate):
     from predictor_study import dcut_log_reach
 
     streams = {}
-    for key in keys:
+    for key, horizon in horizons.items():
         with np.load(path / f"trace-{key}.npz") as row:
             offsets = row["offsets"]
             mask = offsets + 1 < horizon
@@ -33,9 +33,10 @@ def replay_progress(path, keys, horizon, scorer, candidate):
         return np.asarray(counts), learned, dcut_log_reach(features)
 
     sums, steps = {}, 0
+    live_count = len(horizons)
     lengths = {key: len(columns[1]) for key, columns in streams.items()}
-    for requests, _, allocated in evaluate_cohorts(lengths, score, concurrency=len(keys)):
-        if len(requests) != len(keys):
+    for requests, _, allocated in evaluate_cohorts(lengths, score, concurrency=live_count):
+        if len(requests) != live_count:
             break
         steps += len(requests)
         for policy, counts in allocated.items():
@@ -53,6 +54,7 @@ def measure(args):
     candidate = config["candidate"] or "dcut"
     scorer = StudyScorer.load(args.fit) if candidate != "dcut" else None
     horizon = config["profile_tokens"]
+    ignores_eos = config["ignore_eos"]
     cached, trajectories = {}, {}
     costs = args.profile / "costs.jsonl"
     records = []
@@ -69,29 +71,39 @@ def measure(args):
                 item["prompt_ids_sha256"]: item["token_ids"] for item in cases
             }
         expected = [trajectories[workload][key] for key in keys]
-        comparable = sum(len(tokens) >= horizon for tokens in expected)
+        can_compare = [
+            bool(tokens) and (not ignores_eos or len(tokens) >= horizon) for tokens in expected
+        ]
+        comparable = sum(can_compare)
         exact = sum(
-            len(tokens) >= horizon and digest(tokens[:horizon]) == observed
-            for tokens, observed in zip(expected, row["token_sha256"], strict=True)
+            eligible and digest(tokens[:horizon]) == observed
+            for eligible, tokens, observed in zip(
+                can_compare, expected, row["token_sha256"], strict=True
+            )
         )
         if group not in cached:
+            horizons = {
+                key: min(horizon, len(tokens)) for key, tokens in zip(keys, expected, strict=True)
+            }
             cached[group] = replay_progress(
-                args.development_references / workload, keys, horizon, scorer, candidate
+                args.development_references / workload, horizons, scorer, candidate
             )
         steps, progress = cached[group]
         actual = row["committed_per_request_step"]
         replay = int(progress[row["policy"]][row["width"] - 1]) / steps if steps else None
+        admission_matches = list(keys) == sorted(keys)
         records.append(
             {
                 **{key: row[key] for key in ("workload", "live", "policy", "width", "repeat")},
                 "comparable_prompts": comparable,
                 "matching_early_greedy_prompts": exact,
+                "admission_order_matches_replay": admission_matches,
                 "live_steps": row["steps"],
                 "replay_request_steps": steps,
                 "observed_committed_per_request_step": actual,
                 "replay_committed_per_request_step": replay,
                 "observed_over_replay": actual / replay
-                if replay is not None and exact == len(keys)
+                if replay is not None and admission_matches and exact == len(keys)
                 else None,
             }
         )
