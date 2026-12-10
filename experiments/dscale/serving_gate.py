@@ -73,9 +73,25 @@ def read_cohorts(directory, model, scope):
     return rows, {path.name: sha256(path) for path in paths}
 
 
-def projected_rate(cohorts, profile, policy, width):
+def replay_factors(path, profile):
+    diagnostic = json.loads(path.read_text())
+    if diagnostic["profile_sha256"] != sha256(profile):
+        raise ValueError("development replay diagnostics refer to a different cost profile")
+    groups = defaultdict(list)
+    for row in diagnostic["metrics"]:
+        key = row["workload"], row["live"], row["width"], row["policy"]
+        groups[key].append(row["observed_over_replay"])
+    return {
+        key: float(np.median(values))
+        for key, values in groups.items()
+        if all(value is not None and np.isfinite(value) and value > 0 for value in values)
+    }
+
+
+def projected_rate(cohorts, profile, policy, width, *, realization=None, upper=False):
     committed, time_ms = 0, 0.0
     widths = Counter()
+    missing = set()
     for workload, row in cohorts:
         live = row["live"]
         if width is None:
@@ -86,23 +102,45 @@ def projected_rate(cohorts, profile, policy, width):
             )
         else:
             selected = width
+        key = workload, live, selected, policy
         progress = live + row["accepted"][policy][selected - 1]
+        if realization is not None:
+            factor = realization.get(key)
+            if factor is None:
+                missing.add(key)
+            else:
+                progress *= max(1.0, factor) if upper else min(1.0, factor)
         committed += progress
-        time_ms += profile[workload, live, selected, policy]
+        time_ms += profile[key]
         widths[selected] += 1
     return {
-        "committed": committed,
+        "committed": committed if not missing else None,
         "step_ms": time_ms,
-        "useful_tokens_per_second": 1000 * committed / time_ms,
+        "useful_tokens_per_second": 1000 * committed / time_ms if not missing else None,
         "width_counts": dict(widths),
+        "missing_replay_cells": sorted(missing),
     }
 
 
-def evaluate(cohorts, costs, candidate, width, fixed):
+def evaluate(cohorts, costs, candidate, width, fixed, *, realization=None):
     return {
-        "candidate": projected_rate(cohorts, costs, candidate, width),
-        "tuned_dcut": projected_rate(cohorts, costs, POLICY_DCUT, None),
-        "best_fixed": projected_rate(cohorts, costs, POLICY_UNIFORM, fixed),
+        "candidate": projected_rate(cohorts, costs, candidate, width, realization=realization),
+        "tuned_dcut": projected_rate(
+            cohorts, costs, POLICY_DCUT, None, realization=realization, upper=True
+        ),
+        "best_fixed": projected_rate(
+            cohorts, costs, POLICY_UNIFORM, fixed, realization=realization, upper=True
+        ),
+    }
+
+
+def gains(rates):
+    speeds = {key: value["useful_tokens_per_second"] for key, value in rates.items()}
+    return {
+        f"gain_over_{baseline}": speeds["candidate"] / speeds[baseline] - 1
+        if speeds["candidate"] is not None and speeds[baseline] is not None
+        else None
+        for baseline in ("tuned_dcut", "best_fixed")
     }
 
 
@@ -119,6 +157,9 @@ def select(args):
         )
 
     width, fixed = best(args.candidate), best(POLICY_UNIFORM)
+    diagnostic = args.replay_diagnostic
+    if diagnostic:
+        replay_factors(diagnostic, args.profile)
     return {
         "model": args.model,
         "candidate": args.candidate,
@@ -126,12 +167,15 @@ def select(args):
         "fixed_width": fixed,
         "development_cohort_sha256": digests,
         "profile_sha256": sha256(args.profile),
+        "replay_diagnostic_sha256": sha256(diagnostic) if diagnostic else None,
         "profile_greedy_mismatches_from_width_one": mismatches,
         "observed_ragged_dcut": shape_ok,
         "development_estimates": evaluate(cohorts, costs, args.candidate, width, fixed),
         "decision": {
             "minimum_gain_exclusive": CORRECTED_GAIN_THRESHOLD,
-            "replay_correction": "worse of all-cohort and reference-stable confirmation gains",
+            "replay_correction": "development live/replay factor, capped at one for the candidate",
+            "baseline_correction": "development live/replay factor, floored at one for baselines",
+            "trajectory_sensitivity": "lower gain across all and reference-stable cohorts",
             "comparison": "stronger of runtime-tuned D-cut and development-selected fixed width",
             "time": "median engine step by target, workload, active count, policy and width",
         },
@@ -145,35 +189,48 @@ def confirm(args):
     candidate = frozen["candidate"]
     costs, mismatches, shape_ok = load_profile(args.profile, candidate)
     checks = json.loads(args.compatibility.read_text())[frozen["model"]]
-    estimates, file_manifest = {}, {}
+    diagnostic = args.replay_diagnostic
+    diagnostic_sha = sha256(diagnostic) if diagnostic else None
+    if diagnostic_sha != frozen.get("replay_diagnostic_sha256"):
+        raise ValueError("development replay diagnostics differ from the frozen settings")
+    realization = replay_factors(diagnostic, args.profile) if diagnostic else {}
+    estimates, corrected, file_manifest = {}, {}, {}
     for scope in ("all", "reference_stable"):
         cohorts, digests = read_cohorts(args.cohorts, frozen["model"], scope)
         file_manifest.update(digests)
         rates = evaluate(cohorts, costs, candidate, frozen["width"], frozen["fixed_width"])
-        speeds = {key: value["useful_tokens_per_second"] for key, value in rates.items()}
-        estimates[scope] = {
-            **rates,
-            "gain_over_tuned_dcut": speeds["candidate"] / speeds["tuned_dcut"] - 1,
-            "gain_over_best_fixed": speeds["candidate"] / speeds["best_fixed"] - 1,
-        }
-    gain = min(
+        estimates[scope] = {**rates, **gains(rates)}
+        rates = evaluate(
+            cohorts,
+            costs,
+            candidate,
+            frozen["width"],
+            frozen["fixed_width"],
+            realization=realization,
+        )
+        corrected[scope] = {**rates, **gains(rates)}
+    comparisons = [
         value[key]
-        for value in estimates.values()
+        for value in corrected.values()
         for key in ("gain_over_tuned_dcut", "gain_over_best_fixed")
-    )
+    ]
+    gain = min(comparisons) if all(value is not None for value in comparisons) else None
     pass_greedy = checks.get("natural_stop_exact", checks["greedy_exact"]) and not mismatches
     pass_shape = checks["ragged_forward"] and shape_ok
-    eligible = pass_greedy and pass_shape
+    eligible = pass_greedy and pass_shape and gain is not None
     return {
         "frozen_settings_sha256": sha256(args.settings),
         "profile_sha256": sha256(args.profile),
         "compatibility_sha256": sha256(args.compatibility),
         "confirmation_cohort_sha256": file_manifest,
         "confirmation_estimates": estimates,
+        "corrected_confirmation_estimates": corrected,
+        "replay_diagnostic_sha256": diagnostic_sha,
         "corrected_gain": gain,
         "minimum_gain_exclusive": CORRECTED_GAIN_THRESHOLD,
         "pass_greedy": pass_greedy,
         "pass_shape": pass_shape,
+        "pass_replay_correction": gain is not None,
         "advance_to_c8_trial": gain > CORRECTED_GAIN_THRESHOLD if eligible else None,
         "decision_status": "evaluated" if eligible else "unevaluable",
     }
@@ -191,6 +248,7 @@ def main():
     for action in (pick, gate):
         action.add_argument("--cohorts", type=Path, required=True)
         action.add_argument("--profile", type=Path, required=True)
+        action.add_argument("--replay-diagnostic", type=Path)
         action.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     report = select(args) if args.operation == "select" else confirm(args)

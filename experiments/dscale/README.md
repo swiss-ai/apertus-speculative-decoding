@@ -54,7 +54,8 @@ summary.
 The `profile` mode takes the frozen development prompt directory, final fit
 directory, and a JSON map of target to selected predictor. It retains the first
 eight prompts in each workload's frozen order and profiles every combination of
-active count and width using the corresponding prefix of that set. The two
+active count and width using the corresponding prefix of that set. The requests
+in each cell enter in prompt-digest order, matching replay tie handling. The two
 shuffled passes each measure up to the first 64 generated tokens. The final
 profile honors natural stopping. The archived-controller diagnostic uses a
 forced horizon to keep the cohort active. Each cell requires matching scheduled and
@@ -70,11 +71,14 @@ agree. These profiles cover an eager build and an early generated segment.
 development cost profile. It freezes the best projected candidate width and
 uniform fixed width. Runtime-tuned D-cut chooses among widths 4, 8, 12, and 16
 for every cohort using estimated progress divided by profiled step time.
-`serving_gate.py confirm` checks the frozen profile hash before opening
-confirmation cohorts. It takes the lower gain across all and reference-stable
-rows against the stronger of the two baselines. Progress uses committed tokens
-including the anchor and elapsed time includes the controller overhead. A
-corrected gain strictly above five percent plus the greedy and actual-shape
+`serving_gate.py confirm` checks the frozen profile and development replay
+diagnostic hashes before opening confirmation cohorts. It multiplies each
+cell's progress by the measured development live-to-replay ratio, capped at
+one for the candidate and floored at one for the baselines. It takes the lower
+gain across all and reference-stable cohorts against the stronger baseline.
+A setting requires a matched development ratio for each used cell. Progress
+includes the anchor and elapsed time includes controller overhead. A corrected
+gain strictly above five percent plus the greedy and actual-shape
 checks is required to launch `trial` mode. The greedy check compares output
 through the first stop token, including equal termination. The forced-horizon
 probe retains full-sequence agreement as a separate diagnostic.
