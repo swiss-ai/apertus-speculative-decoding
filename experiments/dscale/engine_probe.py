@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from collections import Counter
+from functools import wraps
 from pathlib import Path
 from time import perf_counter_ns
 
@@ -50,6 +51,7 @@ def install_hooks(trace):
         )
         return result
 
+    @wraps(step)
     def traced_step(core):
         trace["step"] = {"start_ns": perf_counter_ns()}
         outputs, executed = step(core)
@@ -58,13 +60,15 @@ def install_hooks(trace):
         )
         return outputs, executed
 
-    def traced_post_step(core, executed):
-        post_step(core, executed)
+    @wraps(post_step)
+    def traced_post_step(core, model_executed):
+        post_step(core, model_executed)
         row = trace.pop("step", None)
-        if executed and row is not None:
+        if model_executed and row is not None:
             row["step_ms"] = (perf_counter_ns() - row.pop("start_ns")) / 1e6
             trace["rows"].append(row)
 
+    @wraps(schedule)
     def traced_schedule(scheduler, *args, **kwargs):
         result = schedule(scheduler, *args, **kwargs)
         if "step" in trace:
@@ -72,6 +76,7 @@ def install_hooks(trace):
             trace["step"]["prefill"] = bool(result.scheduled_new_reqs)
         return result
 
+    @wraps(update_drafts)
     def cut_drafts(scheduler, draft_tokens):
         width = trace["width"]
         controller = trace.get("controller")
@@ -106,22 +111,26 @@ def install_hooks(trace):
             trace["step"]["offered"] = requested
         return update_drafts(scheduler, draft_tokens)
 
+    @wraps(target_forward)
     def traced_target(model, *args, **kwargs):
         if "step" in trace:
             positions = kwargs["positions"] if "positions" in kwargs else args[1]
             trace["step"]["executed_target_tokens"] = positions.numel()
         return measure("target_forward", target_forward, model, *args, **kwargs)
 
+    @wraps(target_logits)
     def traced_target_logits(model, *args, **kwargs):
         return measure("target_logits", target_logits, model, *args, **kwargs)
 
-    def traced_draft_logits(model, hidden):
-        logits = draft_logits(model, hidden)
+    @wraps(draft_logits)
+    def traced_draft_logits(model, hidden_states):
+        logits = draft_logits(model, hidden_states)
         controller = trace.get("controller")
         if trace.get("draft_req_ids") and controller is not None:
-            measure("feature", controller.extract, trace["draft_req_ids"], logits, hidden)
+            measure("feature", controller.extract, trace["draft_req_ids"], logits, hidden_states)
         return logits
 
+    @wraps(draft_propose)
     def traced_draft(speculator, *args, **kwargs):
         input_batch = args[0] if args else kwargs["input_batch"]
         trace["draft_req_ids"] = input_batch.req_ids if "step" in trace else None
@@ -133,9 +142,11 @@ def install_hooks(trace):
             trace["step"]["proposed_shape"] = list(result.shape)
         return result
 
+    @wraps(pack_inputs)
     def traced_pack_inputs(runner, *args, **kwargs):
         return measure("pack_inputs", pack_inputs, runner, *args, **kwargs)
 
+    @wraps(pack_attention)
     def traced_pack_attention(runner, *args, **kwargs):
         return measure("pack_attention", pack_attention, runner, *args, **kwargs)
 
@@ -242,6 +253,7 @@ def main():
                 "engine": vllm.__version__,
                 "torch": torch.__version__,
                 "gpu": torch.cuda.get_device_name(),
+                "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
                 "target": str(args.target),
                 "head": str(args.head) if args.head else None,
                 "prompt_sha256": [digest(p["prompt_token_ids"]) for p in prompts],
