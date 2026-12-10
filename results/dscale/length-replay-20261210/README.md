@@ -15,3 +15,9 @@ Clariden job 4151826 froze 32 development and 48 confirmation prompts per worklo
 | HumanEval | 164 | 32 | 32 | 48 | 52 |
 
 Tasks were ranked by the SHA256 digest of the UTF-8 string formed from the decimal seed 20261210, a colon, and the source task ID. The first 32 eligible tasks went to development and the next 48 to confirmation within each workload. GSM8K task IDs include the zero-based row number in the pinned test source. HumanEval uses the upstream task IDs. Both model settings and this split can be verified from the protected records under the CAPSTOR archive identified in [provenance.json](provenance.json). The preparation attempts used zero GPU-hours. [Preparation accounting](preparation-accounting.psv)
+
+## Fresh capture runtime
+
+The archived reference continuations used vLLM 0.30.0 on Clariden GH200. The fresh reference uses plain vLLM 0.26.0+apertus1p5.rocm on Beverin MI300, with the same greedy, thinking-off settings, natural EOS, and 512-token cap. A separate Hugging Face verifier checks the resulting reference tokens under teacher forcing. The fresh replay verifies the target and DFlash checkpoint hashes and loads the exact archived BF16 capture recipe and projection matrices. Each step requires space for the anchor and all 15 draft positions.
+
+Beverin job 799059 saved all 128 development references and 103 trace files before its one-hour limit. Job 799341 was canceled before allocation after correcting the recovery checks. Job 799345 sealed the recovery inputs, then stopped because the container filesystem rejected permission-preserving copies. The recovery uses byte-only copies and validates trace dimensions, offsets and labels alongside the independently recorded references. The interrupted GPU jobs used 4.257 allocated GPU-hours. The protected archive contains their launch records, accounting, data and hashes. [Capture attempt provenance](provenance.json)
