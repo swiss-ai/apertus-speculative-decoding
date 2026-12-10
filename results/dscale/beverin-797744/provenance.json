@@ -1,0 +1,67 @@
+{
+  "cluster": "Beverin",
+  "partition": "mi200",
+  "job_id": "797744",
+  "node": "nid002538",
+  "source_revision": "48cbc86b115bee2d05915e312ba28495a605a55c",
+  "source_archive": {
+    "path": "sources/beverin-48cbc86b1.tar",
+    "sha256": "7c8472aebb95be950d1a68e9badd1d0533d2d6b24a24f8408443390188633da1"
+  },
+  "container": {
+    "path": "/capstor/store/cscs/swissai/infra01/container-images/vllm_apertus_1.5_rocm.sqsh",
+    "sha256": "6dd67fb56d2f27aea7abd6d96b6df1ea95a6f74031829f530866a8131a4e7ab3"
+  },
+  "runtime": {
+    "torch": "2.11.0+gitd0c8b1f",
+    "hip": "7.2.53211",
+    "transformers": "4.57.3",
+    "numpy": "2.3.5",
+    "dtype": "bfloat16"
+  },
+  "gpu_type": "MI250X gfx90a compute die",
+  "node_gpu_devices_allocated": 8,
+  "gpu_devices_bound_to_compute_step": 4,
+  "launch_command": "sbatch --parsable --account=infra01 --partition=mi200 --nodes=1 --ntasks=1 --cpus-per-task=32 --gpus-per-node=4 --exclusive --no-requeue --time=02:00:00 --job-name=dscale-qwen-dvl-beverin --chdir=/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04/code-48cbc86b115bee2d05915e312ba28495a605a55c --output=/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04/runs/%j.out /iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04/code-48cbc86b115bee2d05915e312ba28495a605a55c/experiments/dscale/beverin.sbatch /iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04 /iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04/code-48cbc86b115bee2d05915e312ba28495a605a55c",
+  "target_trajectory_jobs": {
+    "4b": "4052179",
+    "8b": "4052231"
+  },
+  "target_trajectory_manifests": {
+    "4b": {
+      "path": "runs/797744/4b/input-sha256.txt",
+      "sha256": "778768047899a79a90367df07760157455a05693957ed713ba23caff9160b4fc"
+    },
+    "8b": {
+      "path": "runs/797744/8b/input-sha256.txt",
+      "sha256": "2e02d0ec3a9936639d39a5cf49fa0ff86692615b414f651c6196351c32742235"
+    }
+  },
+  "offline_package_audit": {
+    "path": "sources/beverin-x86-offline-runtime-audit-1796901602.json",
+    "sha256": "4d6e44c6a2e2cef9344d99b5e3c98d623839aee4205ee954e183e6edaef6749c"
+  },
+  "execution_manifest": {
+    "path": "runs/797744/artifacts.sha256",
+    "sha256": "5c3c75df80436fb2d281ccc70dd21745c3bbb8976f80e12c75c372780b448fc3"
+  },
+  "archive": {
+    "root": "/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04",
+    "successful_run_manifest": {
+      "path": "runs/797744/archive-files.sha256",
+      "sha256": "624e6e76b905778c2c032d13461fdd8b9a91b60fcc2b4d3fe5d0e446e3a14d96"
+    },
+    "failed_launch_manifest": {
+      "path": "runs/797739/archive-files.sha256",
+      "sha256": "7013b008d65cd6cfa17c93ad22f995ab2631deb7bec2863a0b8a17a618463489"
+    }
+  },
+  "published_aggregate_sha256": {
+    "4b/comparison.json": "42e84939e3fdc8a4fdb562d2ffd313025dd431ba97e8088defdc0411ddaa1f8d",
+    "4b/motivation.json": "4a34fc4abbce2c189d418ce23a941988652f452845bb4a713e6ade60c421f75e",
+    "4b/sensitivity.json": "f6ad93d7a77193e46bda08efbde507a177c86f0c1e0c301dff6bfe33a8b17515",
+    "8b/comparison.json": "d3094f85569e8d59504ef6a215b490283c8e9d905f791e5488161a2057968302",
+    "8b/motivation.json": "2a7d2f6beabf39d94e96d6612c6a1cddcdc08297f81babf5b1488984c2a15993",
+    "8b/sensitivity.json": "0bc84bc950f69f74f0c6a329191c1c574e5288c7ce6b027460574ce4b67f32a0"
+  }
+}

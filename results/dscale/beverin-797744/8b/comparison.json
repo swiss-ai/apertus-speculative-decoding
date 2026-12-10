@@ -1,0 +1,384 @@
+{
+  "seed": 20261204,
+  "training_steps": 1570,
+  "input_quality": {
+    "math-gsm8k": {
+      "target_argmax_agree": 8612,
+      "target_compared": 8632,
+      "eligible_train_prompts": 16,
+      "eligible_test_prompts": 16,
+      "stable_test_prompts": 16
+    },
+    "probe-humaneval": {
+      "target_argmax_agree": 10794,
+      "target_compared": 10834,
+      "eligible_train_prompts": 16,
+      "eligible_test_prompts": 16,
+      "stable_test_prompts": 16
+    }
+  },
+  "holdout": {
+    "math-gsm8k": {
+      "counts": {
+        "steps": 584,
+        "full": 3291,
+        "budget": 4672,
+        "seed_slots": 3484,
+        "seed": 2424,
+        "uniform": 2389,
+        "dvl": 2798,
+        "ranked": 2798,
+        "oracle": 3049,
+        "dcut_at_8": 2872
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 2424,
+          "retention": 0.7365542388331814,
+          "committed_per_request_step": 5.1506849315068495,
+          "slots_per_request": 5.965753424657534
+        },
+        "uniform": {
+          "accepted_drafts": 2389,
+          "retention": 0.7259191735034943,
+          "committed_per_request_step": 5.090753424657534,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 2798,
+          "retention": 0.8501975083561227,
+          "committed_per_request_step": 5.791095890410959,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 2798,
+          "retention": 0.8501975083561227,
+          "committed_per_request_step": 5.791095890410959,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 2872,
+          "retention": 0.8726830750531753,
+          "committed_per_request_step": 5.917808219178082,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 3049,
+          "retention": 0.9264661197204497,
+          "committed_per_request_step": 6.220890410958904,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.335227425784281,
+        "r2": 0.5726349418704186
+      },
+      "cummin": {
+        "mae": 2.304583820929011,
+        "r2": 0.5793807158658844
+      }
+    },
+    "probe-humaneval": {
+      "counts": {
+        "steps": 739,
+        "full": 4294,
+        "budget": 5912,
+        "seed_slots": 4519,
+        "seed": 3188,
+        "uniform": 2950,
+        "dvl": 3657,
+        "ranked": 3664,
+        "oracle": 3919,
+        "dcut_at_8": 3748
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 3188,
+          "retention": 0.7424312994876572,
+          "committed_per_request_step": 5.313937753721245,
+          "slots_per_request": 6.115020297699594
+        },
+        "uniform": {
+          "accepted_drafts": 2950,
+          "retention": 0.6870051234280391,
+          "committed_per_request_step": 4.991880920162382,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 3657,
+          "retention": 0.851653469958081,
+          "committed_per_request_step": 5.948579161028417,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 3664,
+          "retention": 0.8532836516068933,
+          "committed_per_request_step": 5.958051420838972,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 3748,
+          "retention": 0.8728458313926409,
+          "committed_per_request_step": 6.071718538565629,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 3919,
+          "retention": 0.9126688402421984,
+          "committed_per_request_step": 6.303112313937754,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.1870374810832764,
+        "r2": 0.5973839219314963
+      },
+      "cummin": {
+        "mae": 2.162393915526196,
+        "r2": 0.6107173518159016
+      }
+    },
+    "pooled": {
+      "counts": {
+        "steps": 1323,
+        "full": 7585,
+        "budget": 10584,
+        "seed_slots": 8003,
+        "seed": 5612,
+        "uniform": 5339,
+        "dvl": 6455,
+        "ranked": 6462,
+        "oracle": 6968,
+        "dcut_at_8": 6620
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 5612,
+          "retention": 0.7398813447593935,
+          "committed_per_request_step": 5.241874527588814,
+          "slots_per_request": 6.0491307634164775
+        },
+        "uniform": {
+          "accepted_drafts": 5339,
+          "retention": 0.7038892551087673,
+          "committed_per_request_step": 5.035525321239607,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 6455,
+          "retention": 0.8510217534607778,
+          "committed_per_request_step": 5.879062736205594,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 6462,
+          "retention": 0.8519446275543836,
+          "committed_per_request_step": 5.884353741496598,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 6620,
+          "retention": 0.8727752142386289,
+          "committed_per_request_step": 6.0037792894935755,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 6968,
+          "retention": 0.9186552406064601,
+          "committed_per_request_step": 6.26681783824641,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.2524516365673177,
+        "r2": 0.5875514113882097
+      },
+      "cummin": {
+        "mae": 2.225159527586093,
+        "r2": 0.5982319195517866
+      }
+    }
+  },
+  "hf_stable_holdout": {
+    "math-gsm8k": {
+      "counts": {
+        "steps": 564,
+        "full": 3229,
+        "budget": 4512,
+        "seed_slots": 3406,
+        "seed": 2378,
+        "uniform": 2334,
+        "dvl": 2738,
+        "ranked": 2736,
+        "oracle": 3026,
+        "dcut_at_8": 2841
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 2378,
+          "retention": 0.7364509135955404,
+          "committed_per_request_step": 5.216312056737588,
+          "slots_per_request": 6.039007092198582
+        },
+        "uniform": {
+          "accepted_drafts": 2334,
+          "retention": 0.7228244038401982,
+          "committed_per_request_step": 5.138297872340425,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 2738,
+          "retention": 0.8479405388665221,
+          "committed_per_request_step": 5.8546099290780145,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 2736,
+          "retention": 0.8473211520594611,
+          "committed_per_request_step": 5.851063829787234,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 2841,
+          "retention": 0.8798389594301641,
+          "committed_per_request_step": 6.037234042553192,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 3026,
+          "retention": 0.9371322390833076,
+          "committed_per_request_step": 6.365248226950355,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.352890911360159,
+        "r2": 0.5686603717674379
+      },
+      "cummin": {
+        "mae": 2.3230327922811216,
+        "r2": 0.5750496191767265
+      }
+    },
+    "probe-humaneval": {
+      "counts": {
+        "steps": 683,
+        "full": 4097,
+        "budget": 5464,
+        "seed_slots": 4309,
+        "seed": 3052,
+        "uniform": 2784,
+        "dvl": 3473,
+        "ranked": 3481,
+        "oracle": 3741,
+        "dcut_at_8": 3541
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 3052,
+          "retention": 0.7449353185257506,
+          "committed_per_request_step": 5.468521229868228,
+          "slots_per_request": 6.308931185944363
+        },
+        "uniform": {
+          "accepted_drafts": 2784,
+          "retention": 0.679521601171589,
+          "committed_per_request_step": 5.076134699853587,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 3473,
+          "retention": 0.8476934342201611,
+          "committed_per_request_step": 6.084919472913616,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 3481,
+          "retention": 0.8496460824993898,
+          "committed_per_request_step": 6.096632503660322,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 3541,
+          "retention": 0.8642909445936051,
+          "committed_per_request_step": 6.184480234260615,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 3741,
+          "retention": 0.9131071515743227,
+          "committed_per_request_step": 6.477306002928258,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.2587040995041763,
+        "r2": 0.5856775964799312
+      },
+      "cummin": {
+        "mae": 2.2365662108555893,
+        "r2": 0.5987454493416013
+      }
+    },
+    "pooled": {
+      "counts": {
+        "steps": 1247,
+        "full": 7326,
+        "budget": 9976,
+        "seed_slots": 7715,
+        "seed": 5430,
+        "uniform": 5118,
+        "dvl": 6211,
+        "ranked": 6217,
+        "oracle": 6767,
+        "dcut_at_8": 6382
+      },
+      "policies": {
+        "seed": {
+          "accepted_drafts": 5430,
+          "retention": 0.7411957411957412,
+          "committed_per_request_step": 5.354450681635926,
+          "slots_per_request": 6.186848436246993
+        },
+        "uniform": {
+          "accepted_drafts": 5118,
+          "retention": 0.6986076986076986,
+          "committed_per_request_step": 5.104250200481155,
+          "slots_per_request": 8.0
+        },
+        "dvl": {
+          "accepted_drafts": 6211,
+          "retention": 0.8478023478023478,
+          "committed_per_request_step": 5.980753809141941,
+          "slots_per_request": 8.0
+        },
+        "ranked": {
+          "accepted_drafts": 6217,
+          "retention": 0.8486213486213486,
+          "committed_per_request_step": 5.985565356856456,
+          "slots_per_request": 8.0
+        },
+        "dcut_at_8": {
+          "accepted_drafts": 6382,
+          "retention": 0.8711438711438712,
+          "committed_per_request_step": 6.117882919005614,
+          "slots_per_request": 8.0
+        },
+        "oracle": {
+          "accepted_drafts": 6767,
+          "retention": 0.9236964236964237,
+          "committed_per_request_step": 6.4266238973536485,
+          "slots_per_request": 8.0
+        }
+      },
+      "raw": {
+        "mae": 2.301303427400547,
+        "r2": 0.579018305327331
+      },
+      "cummin": {
+        "mae": 2.275673790586143,
+        "r2": 0.5893476560799035
+      }
+    }
+  }
+}
