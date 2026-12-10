@@ -193,6 +193,7 @@ def main():
     parser.add_argument("target", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--head", type=Path)
+    parser.add_argument("--trace-tokens", action="store_true")
     args = parser.parse_args()
 
     trace = {"width": 16, "ragged": False, "rows": []}
@@ -246,6 +247,13 @@ def main():
                 "raw_steps": rows,
             }
         )
+        if args.trace_tokens:
+            results[-1]["token_ids"] = tokens
+
+    generation_config = args.target / "generation_config.json"
+    eos = tokenizer.eos_token_id
+    if generation_config.exists():
+        eos = json.loads(generation_config.read_text()).get("eos_token_id", eos)
 
     with args.output.open("x") as stream:
         json.dump(
@@ -254,6 +262,7 @@ def main():
                 "torch": torch.__version__,
                 "gpu": torch.cuda.get_device_name(),
                 "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
+                "eos_token_ids": eos if isinstance(eos, list) else [eos],
                 "target": str(args.target),
                 "head": str(args.head) if args.head else None,
                 "prompt_sha256": [digest(p["prompt_token_ids"]) for p in prompts],
