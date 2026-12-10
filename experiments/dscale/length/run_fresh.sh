@@ -73,6 +73,7 @@ if [[ -n $prior ]]; then
         \( -name 'trace-*.npz' -o -name '*-reference.json' \) -print0 \
         | sort -z | xargs -0 sha256sum > "$out/reused-results.partial")
     mv "$out/reused-results.partial" "$out/reused-results.sha256"
+    (cd "$prior" && sha256sum --strict --quiet -c "$out/reused-results.sha256")
     printf '%s\n' "$prior" > "$out/reuses-run.txt"
 fi
 
