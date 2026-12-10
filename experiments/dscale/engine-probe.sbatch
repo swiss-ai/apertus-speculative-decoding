@@ -13,6 +13,12 @@ cp "$source/SOURCE_ARCHIVE.sha256" "$out/"
 cp "$source/EXACT_SUBMISSION" "$out/"
 hostname > "$out/node.txt"
 env | sort | grep -E '^SLURM_(JOB_ID|JOB_NAME|JOB_NODELIST|JOB_ACCOUNT|JOB_PARTITION|JOB_GPUS)=' > "$out/slurm.txt"
+cache=/tmp/dscale-serving-$SLURM_JOB_ID
+export TRITON_CACHE_DIR="$cache/triton" TORCHINDUCTOR_CACHE_DIR="$cache/inductor"
+export HF_HOME="$cache/hf" XDG_CACHE_HOME="$cache/xdg" VLLM_CACHE_ROOT="$cache/vllm"
+export CUDA_CACHE_PATH="$cache/cuda" DO_NOT_TRACK=1 VLLM_NO_USAGE_STATS=1
+env | sort | grep -E '^(TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|HF_HOME|XDG_CACHE_HOME|VLLM_CACHE_ROOT|CUDA_CACHE_PATH|DO_NOT_TRACK|VLLM_NO_USAGE_STATS)=' \
+    > "$out/cache-environment.txt"
 
 trace_root=/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04
 srun_options=(--ntasks=1 --gpus-per-task=1)
