@@ -1,0 +1,58 @@
+{
+  "cluster": "Beverin",
+  "node": "nid002954",
+  "device": {
+    "model": "AMD Instinct MI300A",
+    "architecture": "gfx942",
+    "uuid": "63663239-6334-3230-3563-373539646331",
+    "hip_visible_devices": "2"
+  },
+  "engine": "0.26.0+apertus1p5.rocm",
+  "container": {
+    "path": "/capstor/store/cscs/swissai/infra01/container-images/vllm_apertus_1.5_rocm.sqsh",
+    "sha256": "6dd67fb56d2f27aea7abd6d96b6df1ea95a6f74031829f530866a8131a4e7ab3"
+  },
+  "target": {
+    "name": "Qwen/Qwen3-8B",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+  },
+  "draft": {
+    "name": "z-lab/Qwen3-8B-DFlash-b16",
+    "revision": "9b41424b7109f9c5413454f481b09a82b85333f4",
+    "draft_positions": 15
+  },
+  "settings": {
+    "dtype": "bfloat16",
+    "tensor_parallel_size": 1,
+    "enforce_eager": true,
+    "async_scheduling": false,
+    "concurrency": 8,
+    "generated_token_cap": 64,
+    "ignore_eos_during_probe": true
+  },
+  "archive_root": "/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-length-serving",
+  "deployments": [
+    {
+      "step_id": "799358.1",
+      "source_commit": "0bb0586f7db6811442ec773af301197401e3983b",
+      "archive": "beverin/799358-overlap-8b",
+      "manifest_sha256": "0b7c12f3e2316f18a3e8aa2c6fdf478efee961b92410c42d31106643fa0d8705"
+    },
+    {
+      "step_id": "799358.2",
+      "source_commit": "d9a07e2991faed9cbdb41764e486e754f6e09615",
+      "archive": "beverin/799358-overlap-8b-tokens",
+      "manifest_sha256": "3ee4f8ff528de913e20418dd5baa176cd9c70db79787ad7b77a3613fe9ecd934"
+    }
+  ],
+  "earlier_attempts": {
+    "beverin/799057": "35fa8549c9e12e2434ece6888c08799aae2ba25555cc1a4819b47c65d58cc11f",
+    "beverin/799113": "237bf21dbe8c5af2b4ac8166496db2bbb3455cf7b2ff6713defb125e7a1393f3",
+    "clariden/4151795": "e7e42d000e1e21e2b6e14151b77bad138d89edeebec64251dbbe7a08c1266cf2"
+  },
+  "summary_source_commit": "618dbca7b507155d04c898bf4b5e577a38c6abf4",
+  "published_sha256": {
+    "compatibility.json": "d883ba8ced09d65f7e0a28a5c06691dafb47f65c5ed547cfac6725b0e38a0b7e",
+    "accounting.psv": "af61b31700874810e26559ccdc73c7391305498f6e8fc7981a4312280bea7273"
+  }
+}
