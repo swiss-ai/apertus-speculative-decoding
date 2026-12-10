@@ -40,6 +40,21 @@ def projections(hidden, vocab, device):
     )
 
 
+def load_capture_runtime(contract, head, device):
+    target = contract["source"]["authorized_checkpoint"]
+    teacher = AutoModelForCausalLM.from_pretrained(
+        target, dtype=torch.bfloat16, device_map={"": device}, attn_implementation="sdpa"
+    ).eval()
+    drafter = load_drafter(head, device)
+    if (
+        drafter.block_size != WIDTH
+        or drafter.target_layer_ids != drafter.config.dflash_config["target_layer_ids"]
+    ):
+        raise ValueError("checkpoint block or hidden layer mismatch")
+    capture = FeatureCapture(teacher, drafter.target_layer_ids, num_decoder_layers(contract))
+    return teacher, drafter, capture
+
+
 @torch.inference_mode()
 def capture_steps(ids, start, teacher, drafter, capture, project):
     aux, last, _ = capture.run(ids[None])
@@ -103,16 +118,7 @@ def main():
     contract = load_contract(f"targets/qwen3-{args.model}/contract.json")
     target = contract["source"]["authorized_checkpoint"]
     tokenizer = AutoTokenizer.from_pretrained(target)
-    teacher = AutoModelForCausalLM.from_pretrained(
-        target, dtype=torch.bfloat16, device_map={"": args.device}, attn_implementation="sdpa"
-    ).eval()
-    drafter = load_drafter(args.head, args.device)
-    if (
-        drafter.block_size != WIDTH
-        or drafter.target_layer_ids != drafter.config.dflash_config["target_layer_ids"]
-    ):
-        raise ValueError("checkpoint block or hidden layer mismatch")
-    capture = FeatureCapture(teacher, drafter.target_layer_ids, num_decoder_layers(contract))
+    teacher, drafter, capture = load_capture_runtime(contract, args.head, args.device)
     vocab, hidden = teacher.get_output_embeddings().weight.shape
     project = projections(hidden, vocab, args.device)
     if args.workload == WORKLOADS[0] and not args.smoke:
