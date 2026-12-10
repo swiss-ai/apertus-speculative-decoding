@@ -5,5 +5,6 @@ umask 027
 root=${1:?shared DScale input and output root}
 source=${2:?verified source extraction}
 export DSCALE_ROCM=1
-srun --network=disable_rdzv_get --environment="$source/experiments/dscale/beverin.toml" \
-    --chdir="$source" bash experiments/dscale/run.sh "$root"
+srun --ntasks=1 --gpus-per-task=4 --network=disable_rdzv_get \
+    --environment="$source/experiments/dscale/beverin.toml" \
+    bash -c 'cd -- "$1" && exec bash "$1/experiments/dscale/run.sh" "$2"' _ "$source" "$root"

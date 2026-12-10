@@ -23,7 +23,9 @@ export HF_HOME="$cache/hf" XDG_CACHE_HOME="$cache" TORCHINDUCTOR_CACHE_DIR="$cac
 export TRITON_CACHE_DIR="$cache/triton" CUDA_CACHE_PATH="$cache/cuda" DO_NOT_TRACK=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 export PYTHONPATH="$cache/libs:$repo/methods/eagle:$repo/src"
+python_bin=python
 if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
+    python_bin=python3
     smoke_pids=()
     cp experiments/dscale/beverin.toml "$out/environment.toml"
     image=/capstor/store/cscs/swissai/infra01/container-images/vllm_apertus_1.5_rocm.sqsh
@@ -31,19 +33,19 @@ if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
     sha256sum -c "$out/image.sha256"
     export UV_CACHE_DIR="$root/uv-cache-x86" TOKENIZERS_PARALLELISM=false
     "$root/uv-x86" pip install --offline --no-deps --link-mode copy \
-        --python "$(command -v python)" --target "$cache/libs" \
+        --python "$(command -v "$python_bin")" --target "$cache/libs" \
         transformers==4.57.3 huggingface-hub==0.36.0 tokenizers==0.22.1 accelerate==1.12.0
-    python experiments/dscale/rocm-preflight.py > "$out/gpus.txt"
+    "$python_bin" experiments/dscale/rocm-preflight.py > "$out/gpus.txt"
 else
     cp "$repo/environment.toml" "$out/"
     nvidia-smi > "$out/gpus.txt"
     (cd "$root/wheels" && sha256sum -c "$repo/experiments/dscale/wheels.sha256")
-    python -m pip install --no-index --no-deps --target "$cache/libs" "$root"/wheels/*.whl
+    "$python_bin" -m pip install --no-index --no-deps --target "$cache/libs" "$root"/wheels/*.whl
     export PYTHONPATH="$PYTHONPATH:/iopsstor/scratch/cscs/faruk_zahiragic/workload-shape-qwen3-4b/pydeps"
     cp "$nvidia_manifest" "$out/image.sha256"
     sha256sum -c "$out/image.sha256"
 fi
-python -m pip freeze > "$out/packages.txt"
+"$python_bin" -m pip freeze > "$out/packages.txt"
 for model in 4b 8b; do
     data=/iopsstor/scratch/cscs/faruk_zahiragic/workload-shape-qwen3-$model
     manifest=$repo/results/qwen3-$model/workload-shape
@@ -64,7 +66,7 @@ if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
         heads=("$root"/models/"${model^^}"-*)
         gpu=0
         [[ $model != 8b ]] || gpu=2
-        python experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
+        "$python_bin" experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
             "${heads[0]}" probe-humaneval "$out/$model/smoke" --smoke --device "cuda:$gpu" \
             > "$out/$model/smoke.log" 2>&1 &
         smoke_pids+=("$!")
@@ -72,7 +74,7 @@ if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
     status=0
     for pid in "${smoke_pids[@]}"; do wait "$pid" || status=1; done
     (( status == 0 ))
-    python experiments/dscale/rocm-preflight.py "$out"
+    "$python_bin" experiments/dscale/rocm-preflight.py "$out"
 fi
 pids=()
 gpu=0
@@ -81,10 +83,10 @@ for model in 4b 8b; do
     heads=("$root"/models/"${model^^}"-*)
     for w in math-gsm8k probe-humaneval; do
         if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
-            python experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
+            "$python_bin" experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
                 "${heads[0]}" "$w" "$out/$model/$w" --device "cuda:$gpu" > "$out/$model/$w.log" 2>&1 &
         else
-            CUDA_VISIBLE_DEVICES=$gpu python experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
+            CUDA_VISIBLE_DEVICES=$gpu "$python_bin" experiments/dscale/capture.py "$model" "$data/runs/full-20261127" \
                 "${heads[0]}" "$w" "$out/$model/$w" > "$out/$model/$w.log" 2>&1 &
         fi
         pids+=("$!")
@@ -95,10 +97,10 @@ status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
 (( status == 0 ))
 for model in 4b 8b; do
-    python experiments/dscale/fit.py "$out/$model"
+    "$python_bin" experiments/dscale/fit.py "$out/$model"
     if [[ ${DSCALE_ROCM:-0} == 1 ]]; then
-        python experiments/dscale/motivation.py "$out/$model" "$out/$model/motivation.json"
-        python experiments/dscale/sensitivity.py "$out/$model" "$out/$model/sensitivity.json"
+        "$python_bin" experiments/dscale/motivation.py "$out/$model" "$out/$model/motivation.json"
+        "$python_bin" experiments/dscale/sensitivity.py "$out/$model" "$out/$model/sensitivity.json"
     fi
 done
 (cd "$out" && find 4b 8b -type f -print0 | sort -z | xargs -0 sha256sum > artifacts.sha256)
