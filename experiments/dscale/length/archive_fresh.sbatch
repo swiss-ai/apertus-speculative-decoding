@@ -7,21 +7,32 @@ umask 027
 scratch=$1
 archive=$2
 capture_job=$3
+recovery_manifest=${4:-}
 original=$scratch/runs/$capture_job
 destination=$archive/runs/$capture_job
-for split in development confirmation; do
-    test -s "$original/$split/COMPLETE"
-    test -s "$original/$split/artifacts.sha256"
-done
+if [[ -n $recovery_manifest ]]; then
+    test -s "$recovery_manifest"
+    (cd "$original" && sha256sum --strict --quiet -c "$recovery_manifest")
+else
+    for split in development confirmation; do
+        test -s "$original/$split/COMPLETE"
+        test -s "$original/$split/artifacts.sha256"
+    done
+fi
 test -s "$original/accounting.psv"
 mkdir "$destination"
 cp -a "$original/." "$destination/"
 for suffix in launch out submission; do
     cp -p "$scratch/runs/$capture_job.$suffix" "$destination/"
 done
-for split in development confirmation; do
-    (cd "$destination/$split" && sha256sum --strict --quiet -c artifacts.sha256)
-done
+if [[ -n $recovery_manifest ]]; then
+    cp -p "$recovery_manifest" "$destination/recovery-inputs.sha256"
+    (cd "$destination" && sha256sum --strict --quiet -c recovery-inputs.sha256)
+else
+    for split in development confirmation; do
+        (cd "$destination/$split" && sha256sum --strict --quiet -c artifacts.sha256)
+    done
+fi
 cd "$destination"
 scontrol show job "$SLURM_JOB_ID" > archive-slurm.txt
 find . -type f -print0 | sort -z | xargs -0 sha256sum > "$scratch/runs/archive-$SLURM_JOB_ID.sha256"
