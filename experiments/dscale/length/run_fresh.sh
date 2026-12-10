@@ -3,6 +3,7 @@ set -euo pipefail
 shopt -s nullglob
 umask 027
 root=$1
+prior=${2:-}
 out=$root/runs/$SLURM_JOB_ID
 repo=$PWD
 old_scratch=/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04
@@ -63,6 +64,18 @@ for model in 4b 8b; do
     (cd "$data/models/Qwen--Qwen3-${model^^}" && sha256sum -c "$out/$model-target.sha256")
 done
 
+if [[ -n $prior ]]; then
+    test "$prior" != "$out"
+    for file in frozen-inputs.sha256 frozen-split.json heads.sha256 projections.sha256         4b-target.sha256 8b-target.sha256 image.sha256 gpus.txt vllm-version.txt         capture-overlay-packages.txt; do
+        cmp "$prior/$file" "$out/$file"
+    done
+    (cd "$prior" && find development -type f \
+        \( -name 'trace-*.npz' -o -name '*-reference.json' \) -print0 \
+        | sort -z | xargs -0 sha256sum > "$out/reused-results.partial")
+    mv "$out/reused-results.partial" "$out/reused-results.sha256"
+    printf '%s\n' "$prior" > "$out/reuses-run.txt"
+fi
+
 run_cell() (
     set -euo pipefail
     split=$1
@@ -90,11 +103,18 @@ run_cell() (
         "$frozen/manifest.json" "$prompt" "$trajectory" "${heads[0]}"
         "$archive_run/$model/math-gsm8k/projections.npz" "$out/$split/$model/$workload"
     )
-    printf '%q ' "${generate[@]}" > "$out/$split/$model/$workload-generation.command"
-    printf '\n' >> "$out/$split/$model/$workload-generation.command"
+    previous="$prior/$split/$model/$workload-reference.json"
+    if [[ -n $prior && -s $previous ]]; then
+        cp -p "$previous" "$trajectory"
+        printf '%s\n' "$previous" > "$out/$split/$model/$workload-reference-source.txt"
+        capture+=(--reuse "$prior/$split/$model/$workload")
+    else
+        printf '%q ' "${generate[@]}" > "$out/$split/$model/$workload-generation.command"
+        printf '\n' >> "$out/$split/$model/$workload-generation.command"
+        "${generate[@]}"
+    fi
     printf '%q ' "${capture[@]}" > "$out/$split/$model/$workload-capture.command"
     printf '\n' >> "$out/$split/$model/$workload-capture.command"
-    "${generate[@]}"
     PYTHONPATH="$cache/libs:$module_path" "${capture[@]}"
 )
 

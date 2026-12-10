@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import shutil
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -125,6 +127,7 @@ def main():
     parser.add_argument("head", type=Path)
     parser.add_argument("projection", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--reuse", type=Path)
     args = parser.parse_args()
     frozen = json.loads(args.manifest.read_text())
     prompts = read_jsonl(args.prompts)
@@ -135,12 +138,26 @@ def main():
     teacher, drafter, capture = load_capture_runtime(contract, args.head, device)
     projection = load_projection(args.projection, teacher, device)
     eligibility = []
+    reused = []
     for task, key, prompt, continuation in cases:
-        ids = torch.tensor(prompt + continuation, device=device)
-        trace = capture_steps(ids, len(prompt), teacher, drafter, capture, projection)
-        verify_trace(trace, len(continuation))
-        with (args.output / f"trace-{key}.npz").open("xb") as out:
-            np.savez_compressed(out, **trace)
+        filename = f"trace-{key}.npz"
+        old_trace = args.reuse / filename if args.reuse else None
+        if old_trace is not None and old_trace.is_file():
+            try:
+                with np.load(old_trace, allow_pickle=False) as saved:
+                    trace = {name: saved[name] for name in saved.files}
+                verify_trace(trace, len(continuation))
+            except (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile):
+                old_trace = None
+            else:
+                shutil.copy2(old_trace, args.output / filename)
+                reused.append({"task_id": task, "rendered_sha256": key, "source": str(old_trace)})
+        if old_trace is None or not old_trace.is_file():
+            ids = torch.tensor(prompt + continuation, device=device)
+            trace = capture_steps(ids, len(prompt), teacher, drafter, capture, projection)
+            verify_trace(trace, len(continuation))
+            with (args.output / filename).open("xb") as out:
+                np.savez_compressed(out, **trace)
         eligibility.append(
             {
                 "task_id": task,
@@ -153,6 +170,8 @@ def main():
             }
         )
     write_jsonl(args.output / "eligibility.jsonl", eligibility)
+    if reused:
+        write_jsonl(args.output / "reused-traces.jsonl", reused)
 
 
 if __name__ == "__main__":
