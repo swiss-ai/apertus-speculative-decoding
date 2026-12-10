@@ -145,7 +145,11 @@ for model in 4b 8b; do
     fi
 done
 if [[ $mode != trial ]]; then
-    python3 "$source/experiments/dscale/check_engine_probe.py" "$out" "$out/compatibility.json"
+    command=("${commands[@]}" python3 "$source/experiments/dscale/check_engine_probe.py"
+        "$out" "$out/compatibility.json")
+    printf '%q ' "${command[@]}" >> "$out/commands.sh"
+    printf '\n' >> "$out/commands.sh"
+    "${command[@]}"
 fi
 cd "$out"
 find . -type f ! -name artifacts.sha256 -print0 | sort -z | xargs -0 sha256sum > artifacts.sha256
