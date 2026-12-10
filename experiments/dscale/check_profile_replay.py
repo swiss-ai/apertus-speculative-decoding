@@ -57,6 +57,8 @@ def measure(args):
     costs = args.profile / "costs.jsonl"
     records = []
     for row in jsonl(costs):
+        if row["policy"] not in {"uniform", "dcut", candidate}:
+            continue
         workload = row["workload"]
         keys = tuple(row["prompt_sha256"])
         group = workload, keys

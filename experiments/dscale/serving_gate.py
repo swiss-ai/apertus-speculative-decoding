@@ -23,7 +23,8 @@ def jsonl(path):
 def load_profile(path, candidate):
     groups = defaultdict(list)
     controls = {}
-    files = list(jsonl(path))
+    policies = {POLICY_DCUT, POLICY_UNIFORM, candidate}
+    files = [row for row in jsonl(path) if row["policy"] in policies]
     for row in files:
         k = row["workload"], row["live"], row["width"]
         if row["executed_target_tokens"] != row["live"] * row["width"] or row["steps"] < 1:
@@ -39,7 +40,7 @@ def load_profile(path, candidate):
         for workload in WORKLOADS
         for live in range(1, 9)
         for width in range(1, WIDTH + 1)
-        for policy in {POLICY_DCUT, POLICY_UNIFORM, candidate}
+        for policy in policies
     }
     if not expected <= groups.keys() or len({len(samples) for samples in groups.values()}) != 1:
         raise ValueError("incomplete or uneven coverage of budget, live-count, and policy cells")
