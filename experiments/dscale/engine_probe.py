@@ -14,21 +14,49 @@ def digest(tokens):
 
 
 def install_hooks(trace):
+    import torch
     from vllm.model_executor.models.qwen3 import Qwen3ForCausalLM
+    from vllm.model_executor.models.qwen3_dflash import DFlashQwen3ForCausalLM
     from vllm.v1.core.sched.scheduler import Scheduler
     from vllm.v1.engine.core import EngineCore
+    from vllm.v1.worker.gpu.model_runner import GPUModelRunner
     from vllm.v1.worker.gpu.spec_decode.dflash.speculator import DFlashSpeculator
 
     schedule = Scheduler.schedule
     update_drafts = Scheduler.update_draft_token_ids
     target_forward = Qwen3ForCausalLM.forward
+    target_logits = Qwen3ForCausalLM.compute_logits
     draft_propose = DFlashSpeculator.propose
+    draft_logits = DFlashQwen3ForCausalLM.compute_logits
+    pack_inputs = GPUModelRunner.prepare_inputs
+    pack_attention = GPUModelRunner.prepare_attn
     step = EngineCore.step
     post_step = EngineCore.post_step
 
+    def measure(phase, operation, *args, **kwargs):
+        row = trace.get("step")
+        if row is None or not trace.get("measure_phases"):
+            return operation(*args, **kwargs)
+        start = torch.cuda.Event(enable_timing=True)
+        stop = torch.cuda.Event(enable_timing=True)
+        before = perf_counter_ns()
+        start.record()
+        result = operation(*args, **kwargs)
+        stop.record()
+        row.setdefault("phase_events", {})[phase] = (
+            start,
+            stop,
+            (perf_counter_ns() - before) / 1e6,
+        )
+        return result
+
     def traced_step(core):
         trace["step"] = {"start_ns": perf_counter_ns()}
-        return step(core)
+        outputs, executed = step(core)
+        trace["step"]["committed_tokens"] = sum(
+            len(output.new_token_ids) for client in outputs.values() for output in client.outputs
+        )
+        return outputs, executed
 
     def traced_post_step(core, executed):
         post_step(core, executed)
@@ -46,6 +74,25 @@ def install_hooks(trace):
 
     def cut_drafts(scheduler, draft_tokens):
         width = trace["width"]
+        controller = trace.get("controller")
+        if controller is not None:
+            indices = {key: idx for idx, key in enumerate(draft_tokens.req_ids)}
+            ready = [
+                request
+                for request in scheduler.running
+                if not request.is_prefill_chunk
+                and not request.is_finished()
+                and request.request_id in indices
+            ]
+            if ready:
+                request_ids = [request.request_id for request in ready]
+                offsets = [request.num_output_tokens - 1 for request in ready]
+                estimates = measure("predict", controller.predict, request_ids, offsets)
+                depths = measure("allocate", controller.allocate, estimates, width)
+                for key, depth in zip(request_ids, depths, strict=True):
+                    idx = indices[key]
+                    draft_tokens.draft_token_ids[idx] = draft_tokens.draft_token_ids[idx][:depth]
+            return update_drafts(scheduler, draft_tokens)
         requested = []
         for index, offered in enumerate(draft_tokens.draft_token_ids):
             limit = width - 1
@@ -63,20 +110,71 @@ def install_hooks(trace):
         if "step" in trace:
             positions = kwargs["positions"] if "positions" in kwargs else args[1]
             trace["step"]["executed_target_tokens"] = positions.numel()
-        return target_forward(model, *args, **kwargs)
+        return measure("target_forward", target_forward, model, *args, **kwargs)
+
+    def traced_target_logits(model, *args, **kwargs):
+        return measure("target_logits", target_logits, model, *args, **kwargs)
+
+    def traced_draft_logits(model, hidden):
+        logits = draft_logits(model, hidden)
+        controller = trace.get("controller")
+        if trace.get("draft_req_ids") and controller is not None:
+            measure("feature", controller.extract, trace["draft_req_ids"], logits, hidden)
+        return logits
 
     def traced_draft(speculator, *args, **kwargs):
-        result = draft_propose(speculator, *args, **kwargs)
+        input_batch = args[0] if args else kwargs["input_batch"]
+        trace["draft_req_ids"] = input_batch.req_ids if "step" in trace else None
+        try:
+            result = measure("proposal", draft_propose, speculator, *args, **kwargs)
+        finally:
+            trace.pop("draft_req_ids", None)
         if "step" in trace:
             trace["step"]["proposed_shape"] = list(result.shape)
         return result
 
+    def traced_pack_inputs(runner, *args, **kwargs):
+        return measure("pack_inputs", pack_inputs, runner, *args, **kwargs)
+
+    def traced_pack_attention(runner, *args, **kwargs):
+        return measure("pack_attention", pack_attention, runner, *args, **kwargs)
+
     Scheduler.schedule = traced_schedule
     Scheduler.update_draft_token_ids = cut_drafts
     Qwen3ForCausalLM.forward = traced_target
+    Qwen3ForCausalLM.compute_logits = traced_target_logits
     DFlashSpeculator.propose = traced_draft
+    DFlashQwen3ForCausalLM.compute_logits = traced_draft_logits
+    GPUModelRunner.prepare_inputs = traced_pack_inputs
+    GPUModelRunner.prepare_attn = traced_pack_attention
     EngineCore.step = traced_step
     EngineCore.post_step = traced_post_step
+
+
+def initialize_engine(target, head, trace, *, max_len, max_batched):
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
+    from vllm import LLM
+
+    install_hooks(trace)
+    speculative = (
+        {"method": "dflash", "model": str(head), "num_speculative_tokens": 15} if head else None
+    )
+    return LLM(
+        model=str(target),
+        speculative_config=speculative,
+        dtype="bfloat16",
+        tensor_parallel_size=1,
+        enforce_eager=True,
+        async_scheduling=False,
+        enable_prefix_caching=False,
+        max_model_len=max_len,
+        max_num_seqs=8,
+        max_num_batched_tokens=max_batched,
+        gpu_memory_utilization=0.7,
+        kv_cache_memory_bytes=4 * 1024**3,
+        seed=0,
+    )
 
 
 def main():
@@ -86,33 +184,12 @@ def main():
     parser.add_argument("--head", type=Path)
     args = parser.parse_args()
 
-    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
-    os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
+    trace = {"width": 16, "ragged": False, "rows": []}
+    engine = initialize_engine(args.target, args.head, trace, max_len=1024, max_batched=2048)
     import torch
     import vllm
-    from vllm import LLM, SamplingParams
+    from vllm import SamplingParams
 
-    trace = {"width": 16, "ragged": False, "rows": []}
-    install_hooks(trace)
-    speculative = (
-        {"method": "dflash", "model": str(args.head), "num_speculative_tokens": 15}
-        if args.head
-        else None
-    )
-    engine = LLM(
-        model=str(args.target),
-        speculative_config=speculative,
-        dtype="bfloat16",
-        tensor_parallel_size=1,
-        enforce_eager=True,
-        async_scheduling=False,
-        enable_prefix_caching=False,
-        max_model_len=1024,
-        max_num_seqs=8,
-        max_num_batched_tokens=2048,
-        gpu_memory_utilization=0.7,
-        seed=0,
-    )
     tokenizer = engine.get_tokenizer()
     prompts = [
         {

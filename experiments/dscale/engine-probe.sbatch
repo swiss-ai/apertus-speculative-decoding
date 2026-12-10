@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Observe executed DFlash verifier shapes on the same GPU as the plain target.
+# Run a same-GPU DFlash compatibility check or development step-cost profile.
 set -euo pipefail
 umask 027
 source=${1:?verified Git archive extraction}
 root=${2:?dedicated serving experiment root}
 platform=${3:-cuda}
+mode=${4:-probe}
 out=$root/runs/$SLURM_JOB_ID
 mkdir -p "$root/runs"
 mkdir "$out"
 cp "$source/SOURCE_REVISION" "$out/"
 cp "$source/SOURCE_ARCHIVE.sha256" "$out/"
 cp "$source/EXACT_SUBMISSION" "$out/"
+if [[ -f $source/SOURCE_OVERLAY.sha256 ]]; then
+    cp "$source/SOURCE_OVERLAY.sha256" "$source/SOURCE_OVERLAY_REVISION" "$out/"
+fi
 hostname > "$out/node.txt"
 env | sort | grep -E '^SLURM_(JOB_ID|JOB_NAME|JOB_NODELIST|JOB_ACCOUNT|JOB_PARTITION|JOB_GPUS)=' > "$out/slurm.txt"
 cache=/tmp/dscale-serving-$SLURM_JOB_ID
@@ -52,11 +56,31 @@ for model in 4b 8b; do
     fi
     (cd "$target" && sha256sum -c "$weights") > "$out/$model-target-checks.txt"
     cp "$weights" "$out/$model-target.sha256"
-    commands=(srun "${srun_options[@]}" --environment="$out/environment.toml"
-        bash -c 'cd -- "$1" && shift && exec "$@"' _ "$source"
-        python3 "$source/experiments/dscale/engine_probe.py" "$target")
+    commands=(env HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 srun "${srun_options[@]}"
+        --environment="$out/environment.toml" bash -c 'cd -- "$1" && shift && exec "$@"' _ "$source")
+    if [[ $mode == profile ]]; then
+        dev=${5:?frozen development prompt root}
+        fit=${6:?frozen development checkpoints root}
+        selection=${7:?candidate selection JSON}
+        projections=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04/runs/797744/$model/math-gsm8k/projections.npz
+        cp "$selection" "$out/candidates.json"
+        candidate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$selection" "$model")
+        command=("${commands[@]}" python3 "$source/experiments/dscale/engine_profile.py"
+            "$target" "${draft[0]}" "$dev/$model" "$out/$model"
+            --candidate "$candidate" --fit "$fit/$model/final" --projections "$projections")
+        printf '%q ' "${command[@]}" >> "$out/commands.sh"
+        printf '\n' >> "$out/commands.sh"
+        if "${command[@]}" > "$out/$model-profile.log" 2>&1; then
+            printf '%s profile passed\n' "$model" >> "$out/status.txt"
+        else
+            printf '%s profile failed\n' "$model" >> "$out/status.txt"
+            status=1
+        fi
+        continue
+    fi
     for arm in plain spec; do
-        command=(env HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 "${commands[@]}" "$out/$model-$arm.json")
+        command=("${commands[@]}" python3 "$source/experiments/dscale/engine_probe.py"
+            "$target" "$out/$model-$arm.json")
         if [[ $arm == spec ]]; then
             command+=(--head "${draft[0]}")
         fi
@@ -70,6 +94,9 @@ for model in 4b 8b; do
         fi
     done
 done
+if [[ $mode == probe ]]; then
+    python3 "$source/experiments/dscale/check_engine_probe.py" "$out" "$out/compatibility.json"
+fi
 cd "$out"
-find . -maxdepth 1 -type f ! -name artifacts.sha256 -print0 | sort -z | xargs -0 sha256sum > artifacts.sha256
+find . -type f ! -name artifacts.sha256 -print0 | sort -z | xargs -0 sha256sum > artifacts.sha256
 exit "$status"
