@@ -2,11 +2,12 @@
 
 import argparse
 import json
-from collections import Counter, deque
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import torch
+from budget_sweep import request_batches
 from dvl import FEATURES, dcut_acceptance, loss, outcomes, predictor, with_context
 
 SEED = 20261204
@@ -14,15 +15,9 @@ WORKLOADS = ("math-gsm8k", "probe-humaneval")
 
 
 def cohorts(streams, concurrency=8):
-    waiting = deque((key, 0, len(y)) for key, (_, y) in sorted(streams.items()) if len(y))
-    active = []
-    while waiting or active:
-        while len(active) < concurrency and waiting:
-            active.append(waiting.popleft())
-        yield [(key, offset) for key, offset, _ in active]
-        active = [
-            (key, offset + 1, length) for key, offset, length in active if offset + 1 < length
-        ]
+    lengths = {key: len(y) for key, (_, y) in streams.items()}
+    for requests in request_batches(lengths, concurrency=concurrency):
+        yield list(requests)
 
 
 def split_rows(streams, keys):
