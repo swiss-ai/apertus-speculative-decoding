@@ -1,0 +1,12 @@
+image = "/capstor/store/cscs/swissai/infra01/container-images/vllm_apertus_1.5_rocm.sqsh"
+mounts = ["/capstor", "/iopsstor", "/users"]
+entrypoint = false
+
+[env]
+PYTHONNOUSERSITE = "1"
+HWLOC_COMPONENTS = "-gl"
+
+[annotations]
+"com.hooks.netstack.source" = "host"
+"com.hooks.cxi.enabled" = "false"
+"com.hooks.aws_ofi_nccl.enabled" = "false"

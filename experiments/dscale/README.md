@@ -16,3 +16,16 @@ Stage the immutable z-lab files `config.json`, `model.safetensors`, and `modelin
 On the Clariden login node run `bash experiments/dscale/submit.sh "$root"` to submit one node with four GH200s and the resolved EDF. The compute allocation executes `bash experiments/dscale/run.sh "$root"`. The launcher checks the image, source corpus, original greedy captures and target and draft weights. It records the node, job, environment, package versions, per-workload trace features and labels, projection matrices, split, model weights, and aggregate JSON under `$root/runs/$SLURM_JOB_ID`. No files containing prompts, tokens, or per-prompt features are published. For algorithm tests on a CPU with PyTorch and NumPy, run `python -m unittest discover -s experiments/dscale`.
 
 To assess the five-percent decision threshold on these small samples, run `python experiments/dscale/sensitivity.py MODEL_OUTPUT NEW_JSON` on Clariden. For each model and workload, remove one eligible held-out prompt at a time, refill and drain the remaining streams using the original admission rule, and apply the already-fitted predictor. Calculate the observable oracle over DVL gain as (steps + oracle-accepted drafts) / (steps + DVL-accepted drafts) minus one. Report the range across removals as a sensitivity check. The script also records the full-set replay's count differences versus the primary runtime. The sensitivity was specified before the full GPU comparison produced results.
+
+On Beverin, `beverin.sbatch` uses the shared frozen inputs and the checksum-pinned
+native ROCm image. Pass the shared input root and the verified source extraction.
+Allocate one exclusive MI200 node with four GPU devices, one task, and 32 CPUs.
+The runner checks native BF16 matmul and attention on all four gfx90a devices,
+then checks finite full-width DFlash features on the first archived HumanEval
+prompt for each model. The full replay uses independent devices for all four
+cells and runs the frozen descriptive and sensitivity analyses after fitting.
+It records the selected device properties, resolved environment, source and
+input checksums, package versions, and completed per-model and per-workload
+artifacts under the Beverin job ID. The software and hardware backend can
+change floating-point agreement with the archived trajectories, so retain the
+reference-stable sensitivity check when interpreting the comparison.

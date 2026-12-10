@@ -90,7 +90,9 @@ def main():
     p.add_argument("head", type=Path)
     p.add_argument("workload", choices=WORKLOADS)
     p.add_argument("output", type=Path)
-    p.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    p.add_argument(
+        "--device", choices=["cuda", "cuda:0", "cuda:1", "cuda:2", "cuda:3", "cpu"], default="cuda"
+    )
     p.add_argument(
         "--smoke",
         action="store_true",
