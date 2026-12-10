@@ -42,6 +42,7 @@ def serve(engine, ids, params, trace):
                     {
                         **row,
                         "token_ids": tokens,
+                        "finish_reason": output.outputs[0].finish_reason,
                         "latency_ms": (now - sent) / 1e6,
                         "ttft_ms": (first - sent) / 1e6 if first is not None else None,
                     }
@@ -52,15 +53,16 @@ def serve(engine, ids, params, trace):
 
 
 def summarize(requests, seconds, reference):
-    observed = {row["prompt_sha256"]: row["token_ids"] for row in requests}
+    observed = {row["prompt_sha256"]: row for row in requests}
     if len(observed) != len(requests) or reference.keys() != observed.keys():
         raise ValueError("trial and plain reference have different prompts")
     exact = 0
     useful = 0
     agrees, compared = 0, 0
-    for prompt, tokens in observed.items():
-        baseline = reference[prompt]
-        exact += tokens == baseline
+    for prompt, row in observed.items():
+        tokens = row["token_ids"]
+        baseline = reference[prompt]["token_ids"]
+        exact += tokens == baseline and row["finish_reason"] == reference[prompt]["finish_reason"]
         common = zip(tokens, baseline, strict=False)
         useful += sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], common))
         agrees += sum(x == y for x, y in zip_longest(tokens, baseline))
@@ -148,13 +150,13 @@ def trial(args):
                 for row in steps:
                     file.write(json.dumps(row, allow_nan=False) + "\n")
             if args.plain:
-                reference = {row["prompt_sha256"]: row["token_ids"] for row in requests}
+                reference = {row["prompt_sha256"]: row for row in requests}
             else:
                 plain = args.reference / f"plain-{workload}" / "requests.jsonl"
                 reference = {}
                 with plain.open() as file:
                     for row in map(json.loads, file):
-                        reference[row["prompt_sha256"]] = row["token_ids"]
+                        reference[row["prompt_sha256"]] = row
             summary = {
                 "arm": arm,
                 "workload": workload,
