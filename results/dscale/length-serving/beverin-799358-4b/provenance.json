@@ -1,0 +1,45 @@
+{
+  "cluster": "Beverin",
+  "node": "nid002954",
+  "device": {
+    "model": "AMD Instinct MI300A",
+    "architecture": "gfx942",
+    "uuid": "30363962-6137-3036-3035-386630303131",
+    "hip_visible_devices": "0"
+  },
+  "engine": "0.26.0+apertus1p5.rocm",
+  "container": {
+    "path": "/capstor/store/cscs/swissai/infra01/container-images/vllm_apertus_1.5_rocm.sqsh",
+    "sha256": "6dd67fb56d2f27aea7abd6d96b6df1ea95a6f74031829f530866a8131a4e7ab3"
+  },
+  "target": {
+    "name": "Qwen/Qwen3-4B",
+    "revision": "1cfa9a7208912126459214e8b04321603b3df60c"
+  },
+  "draft": {
+    "name": "z-lab/Qwen3-4B-DFlash-b16",
+    "revision": "b74e3a329c4d963783143b1e970d95b002be72bd",
+    "draft_positions": 15
+  },
+  "settings": {
+    "dtype": "bfloat16",
+    "tensor_parallel_size": 1,
+    "enforce_eager": true,
+    "async_scheduling": false,
+    "concurrency": 8,
+    "generated_token_cap": 64,
+    "ignore_eos_during_probe": true
+  },
+  "archive_root": "/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-length-serving",
+  "deployment": {
+    "step_id": "799358.3",
+    "source_commit": "d9a07e2991faed9cbdb41764e486e754f6e09615",
+    "archive": "beverin/799358-overlap-4b-tokens",
+    "manifest_sha256": "803e53da7a59688ca042b3b8532a6be898c32202d01abdb172f25e58c9d7197a"
+  },
+  "summary_source_commit": "618dbca7b507155d04c898bf4b5e577a38c6abf4",
+  "published_sha256": {
+    "compatibility.json": "9bfae5b1cf294e9b7606059a4fb329da7355920abb657243a0fae167947d1efb",
+    "accounting.psv": "20666adabfa73d65f2a114c4b13e2108a8e5509189e475fe68c9ae13801739f4"
+  }
+}
