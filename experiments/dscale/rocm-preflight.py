@@ -9,7 +9,7 @@ import transformers
 from torch.nn import functional as F
 
 
-def check_devices():
+def check_devices(expected_arch="gfx90a"):
     if torch.version.hip is None or torch.cuda.device_count() != 4:
         raise RuntimeError("expected native ROCm PyTorch with four allocated GPUs")
     if transformers.__version__ != "4.57.3":
@@ -21,8 +21,8 @@ def check_devices():
     for rank in range(4):
         device = torch.device(f"cuda:{rank}")
         props = torch.cuda.get_device_properties(device)
-        if props.gcnArchName.split(":")[0] != "gfx90a":
-            raise RuntimeError(f"expected gfx90a for {device}: {props.gcnArchName}")
+        if props.gcnArchName.split(":")[0] != expected_arch:
+            raise RuntimeError(f"expected {expected_arch} for {device}: {props.gcnArchName}")
         with torch.cuda.device(device):
             tensor = torch.ones((1, 2, 16, 128), device=device, dtype=torch.bfloat16)
             projection = tensor @ tensor.transpose(-1, -2)
@@ -38,8 +38,11 @@ def check_smoke(root):
         with np.load(trace) as data:
             labels = data["labels"]
             features = data["features"]
-            if (not len(labels) or features.shape != (len(labels), 1710)
-                    or not np.isfinite(features).all()):
+            if (
+                not len(labels)
+                or features.shape != (len(labels), 1710)
+                or not np.isfinite(features).all()
+            ):
                 raise RuntimeError(f"invalid smoke features for {model}")
             print(
                 f"{model} smoke: {len(labels)} eligible steps, "
