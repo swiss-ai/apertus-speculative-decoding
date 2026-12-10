@@ -150,7 +150,7 @@ def main():
             except (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile):
                 old_trace = None
             else:
-                shutil.copy2(old_trace, args.output / filename)
+                shutil.copyfile(old_trace, args.output / filename)
                 reused.append({"task_id": task, "rendered_sha256": key, "source": str(old_trace)})
         if old_trace is None or not old_trace.is_file():
             ids = torch.tensor(prompt + continuation, device=device)

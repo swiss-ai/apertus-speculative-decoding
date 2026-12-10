@@ -109,7 +109,8 @@ run_cell() (
     )
     previous="$prior/$split/$model/$workload-reference.json"
     if [[ -n $prior && -s $previous ]]; then
-        cp -p "$previous" "$trajectory"
+        cp "$previous" "$trajectory"
+        cmp "$previous" "$trajectory"
         printf '%s\n' "$previous" > "$out/$split/$model/$workload-reference-source.txt"
         capture+=(--reuse "$prior/$split/$model/$workload")
     else
