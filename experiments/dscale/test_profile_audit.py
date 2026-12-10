@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from check_profile_replay import capped_completion
+from check_profile_replay import capped_completion, fit_receipt
 from engine_probe import digest
 from profile_audit import WORKLOADS, audit_profile, corpus_record, sha256
 
@@ -19,6 +19,29 @@ class ProfileAuditTests(unittest.TestCase):
         self.assertEqual(capped_completion(case, 2, [9], False), (digest([7, 9]), "stop"))
         self.assertEqual(capped_completion(case, 2, [9], True), (digest([7, 9]), "length"))
         self.assertIsNone(capped_completion(case, 3, [9], True))
+
+    def test_diagnostic_fit_verifies_fold_final_and_used_archived_weights(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            fit = root / "final"
+            fit.mkdir()
+            for name in ("folds.json", "summary.json", "archived.pt", "final/baselines.npz"):
+                (root / name).write_text(name)
+            frozen = {
+                "folds_sha256": sha256(root / "folds.json"),
+                "fit_summary_sha256": sha256(root / "summary.json"),
+                "checkpoint_sha256": {
+                    name: sha256(root / name) for name in ("archived.pt", "final/baselines.npz")
+                },
+                "checkpoint_directory": "/frozen/final",
+            }
+            receipt = fit_receipt(fit, frozen, "archived_dscale")
+            self.assertEqual(receipt["fit_directory"], str(fit))
+            self.assertIn("archived.pt", receipt["verified_hashes"])
+            (root / "archived.pt").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "archived.pt"):
+                fit_receipt(fit, frozen, "archived_dscale")
+            fit_receipt(fit, frozen, "calibrated_confidence")
 
     def test_audit_rejects_replaced_runtime_weights_and_development_rows(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -94,6 +117,11 @@ class ProfileAuditTests(unittest.TestCase):
                 receipt, prompts, _ = audit_profile(args, "4b", candidate)
                 self.assertEqual(receipt["runtime"]["gpu_uuid"], "same-device")
                 self.assertEqual(prompts[WORKLOADS[0]], [digest([4, 5])])
+                metadata["fit_directory"] = "/capstor/identical-copy/4b/final"
+                save("metadata.json", metadata)
+                copied, _, _ = audit_profile(args, "4b", candidate)
+                self.assertEqual(copied["measured_fit_directory"], metadata["fit_directory"])
+                self.assertEqual(copied["frozen_checkpoint_directory"], "/fit/4b/final")
 
                 metadata["runtime"]["gpu_uuid"] = "other-device"
                 save("metadata.json", metadata)

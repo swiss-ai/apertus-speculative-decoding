@@ -78,12 +78,17 @@ def read_cohorts(directory, model, scope):
     return rows, {path.name: sha256(path) for path in paths}
 
 
-def replay_factors(path, profile):
-    diagnostic = json.loads(path.read_text())
-    if diagnostic["profile_sha256"] != sha256(profile):
-        raise ValueError("development replay diagnostics refer to a different cost profile")
-    if diagnostic["profile_config_sha256"] != sha256(profile.parent / "metadata.json"):
-        raise ValueError("development replay diagnostics refer to different profile metadata")
+def replay_factors(args):
+    diagnostic = json.loads(args.replay_diagnostic.read_text())
+    inputs = {
+        "profile_sha256": args.profile,
+        "profile_config_sha256": args.profile.parent / "metadata.json",
+        "study_freeze_sha256": args.study_freeze,
+        "development_manifest_sha256": args.development_trace_manifest,
+    }
+    for key, path in inputs.items():
+        if path is None or diagnostic.get(key) != sha256(path):
+            raise ValueError(f"development replay diagnostics differ from {key}")
     groups = defaultdict(list)
     for row in diagnostic["metrics"]:
         key = row["workload"], row["live"], row["width"], row["policy"]
@@ -169,7 +174,7 @@ def select(args):
     width, fixed = best(args.candidate), best(POLICY_UNIFORM)
     diagnostic = args.replay_diagnostic
     if diagnostic:
-        replay_factors(diagnostic, args.profile)
+        replay_factors(args)
     return {
         "model": args.model,
         "candidate": args.candidate,
@@ -207,7 +212,7 @@ def confirm(args):
     diagnostic_sha = sha256(diagnostic) if diagnostic else None
     if diagnostic_sha != frozen.get("replay_diagnostic_sha256"):
         raise ValueError("development replay diagnostics differ from the frozen settings")
-    realization = replay_factors(diagnostic, args.profile) if diagnostic else {}
+    realization = replay_factors(args) if diagnostic else {}
     estimates, corrected, file_manifest = {}, {}, {}
     for scope in ("all", "reference_stable"):
         cohorts, digests = read_cohorts(args.cohorts, frozen["model"], scope)
@@ -276,6 +281,7 @@ def main():
         action.add_argument("--cohorts", type=Path, required=True)
         action.add_argument("--profile", type=Path, required=True)
         action.add_argument("--replay-diagnostic", type=Path)
+        action.add_argument("--development-trace-manifest", type=Path)
         action.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     report = select(args) if args.operation == "select" else confirm(args)
