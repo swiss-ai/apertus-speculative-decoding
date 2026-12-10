@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Run a same-GPU DFlash compatibility check or development step-cost profile.
+# Run matched DFlash engine comparisons on one GPU per compute step.
 set -euo pipefail
 umask 027
 source=${1:?verified Git archive extraction}
 root=${2:?dedicated serving experiment root}
 platform=${3:-cuda}
 mode=${4:-probe}
+case "$mode" in probe|profile|trial) ;; *) exit 2 ;; esac
 out=$root/runs/$SLURM_JOB_ID
 mkdir -p "$root/runs"
 mkdir "$out"
@@ -58,11 +59,48 @@ for model in 4b 8b; do
     cp "$weights" "$out/$model-target.sha256"
     commands=(env HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 srun "${srun_options[@]}"
         --environment="$out/environment.toml" bash -c 'cd -- "$1" && shift && exec "$@"' _ "$source")
+    projections=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04/runs/797744/$model/math-gsm8k/projections.npz
+    if [[ $mode == trial ]]; then
+        dev=${5:?frozen development prompt root}
+        fit=${6:?frozen development checkpoints root}
+        confirm=${7:?frozen confirmation prompt root}
+        locks=${8:?development locks and confirmation gates directory}
+        profile=${9:?completed development timing profile directory}
+        settings=$locks/$model-settings.json
+        gate=$locks/$model-gate.json
+        if ! python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["advance_to_c8_trial"] is not True)' "$gate"; then
+            printf '%s trial ineligible\n' "$model" >> "$out/status.txt"
+            continue
+        fi
+        mkdir "$out/$model"
+        cp "$settings" "$gate" "$out/$model/"
+        trial=("${commands[@]}" python3 "$source/experiments/dscale/engine_trial.py"
+            --target "$target" --head "${draft[0]}" --development "$dev/$model"
+            --confirmation "$confirm/$model" --fit "$fit/$model/final" --projections "$projections"
+            --profile "$profile/$model/costs.jsonl" --settings "$settings" --gate "$gate")
+        for deployment in plain 0 1 2 3 4 5; do
+            command=("${trial[@]}" --output "$out/$model/$deployment")
+            if [[ $deployment == plain ]]; then
+                command+=(--plain)
+            else
+                command+=(--reference "$out/$model/plain" --deployment "$deployment")
+            fi
+            printf '%q ' "${command[@]}" >> "$out/commands.sh"
+            printf '\n' >> "$out/commands.sh"
+            if "${command[@]}" > "$out/$model/$deployment.log" 2>&1; then
+                printf '%s %s passed\n' "$model" "$deployment" >> "$out/status.txt"
+            else
+                printf '%s %s failed\n' "$model" "$deployment" >> "$out/status.txt"
+                status=1
+                break
+            fi
+        done
+        continue
+    fi
     if [[ $mode == profile ]]; then
         dev=${5:?frozen development prompt root}
         fit=${6:?frozen development checkpoints root}
         selection=${7:?candidate selection JSON}
-        projections=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04/runs/797744/$model/math-gsm8k/projections.npz
         cp "$selection" "$out/candidates.json"
         candidate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$selection" "$model")
         command=("${commands[@]}" python3 "$source/experiments/dscale/engine_profile.py"
