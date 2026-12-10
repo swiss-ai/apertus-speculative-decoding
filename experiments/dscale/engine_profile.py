@@ -214,6 +214,9 @@ def profile(args):
         }
         if args.fit
         else {},
+        "archived_predictor_sha256": sha256(args.fit.parent / "archived.pt")
+        if args.archived_smoke or args.candidate == "archived_dscale"
+        else None,
         "projection_sha256": sha256(args.projections) if args.projections else None,
     }
     (args.output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
