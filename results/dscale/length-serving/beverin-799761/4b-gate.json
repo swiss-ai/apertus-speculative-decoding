@@ -1,0 +1,752 @@
+{
+  "frozen_settings_sha256": "13cdd9a6c88092591dc6aba23a612c1076d6fd2bf465723906568452218eabd7",
+  "profile_sha256": "d3d05c0db412c5ab5cdf0ccf490082b29df1a62f391e28abd4b90644fc6761ff",
+  "compatibility_sha256": "5ea429f6a65e9ad02ec36738ed14398edd395cb24e9e8241c0cef80008238b94",
+  "confirmation_cohort_sha256": {
+    "4b-all-math-gsm8k-cohorts.jsonl": "b256a27b47fd7e5284552cd657a5b1b10ea394a04dce5f02eda4308049a313e3",
+    "4b-all-probe-humaneval-cohorts.jsonl": "a538d1f55cfc4ac124e1ff552cce182a5f7f3cb179071a1884f4807ff28ab252",
+    "4b-reference_stable-math-gsm8k-cohorts.jsonl": "3364f6a9bed07ad1a0f00381c3a9e7483559fb061faa1ebdadc1277b7d72bd04",
+    "4b-reference_stable-probe-humaneval-cohorts.jsonl": "ea67bb5c4eba3526ae75edbd461bc8c01e578ac2c16bf4405644c68e61a6494e"
+  },
+  "confirmation_estimates": {
+    "all": {
+      "candidate": {
+        "committed": 30224,
+        "step_ms": 19964.408423500096,
+        "projected_committed_tokens_per_second": 1513.8940938727412,
+        "width_counts": {
+          "16": 646
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "tuned_dcut": {
+        "committed": 30114,
+        "step_ms": 19778.86027800009,
+        "projected_committed_tokens_per_second": 1522.534644399891,
+        "width_counts": {
+          "8": 155,
+          "12": 112,
+          "16": 369,
+          "4": 10
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "best_fixed": {
+        "committed": 30224,
+        "step_ms": 19202.16040699974,
+        "projected_committed_tokens_per_second": 1573.9895594759473,
+        "width_counts": {
+          "16": 646
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "gain_over_tuned_dcut": -0.005675109304692061,
+      "gain_over_best_fixed": -0.038180345759862955
+    },
+    "reference_stable": {
+      "candidate": {
+        "committed": 28602,
+        "step_ms": 18823.283240000146,
+        "projected_committed_tokens_per_second": 1519.501121845722,
+        "width_counts": {
+          "16": 610
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "tuned_dcut": {
+        "committed": 28527,
+        "step_ms": 18617.448572000125,
+        "projected_committed_tokens_per_second": 1532.272260061641,
+        "width_counts": {
+          "8": 132,
+          "12": 97,
+          "16": 366,
+          "4": 15
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "best_fixed": {
+        "committed": 28602,
+        "step_ms": 18115.87768874976,
+        "projected_committed_tokens_per_second": 1578.836007363987,
+        "width_counts": {
+          "16": 610
+        },
+        "missing_replay_cells": [],
+        "missing_replay_cell_count": 0
+      },
+      "gain_over_tuned_dcut": -0.008334770881648135,
+      "gain_over_best_fixed": -0.03758141139517712
+    }
+  },
+  "corrected_confirmation_estimates": {
+    "all": {
+      "candidate": {
+        "committed": null,
+        "step_ms": 19964.408423500096,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "16": 646
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "dcut"
+          ]
+        ],
+        "missing_replay_cell_count": 13
+      },
+      "tuned_dcut": {
+        "committed": null,
+        "step_ms": 19778.86027800009,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "8": 155,
+          "12": 112,
+          "16": 369,
+          "4": 10
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            8,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            8,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            8,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "dcut"
+          ]
+        ],
+        "missing_replay_cell_count": 22
+      },
+      "best_fixed": {
+        "committed": null,
+        "step_ms": 19202.16040699974,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "16": 646
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            3,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "uniform"
+          ]
+        ],
+        "missing_replay_cell_count": 13
+      },
+      "gain_over_tuned_dcut": null,
+      "gain_over_best_fixed": null
+    },
+    "reference_stable": {
+      "candidate": {
+        "committed": null,
+        "step_ms": 18823.283240000146,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "16": 610
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            5,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "dcut"
+          ]
+        ],
+        "missing_replay_cell_count": 13
+      },
+      "tuned_dcut": {
+        "committed": null,
+        "step_ms": 18617.448572000125,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "8": 132,
+          "12": 97,
+          "16": 366,
+          "4": 15
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            5,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            5,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            8,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            12,
+            "dcut"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            12,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            8,
+            "dcut"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "dcut"
+          ]
+        ],
+        "missing_replay_cell_count": 21
+      },
+      "best_fixed": {
+        "committed": null,
+        "step_ms": 18115.87768874976,
+        "projected_committed_tokens_per_second": null,
+        "width_counts": {
+          "16": 610
+        },
+        "missing_replay_cells": [
+          [
+            "math-gsm8k",
+            2,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            3,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            4,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            5,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            6,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            7,
+            16,
+            "uniform"
+          ],
+          [
+            "math-gsm8k",
+            8,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            2,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            4,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            5,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            6,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            7,
+            16,
+            "uniform"
+          ],
+          [
+            "probe-humaneval",
+            8,
+            16,
+            "uniform"
+          ]
+        ],
+        "missing_replay_cell_count": 13
+      },
+      "gain_over_tuned_dcut": null,
+      "gain_over_best_fixed": null
+    }
+  },
+  "replay_diagnostic_sha256": "8d06f5875bc05b2f9c6b047a844cc32a56e6233b037cf0f6262a1de277d85aba",
+  "corrected_gain": null,
+  "minimum_gain_exclusive": 0.05,
+  "pass_greedy": false,
+  "pass_shape": true,
+  "pass_replay_correction": false,
+  "phase_instrumentation": true,
+  "trial_blockers": [
+    "greedy_output_or_termination_difference",
+    "missing_matched_development_replay_factors"
+  ],
+  "advance_to_c8_trial": null,
+  "decision_status": "unevaluable"
+}

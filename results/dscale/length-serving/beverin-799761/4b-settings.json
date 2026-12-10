@@ -1,0 +1,82 @@
+{
+  "model": "4b",
+  "candidate": "dcut",
+  "width": 16,
+  "fixed_width": 16,
+  "development_cohort_sha256": {
+    "4b-all-math-gsm8k-cohorts.jsonl": "5cb3ecead3607e56551fa3ee94c1cc5cdea5ceef2aa3064b65f8a214c37dc695",
+    "4b-all-probe-humaneval-cohorts.jsonl": "600b934cf6e748cbb89d9969ab806bfeebcbedb808b62b659b1440a480634767"
+  },
+  "selection_inputs": "frozen development fit, cohorts and measured costs",
+  "profile_audit": {
+    "metadata_sha256": "fbf0b42b7607b5c73c21c9ad8352832a724eddeaf6777874e1bc54caf392bf2c",
+    "study_freeze_sha256": "c36a740afcd64008ea26ac833b5624f9949b1e49ee704c20b655385bf141fc8c",
+    "split_manifest_sha256": "1337faff0d91ab64cc5f2288d5591f64adc31c1fedc6ff50bdb68e6870fa7bf1",
+    "projection_manifest_sha256": "624e6e76b905778c2c032d13461fdd8b9a91b60fcc2b4d3fe5d0e446e3a14d96",
+    "compatibility_sha256": "5ea429f6a65e9ad02ec36738ed14398edd395cb24e9e8241c0cef80008238b94",
+    "contract_sha256": "a2453a9461376582e678f96128bc7853f9105743b3008a998c6c6102064c39ec",
+    "phase_instrumentation": true,
+    "runtime": {
+      "target": "/iopsstor/scratch/cscs/faruk_zahiragic/workload-shape-qwen3-4b/models/Qwen--Qwen3-4B",
+      "head": "/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04/models/4B-b74e3a329c4d963783143b1e970d95b002be72bd",
+      "engine": "0.26.0+apertus1p5.rocm",
+      "torch": "2.11.0+gitd0c8b1f",
+      "gpu_uuid": "34613434-6663-6261-3931-356664613736",
+      "image_sha256": "6dd67fb56d2f27aea7abd6d96b6df1ea95a6f74031829f530866a8131a4e7ab3",
+      "target_manifest_sha256": "8dd64c252d72677714790470260707415302df8cbc461da1ad60b5166aca5842",
+      "draft_manifest_sha256": "231fb2171d18d6db640f7d4d0169c6fd63e63ce91e3917e70eb60109bbeb815d"
+    },
+    "frozen_checkpoint_directory": "/iopsstor/scratch/cscs/faruk_zahiragic/dscale-length-predictor/runs/4152382/4b/final",
+    "measured_fit_directory": "/iopsstor/scratch/cscs/faruk_zahiragic/dscale-length-predictor/runs/4152382/4b/final"
+  },
+  "profile_sha256": "d3d05c0db412c5ab5cdf0ccf490082b29df1a62f391e28abd4b90644fc6761ff",
+  "replay_diagnostic_sha256": "8d06f5875bc05b2f9c6b047a844cc32a56e6233b037cf0f6262a1de277d85aba",
+  "profile_greedy_mismatches_from_width_one": {
+    "dcut": 622,
+    "uniform": 698
+  },
+  "observed_ragged_dcut": true,
+  "development_estimates": {
+    "candidate": {
+      "committed": 20783,
+      "step_ms": 21760.456525500013,
+      "projected_committed_tokens_per_second": 955.0810653097016,
+      "width_counts": {
+        "16": 718
+      },
+      "missing_replay_cells": [],
+      "missing_replay_cell_count": 0
+    },
+    "tuned_dcut": {
+      "committed": 20698,
+      "step_ms": 21086.18872375003,
+      "projected_committed_tokens_per_second": 981.590379900527,
+      "width_counts": {
+        "8": 100,
+        "12": 158,
+        "16": 381,
+        "4": 79
+      },
+      "missing_replay_cells": [],
+      "missing_replay_cell_count": 0
+    },
+    "best_fixed": {
+      "committed": 20783,
+      "step_ms": 21102.77317549975,
+      "projected_committed_tokens_per_second": 984.8468647774214,
+      "width_counts": {
+        "16": 718
+      },
+      "missing_replay_cells": [],
+      "missing_replay_cell_count": 0
+    }
+  },
+  "decision": {
+    "minimum_gain_exclusive": 0.05,
+    "replay_correction": "development live/replay factor, capped at one for the candidate",
+    "baseline_correction": "development live/replay factor, floored at one for baselines",
+    "trajectory_sensitivity": "lower gain across all and reference-stable cohorts",
+    "comparison": "stronger of runtime-tuned D-cut and development-selected fixed width",
+    "time": "median engine step by target, workload, active count, policy and width"
+  }
+}
