@@ -106,6 +106,9 @@ for model in 4b 8b; do
         command=("${commands[@]}" python3 "$source/experiments/dscale/engine_profile.py"
             "$target" "${draft[0]}" "$dev/$model" "$out/$model"
             --candidate "$candidate" --fit "$fit/$model/final" --projections "$projections")
+        if [[ ${8:-} == archived-smoke ]]; then
+            command+=(--archived-smoke)
+        fi
         printf '%q ' "${command[@]}" >> "$out/commands.sh"
         printf '\n' >> "$out/commands.sh"
         if "${command[@]}" > "$out/$model-profile.log" 2>&1; then

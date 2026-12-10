@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -180,6 +181,11 @@ def profile(args):
         for width in range(1, WIDTH + 1)
         for policy in policy_names
     ]
+    if args.archived_smoke:
+        controllers["archived_dscale"] = PrefixController(
+            "archived_dscale", args.fit, args.projections
+        )
+        settings.append((WORKLOADS[0], 8, 8, "archived_dscale"))
     # Warm the same two prompt types before collecting timings, then rotate cell
     # order reproducibly to avoid confounding budget with temperature or clock drift.
     ids = {workload: prompt_tokens(file)[:8] for workload, file in prompts.items()}
@@ -190,11 +196,13 @@ def profile(args):
     rng = np.random.default_rng(20261210)
     metadata = {
         "gpu": torch.cuda.get_device_name(),
+        "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
         "torch": torch.__version__,
         "engine": vllm.__version__,
         "target": str(args.target),
         "head": str(args.head),
         "candidate": args.candidate,
+        "archived_smoke": args.archived_smoke,
         "profile_tokens": args.tokens,
         "ignore_eos": True,
         "enforce_eager": True,
@@ -246,6 +254,7 @@ def main():
     parser.add_argument("--candidate")
     parser.add_argument("--fit", type=Path)
     parser.add_argument("--projections", type=Path)
+    parser.add_argument("--archived-smoke", action="store_true")
     parser.add_argument("--tokens", type=int, default=64)
     parser.add_argument("--repeats", type=int, default=2)
     args = parser.parse_args()
