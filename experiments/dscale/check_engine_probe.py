@@ -17,6 +17,8 @@ def summarize(run):
             plain[key] != spec[key] for key in ("engine", "torch", "gpu", "target", "prompt_sha256")
         ):
             raise ValueError(f"plain and speculative probe identities differ for {target}")
+        if plain.get("step_gpu_ids") != spec.get("step_gpu_ids"):
+            raise ValueError(f"probe arms used different allocated GPUs for {target}")
         reference = plain["measurements"][0]
         summary = {}
         for arm in spec["measurements"]:
