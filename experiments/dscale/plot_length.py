@@ -126,7 +126,15 @@ def scheduling(data, stage, out):
             (line,) = top.plot(budgets, values, color=color, ls=ls, lw=thickness, label=NAMES[name])
             handles[name] = line
             # Keep the fine-scale panel focused on the scored predictor comparison.
-            if name in ("dcut", "archived_dscale", "dscale", "dscale_stats", "gru", "gru_stats"):
+            if name in {
+                selected,
+                "dcut",
+                "archived_dscale",
+                "dscale",
+                "dscale_stats",
+                "gru",
+                "gru_stats",
+            }:
                 bottom.plot(budgets, 100 * (values - reference), color=color, ls=ls, lw=thickness)
         for ax in (top, bottom):
             decorate(ax, "y")
