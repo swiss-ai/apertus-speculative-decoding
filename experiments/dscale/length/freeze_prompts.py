@@ -68,7 +68,7 @@ def source_rows(workload, path):
             task_id = row["task_id"]
             if task_id != f"HumanEval/{index}":
                 raise ValueError("HumanEval row number differs from the upstream task ID")
-            legacy = f"{HUMAN}-{index}"
+            legacy = f"{HUMAN}-{index:02d}"
         candidates[task_id] = {
             "id": task_id,
             "legacy_id": legacy,
