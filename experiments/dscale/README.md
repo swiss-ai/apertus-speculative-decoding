@@ -29,3 +29,57 @@ input checksums, package versions, and completed per-model and per-workload
 artifacts under the Beverin job ID. The software and hardware backend can
 change floating-point agreement with the archived trajectories, so retain the
 reference-stable sensitivity check when interpreting the comparison.
+
+## Accepted-length follow-up
+
+`budget_sweep.py` uses the original request admission order, with one mandatory
+anchor per live request. It returns accepted drafts per request-step at every
+integer width from one through sixteen. Ranked policies use stable batch-order
+ties and only accept prefixes. The archived Algorithm 1 arm adjusts its rounded
+seed as before. D-cut ranks cumulative top-1 log probabilities. The exact
+hindsight bound verifies acceptable draft positions first. The CPU tests compare
+the bound with exhaustive feasible allocations for three-request cohorts at all
+sixteen widths. Rebuilt cohorts re-evaluate predictors using the new live count.
+
+The serving harness uses the pinned original DFlash weights in eager vLLM V2 at
+TP=1. `engine-probe.sbatch` resolves the container and verifies the target and
+draft checksums before launching. Its `probe` mode compares plain greedy outputs
+with DFlash at C8 on short, deterministic prompts. It checks actual Qwen3
+forward lengths at widths 1, 8, and 16 and requires an 8-by-15 proposal on each
+checked step. The width-eight configuration alternates widths seven and nine
+within the same target forward to exercise ragged packing. The job records raw
+engine steps, command lines, source and image checksums, and a compatibility
+summary.
+
+The `profile` mode takes the frozen development prompt directory, final fit
+directory, and a JSON map of target to selected predictor. It retains the first
+eight prompts in each workload's frozen order and profiles every combination of
+active count and width using the corresponding prefix of that set. The two
+shuffled passes each measure up to the first 64 generated tokens, with EOS
+ignored to maintain a steady cohort. Each cell requires matching scheduled and
+executed target counts. The complete engine-step time spans scheduling, model
+execution, sampling and the controller update. The raw phase events also record
+proposal, features, prediction, allocation, input and attention packing, target
+forward, and target logits. The feature phase is inside the proposal phase.
+`check_profile_replay.py` compares observed progress with full-width replay on
+the same development prompts and identifies where their early token sequences
+agree. These profiles cover an eager build and an early generated segment.
+
+`serving_gate.py select` consumes only development replay cohorts and the
+development cost profile. It freezes the best projected candidate width and
+uniform fixed width. Runtime-tuned D-cut chooses among widths 4, 8, 12, and 16
+for every cohort using estimated progress divided by profiled step time.
+`serving_gate.py confirm` checks the frozen profile hash before opening
+confirmation cohorts. It takes the lower gain across all and reference-stable
+rows against the stronger of the two baselines. Progress uses committed tokens
+including the anchor and elapsed time includes the controller overhead. A
+corrected gain strictly above five percent plus the greedy and actual-shape
+checks is required to launch `trial` mode.
+
+The live trial runs all six arm orders on separate engine starts in one GPU
+allocation. It refills eight request slots as completions arrive and drives
+inference through the engine API, with identical prompts and workload order
+within each pair. It records useful output throughput using the prefix matching
+the same-engine plain greedy result, end-to-end p95 request latency, p95 time to
+first token and token agreement. Keep per-request outputs and raw references on
+the cluster.
