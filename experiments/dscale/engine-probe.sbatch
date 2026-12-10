@@ -22,7 +22,8 @@ cache=/tmp/dscale-serving-$SLURM_JOB_ID
 export TRITON_CACHE_DIR="$cache/triton" TORCHINDUCTOR_CACHE_DIR="$cache/inductor"
 export HF_HOME="$cache/hf" XDG_CACHE_HOME="$cache/xdg" VLLM_CACHE_ROOT="$cache/vllm"
 export CUDA_CACHE_PATH="$cache/cuda" DO_NOT_TRACK=1 VLLM_NO_USAGE_STATS=1
-env | sort | grep -E '^(TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|HF_HOME|XDG_CACHE_HOME|VLLM_CACHE_ROOT|CUDA_CACHE_PATH|DO_NOT_TRACK|VLLM_NO_USAGE_STATS)=' \
+export FLASHINFER_WORKSPACE_BASE="$cache/flashinfer"
+env | sort | grep -E '^(TRITON_CACHE_DIR|TORCHINDUCTOR_CACHE_DIR|HF_HOME|XDG_CACHE_HOME|VLLM_CACHE_ROOT|CUDA_CACHE_PATH|FLASHINFER_WORKSPACE_BASE|DO_NOT_TRACK|VLLM_NO_USAGE_STATS)=' \
     > "$out/cache-environment.txt"
 
 trace_root=/iopsstor/scratch/cscs/faruk_zahiragic/dscale-reproduction-dec04
