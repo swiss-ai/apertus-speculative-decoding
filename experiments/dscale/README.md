@@ -66,7 +66,9 @@ proposal, features, prediction, allocation, input and attention packing, target
 forward, and target logits. The feature phase is inside the proposal phase.
 `check_profile_replay.py` compares observed progress with full-width replay on
 the same development prompts and identifies where their early token sequences
-agree. These profiles cover an eager build and an early generated segment.
+and finish reasons agree. It verifies the certified development reference and
+trace hashes and the frozen fold and checkpoint hashes before using them. These
+profiles cover an eager build and an early generated segment.
 
 `serving_gate.py select` consumes only replay cohorts from the sealed
 development freeze and the development cost profile. The audit binds the

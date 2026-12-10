@@ -11,12 +11,14 @@ from engine_profile import sha256
 from serving_gate import jsonl
 
 
-def replay_progress(path, horizons, scorer, candidate):
+def replay_progress(path, horizons, scorer, candidate, verify):
     from predictor_study import dcut_log_reach
 
     streams = {}
     for key, horizon in horizons.items():
-        with np.load(path / f"trace-{key}.npz") as row:
+        file = path / f"trace-{key}.npz"
+        verify(file)
+        with np.load(file) as row:
             offsets = row["offsets"]
             mask = offsets + 1 < horizon
             clipped = np.minimum(row["labels"][mask], horizon - 2 - offsets[mask])
@@ -57,13 +59,60 @@ def capped_completion(case, horizon, eos_ids, ignores_eos):
     return digest(visible_tokens(tokens[:horizon], eos_ids)), reason
 
 
+def fit_receipt(fit, frozen, candidate):
+    expected = {
+        "folds.json": frozen["folds_sha256"],
+        "summary.json": frozen["fit_summary_sha256"],
+        **frozen["checkpoint_sha256"],
+    }
+    verified = {}
+    for name, expected_sha in expected.items():
+        if name == "archived.pt" and candidate != "archived_dscale":
+            continue
+        path = fit / name.removeprefix("final/") if name.startswith("final/") else fit.parent / name
+        actual = sha256(path)
+        if actual != expected_sha:
+            raise ValueError(f"replay diagnostic fit differs from frozen {name}")
+        verified[name] = actual
+    return {
+        "fit_directory": str(fit),
+        "frozen_checkpoint_directory": frozen["checkpoint_directory"],
+        "verified_hashes": verified,
+    }
+
+
 def measure(args):
     from predictor_study import StudyScorer
 
     config_file = args.profile / "metadata.json"
     config = json.loads(config_file.read_text())
     candidate = config["candidate"] or "dcut"
-    scorer = StudyScorer.load(args.fit) if candidate != "dcut" else None
+    freeze = json.loads(args.study_freeze.read_text())
+    selected = freeze["models"][args.model]
+    if freeze["evaluation"] != "confirmation" or selected["candidate"] != candidate:
+        raise ValueError("replay diagnostic must use the frozen fresh development winner")
+    fit = fit_receipt(args.fit, selected, candidate)
+    scorer = (
+        StudyScorer.load(args.fit, include_archived=candidate == "archived_dscale")
+        if candidate != "dcut"
+        else None
+    )
+    manifest = {
+        filename.removeprefix("./"): checksum
+        for checksum, filename in (
+            line.split("  ", 1) for line in args.development_manifest.read_text().splitlines()
+        )
+    }
+    certified = {}
+
+    def verify(path):
+        key = f"{args.model}/{path.relative_to(args.development_references)}"
+        if key not in certified:
+            actual = sha256(path)
+            if manifest.get(key) != actual:
+                raise ValueError(f"uncertified development replay artifact {key}")
+            certified[key] = actual
+
     horizon = config["profile_tokens"]
     ignores_eos = config["ignore_eos"]
     eos_ids = config["eos_token_ids"]
@@ -78,6 +127,7 @@ def measure(args):
         group = workload, keys
         if workload not in trajectories:
             source = args.development_references / f"{workload}-reference.json"
+            verify(source)
             cases = json.loads(source.read_text())["cases"]
             trajectories[workload] = {item["prompt_ids_sha256"]: item for item in cases}
         expected = [trajectories[workload][key] for key in keys]
@@ -95,7 +145,7 @@ def measure(args):
                 for key, case in zip(keys, expected, strict=True)
             }
             cached[group] = replay_progress(
-                args.development_references / workload, horizons, scorer, candidate
+                args.development_references / workload, horizons, scorer, candidate, verify
             )
         steps, progress = cached[group]
         actual = row["committed_per_request_step"]
@@ -119,6 +169,11 @@ def measure(args):
     return {
         "profile_sha256": sha256(costs),
         "profile_config_sha256": sha256(config_file),
+        "study_freeze_sha256": sha256(args.study_freeze),
+        "development_manifest_sha256": sha256(args.development_manifest),
+        "development_references": str(args.development_references),
+        "certified_development_files": certified,
+        "fit": fit,
         "scope": "first generated segment of matched development prompts with full live cohorts",
         "metrics": records,
     }
@@ -130,6 +185,9 @@ def main():
     parser.add_argument("development_references", type=Path)
     parser.add_argument("fit", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--model", choices=("4b", "8b"), required=True)
+    parser.add_argument("--study-freeze", type=Path, required=True)
+    parser.add_argument("--development-manifest", type=Path, required=True)
     args = parser.parse_args()
     with args.output.open("x") as file:
         json.dump(measure(args), file, indent=2, allow_nan=False)

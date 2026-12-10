@@ -67,8 +67,8 @@ def audit_profile(args, model, candidate):
     selected = freeze["models"][model]
     if candidate != selected["candidate"] or meta["candidate"] != candidate:
         raise ValueError("profile candidate differs from development winner")
-    if meta["fit_directory"] != selected["checkpoint_directory"]:
-        raise ValueError("profile fit directory differs from development freeze")
+    if not meta.get("fit_directory") or not selected.get("checkpoint_directory"):
+        raise ValueError("profile and frozen fit directories must be recorded")
     expected_checkpoints = selected["checkpoint_sha256"]
     for file, digest in expected_checkpoints.items():
         if file == "archived.pt":
@@ -124,6 +124,8 @@ def audit_profile(args, model, candidate):
             "contract_sha256": meta["contract_sha256"],
             "phase_instrumentation": meta["phase_instrumentation"],
             "runtime": runtime,
+        "frozen_checkpoint_directory": selected["checkpoint_directory"],
+        "measured_fit_directory": meta["fit_directory"],
         },
         expected_prompts,
         probes[model],
