@@ -57,12 +57,22 @@ class ServingGateTests(unittest.TestCase):
         np.testing.assert_array_equal(choices.allocate(logs, None), [6, 0])
 
     def test_trial_counts_only_matching_prefix_as_useful(self):
-        rows = [{"prompt_sha256": "a", "token_ids": [1, 2, 3], "latency_ms": 11, "ttft_ms": 2}]
-        result = summarize(rows, 2, {"a": [1, 4, 3, 9]})
+        rows = [
+            {
+                "prompt_sha256": "a",
+                "token_ids": [1, 2, 3],
+                "latency_ms": 11,
+                "ttft_ms": 2,
+                "finish_reason": "stop",
+            }
+        ]
+        result = summarize(rows, 2, {"a": {"token_ids": [1, 4, 3, 9], "finish_reason": "length"}})
         self.assertEqual(result["useful_output_tokens_per_second"], 0.5)
         self.assertEqual(result["greedy_tokens_agree"], 2)
         self.assertEqual(result["greedy_tokens_compared"], 4)
         self.assertEqual(result["p95_latency_ms"], 11)
+        mismatched_stop = {"a": {"token_ids": [1, 2, 3], "finish_reason": "length"}}
+        self.assertEqual(summarize(rows, 2, mismatched_stop)["exact_prompts"], 0)
 
 
 if __name__ == "__main__":
