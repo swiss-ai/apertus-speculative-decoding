@@ -6,7 +6,7 @@ We expect the paper's budget adjustment to improve accepted-token retention over
 
 ## Completed replay
 
-The four model/workload cells completed on Beverin job 797744. At a common eight-slot budget, D-cut’s confidence ranking committed 3.28% and 2.12% more tokens per request-step than DScale on Qwen3-4B and Qwen3-8B. The pooled perfect-information ceilings over D-cut were 4.30% and 4.38% on all recorded steps and about 5% on the verifier-agreement subset. The result supports using D-cut as a baseline for any runtime study. The measured gains fall below the 5% gate for a live trial. [Held-out results and provenance](../results/dscale/beverin-797744/README.md)
+The four model/workload cells completed on Beverin job 797744. At a common eight-slot budget, D-cut’s confidence ranking committed 3.28% and 2.12% more tokens per request-step than DScale on Qwen3-4B and Qwen3-8B. The pooled perfect-information ceilings over DScale were 7.72% and 6.60%, clearing the investigation threshold. Against D-cut, those ceilings were 4.30% and 4.38% across all eligible held-out steps and about 5% on the verifier-agreement subset. The tested policies fell short of the separate 5% gate for a live trial. [Held-out results and provenance](../results/dscale/beverin-797744/README.md)
 
 ## What the paper measures
 
