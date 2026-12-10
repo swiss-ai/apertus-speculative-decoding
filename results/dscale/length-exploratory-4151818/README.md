@@ -13,7 +13,7 @@ The original checkpoints, prompt split, 1,212 and 1,323 request-steps, and all p
 
 ![Accepted drafts retained by verification budget](exploratory-retention.png)
 
-On 8B the selected calibration kept **6,630 accepted drafts**, ten more than D-cut at eight slots. On reference-stable steps the gain was +0.03% [−0.18%, +0.23%]. Omitting one held-out prompt at a time and rebuilding the pooled batches gave gains from −0.03% to +0.20%. With its development-selected budget of nine, calibration increased progress by 4.82% [4.19%, 5.49%] over eight-slot D-cut while spending 12.5% more verification slots per active request. These are single-step comparisons along recorded full-width trajectories. Serving throughput depends on executed shapes, timing and future request trajectories. [Detailed 4B results](4b.json) · [Detailed 8B results](8b.json)
+On 8B the selected calibration kept **6,630 accepted drafts**, ten more than D-cut at eight slots. The isotonic calibration preserves confidence order and gives some different confidence values the same score. Admission order breaks those new ties, accounting for the change at equal budget. On reference-stable steps the gain was +0.03% [−0.18%, +0.23%]. Omitting one held-out prompt at a time and rebuilding the pooled batches gave gains from −0.03% to +0.20%. With its development-selected budget of nine, calibration increased progress by 4.82% [4.19%, 5.49%] over eight-slot D-cut while spending 12.5% more verification slots per active request. These are single-step comparisons along recorded full-width trajectories. Serving throughput depends on executed shapes, timing and future request trajectories. [Detailed 4B results](4b.json) · [Detailed 8B results](8b.json)
 
 ## Reproducibility and compute
 
