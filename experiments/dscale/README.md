@@ -52,7 +52,8 @@ engine steps, command lines, source and image checksums, and a compatibility
 summary.
 
 The `profile` mode takes the frozen development prompt directory, final fit
-directory, and a JSON map of target to selected predictor. It retains the first
+directory, and a JSON map of target to selected predictor. It repeats the
+plain and DFlash probes on the same physical GPU before measurement. It retains the first
 eight prompts in each workload's frozen order and profiles every combination of
 active count and width using the corresponding prefix of that set. The requests
 in each cell enter in prompt-digest order, matching replay tie handling. The two
@@ -67,8 +68,11 @@ forward, and target logits. The feature phase is inside the proposal phase.
 the same development prompts and identifies where their early token sequences
 agree. These profiles cover an eager build and an early generated segment.
 
-`serving_gate.py select` consumes only development replay cohorts and the
-development cost profile. It freezes the best projected candidate width and
+`serving_gate.py select` consumes only replay cohorts from the sealed
+development freeze and the development cost profile. The audit binds the
+development prompt IDs and digests, fitted checkpoint, projection archive,
+target and head weight manifests, engine image, and physical GPU to the
+profile. It freezes the best projected candidate width and
 uniform fixed width. Runtime-tuned D-cut chooses among widths 4, 8, 12, and 16
 for every cohort using estimated progress divided by profiled step time.
 `serving_gate.py confirm` checks the frozen profile and development replay
@@ -82,6 +86,9 @@ gain strictly above five percent plus the greedy and actual-shape
 checks is required to launch `trial` mode. The greedy check compares output
 through the first stop token, including equal termination. The forced-horizon
 probe retains full-sequence agreement as a separate diagnostic.
+Phase timings add events to the wall-clock interval. A positive projection
+from that instrumented profile requires a matched `wall-only` repeat before
+launching a trial.
 
 The live trial runs all six arm orders on separate engine starts in one GPU
 allocation. It refills eight request slots as completions arrive and drives

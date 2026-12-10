@@ -1,0 +1,115 @@
+"""Verify playback normalization and the serving profile's frozen input receipt."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from check_profile_replay import capped_completion
+from engine_probe import digest
+from profile_audit import WORKLOADS, audit_profile, corpus_record, sha256
+
+
+class ProfileAuditTests(unittest.TestCase):
+    def test_capped_reference_stop_and_tokens(self):
+        case = {"token_ids": [7, 9], "finish_reason": "stop"}
+        self.assertEqual(capped_completion(case, 1, [9], False), (digest([7]), "length"))
+        self.assertEqual(capped_completion(case, 2, [9], False), (digest([7, 9]), "stop"))
+        self.assertEqual(capped_completion(case, 2, [9], True), (digest([7, 9]), "length"))
+        self.assertIsNone(capped_completion(case, 3, [9], True))
+
+    def test_audit_rejects_replaced_runtime_weights_and_development_rows(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+
+            def save(name, data):
+                path = root / name
+                path.write_text(json.dumps(data) + "\n")
+                return path
+
+            metadata = dict(
+                candidate="calibrated_confidence",
+                fit_directory="/fit/4b/final",
+                fit_files={"baselines.npz": "frozen-baselines"},
+                archived_smoke=False,
+                projection_sha256="frozen-projection",
+                phase_instrumentation=True,
+                ignore_eos=False,
+                eos_token_ids=[9, 10],
+            )
+            args = SimpleNamespace(profile=root / "costs.jsonl")
+            rows = [{"id": "frozen-example", "prompt_ids": [4, 5]}]
+            paths = {w: save(w + ".jsonl", rows[0]) for w in WORKLOADS}
+            metadata["development"] = {w: corpus_record(path, rows) for w, path in paths.items()}
+            split = {
+                "splits": {"development": {"4b": {w: [digest([4, 5])] for w in WORKLOADS}}},
+                "task_ids": {"development": {w: ["frozen-example"] for w in WORKLOADS}},
+            }
+            args.split_manifest = save("split.json", split)
+            args.study_freeze = save(
+                "freeze.json",
+                {
+                    "evaluation": "confirmation",
+                    "split_manifest_sha256": sha256(args.split_manifest),
+                    "models": {
+                        "4b": {
+                            "candidate": metadata["candidate"],
+                            "checkpoint_directory": metadata["fit_directory"],
+                            "checkpoint_sha256": {"final/baselines.npz": "frozen-baselines"},
+                        }
+                    },
+                },
+            )
+            runtime = {
+                "gpu_uuid": "same-device",
+                "target": "/target/4b",
+                "head": "/draft/4b",
+                "engine": "test-build",
+                "torch": "test-torch",
+                "image_sha256": "image",
+                "target_manifest_sha256": "target-sha",
+                "draft_manifest_sha256": "draft-sha",
+            }
+            metadata["runtime"] = runtime.copy()
+            args.compatibility = save("compatibility.json", {"4b": {"runtime": runtime}})
+            args.contract = save(
+                "contract.json",
+                {
+                    "target": {"tokens": {"generation_eos_token_id": [9, 10]}},
+                    "source": {"authorized_checkpoint": runtime["target"]},
+                },
+            )
+            metadata["contract_sha256"] = sha256(args.contract)
+            args.projection_manifest = root / "projections.sha256"
+            args.projection_manifest.write_text(
+                "frozen-projection  4b/math-gsm8k/projections.npz\n"
+            )
+            candidate = metadata["candidate"]
+            with patch(
+                "profile_audit.PROJECTION_MANIFEST_SHA256", sha256(args.projection_manifest)
+            ):
+                save("metadata.json", metadata)
+                receipt, prompts, _ = audit_profile(args, "4b", candidate)
+                self.assertEqual(receipt["runtime"]["gpu_uuid"], "same-device")
+                self.assertEqual(prompts[WORKLOADS[0]], [digest([4, 5])])
+
+                metadata["runtime"]["gpu_uuid"] = "other-device"
+                save("metadata.json", metadata)
+                with self.assertRaisesRegex(ValueError, "same-physical-GPU"):
+                    audit_profile(args, "4b", candidate)
+                metadata["runtime"]["gpu_uuid"] = "same-device"
+                metadata["fit_files"]["baselines.npz"] = "replaced"
+                save("metadata.json", metadata)
+                with self.assertRaisesRegex(ValueError, "checkpoint differs"):
+                    audit_profile(args, "4b", candidate)
+                metadata["fit_files"]["baselines.npz"] = "frozen-baselines"
+                save("metadata.json", metadata)
+                save(WORKLOADS[0] + ".jsonl", {"id": "new", "prompt_ids": [4, 5]})
+                with self.assertRaisesRegex(ValueError, "corpus differs"):
+                    audit_profile(args, "4b", candidate)
+
+
+if __name__ == "__main__":
+    unittest.main()

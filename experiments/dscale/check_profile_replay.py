@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from budget_sweep import evaluate_cohorts
-from engine_probe import digest
+from engine_probe import digest, visible_tokens
 from engine_profile import sha256
 from serving_gate import jsonl
 
@@ -46,6 +46,17 @@ def replay_progress(path, horizons, scorer, candidate):
     return steps, sums
 
 
+def capped_completion(case, horizon, eos_ids, ignores_eos):
+    tokens = case["token_ids"]
+    if not ignores_eos and case["finish_reason"] == "stop" and len(tokens) <= horizon:
+        reason = "stop"
+    elif len(tokens) >= horizon:
+        reason = "length"
+    else:
+        return None
+    return digest(visible_tokens(tokens[:horizon], eos_ids)), reason
+
+
 def measure(args):
     from predictor_study import StudyScorer
 
@@ -55,6 +66,7 @@ def measure(args):
     scorer = StudyScorer.load(args.fit) if candidate != "dcut" else None
     horizon = config["profile_tokens"]
     ignores_eos = config["ignore_eos"]
+    eos_ids = config["eos_token_ids"]
     cached, trajectories = {}, {}
     costs = args.profile / "costs.jsonl"
     records = []
@@ -67,23 +79,20 @@ def measure(args):
         if workload not in trajectories:
             source = args.development_references / f"{workload}-reference.json"
             cases = json.loads(source.read_text())["cases"]
-            trajectories[workload] = {
-                item["prompt_ids_sha256"]: item["token_ids"] for item in cases
-            }
+            trajectories[workload] = {item["prompt_ids_sha256"]: item for item in cases}
         expected = [trajectories[workload][key] for key in keys]
-        can_compare = [
-            bool(tokens) and (not ignores_eos or len(tokens) >= horizon) for tokens in expected
-        ]
-        comparable = sum(can_compare)
+        capped = [capped_completion(case, horizon, eos_ids, ignores_eos) for case in expected]
+        comparable = sum(result is not None for result in capped)
         exact = sum(
-            eligible and digest(tokens[:horizon]) == observed
-            for eligible, tokens, observed in zip(
-                can_compare, expected, row["token_sha256"], strict=True
+            result == (observed, finish)
+            for result, observed, finish in zip(
+                capped, row["visible_token_sha256"], row["finish_reasons"], strict=True
             )
         )
         if group not in cached:
             horizons = {
-                key: min(horizon, len(tokens)) for key, tokens in zip(keys, expected, strict=True)
+                key: min(horizon, len(case["token_ids"]))
+                for key, case in zip(keys, expected, strict=True)
             }
             cached[group] = replay_progress(
                 args.development_references / workload, horizons, scorer, candidate

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from budget_sweep import WIDTH
 from engine_profile import DCUT_WIDTHS, WORKLOADS, sha256
+from profile_audit import audit_profile
 
 POLICY_UNIFORM = "uniform"
 POLICY_DCUT = "dcut"
@@ -20,7 +21,7 @@ def jsonl(path):
             yield json.loads(line)
 
 
-def load_profile(path, candidate):
+def load_profile(path, candidate, prompt_digests=None):
     groups = defaultdict(list)
     controls = {}
     policies = {POLICY_DCUT, POLICY_UNIFORM, candidate}
@@ -33,6 +34,10 @@ def load_profile(path, candidate):
 
     for row in files:
         k = row["workload"], row["live"], row["width"]
+        if prompt_digests is not None:
+            expected = sorted(prompt_digests[row["workload"]][: row["live"]])
+            if row["prompt_sha256"] != expected:
+                raise ValueError(f"profiling cell differs from frozen development prompts: {k}")
         if row["executed_target_tokens"] != row["live"] * row["width"] or row["steps"] < 1:
             raise ValueError(f"profiling cell has invalid verifier shape: {k}")
         groups[(*k, row["policy"])].append(row["total_ms"]["median"])
@@ -77,6 +82,8 @@ def replay_factors(path, profile):
     diagnostic = json.loads(path.read_text())
     if diagnostic["profile_sha256"] != sha256(profile):
         raise ValueError("development replay diagnostics refer to a different cost profile")
+    if diagnostic["profile_config_sha256"] != sha256(profile.parent / "metadata.json"):
+        raise ValueError("development replay diagnostics refer to different profile metadata")
     groups = defaultdict(list)
     for row in diagnostic["metrics"]:
         key = row["workload"], row["live"], row["width"], row["policy"]
@@ -145,7 +152,10 @@ def gains(rates):
 
 
 def select(args):
-    costs, mismatches, shape_ok = load_profile(args.profile, args.candidate)
+    if args.cohorts.resolve() != args.study_freeze.parent.resolve():
+        raise ValueError("selection cohorts must come from the sealed development freeze")
+    receipt, prompts, _ = audit_profile(args, args.model, args.candidate)
+    costs, mismatches, shape_ok = load_profile(args.profile, args.candidate, prompts)
     cohorts, digests = read_cohorts(args.cohorts, args.model, "all")
 
     def best(width_policy):
@@ -166,6 +176,8 @@ def select(args):
         "width": width,
         "fixed_width": fixed,
         "development_cohort_sha256": digests,
+        "selection_inputs": "frozen development fit, cohorts and measured costs",
+        "profile_audit": receipt,
         "profile_sha256": sha256(args.profile),
         "replay_diagnostic_sha256": sha256(diagnostic) if diagnostic else None,
         "profile_greedy_mismatches_from_width_one": mismatches,
@@ -187,8 +199,10 @@ def confirm(args):
     if sha256(args.profile) != frozen["profile_sha256"]:
         raise ValueError("the profile differs from the frozen development profile")
     candidate = frozen["candidate"]
-    costs, mismatches, shape_ok = load_profile(args.profile, candidate)
-    checks = json.loads(args.compatibility.read_text())[frozen["model"]]
+    receipt, prompts, checks = audit_profile(args, frozen["model"], candidate)
+    if receipt != frozen["profile_audit"]:
+        raise ValueError("profile provenance differs from development selection")
+    costs, mismatches, shape_ok = load_profile(args.profile, candidate, prompts)
     diagnostic = args.replay_diagnostic
     diagnostic_sha = sha256(diagnostic) if diagnostic else None
     if diagnostic_sha != frozen.get("replay_diagnostic_sha256"):
@@ -218,6 +232,8 @@ def confirm(args):
     pass_greedy = checks.get("natural_stop_exact", checks["greedy_exact"]) and not mismatches
     pass_shape = checks["ragged_forward"] and shape_ok
     eligible = pass_greedy and pass_shape and gain is not None
+    instrumented = receipt["phase_instrumentation"]
+    needs_wall_only = eligible and instrumented and gain > CORRECTED_GAIN_THRESHOLD
     return {
         "frozen_settings_sha256": sha256(args.settings),
         "profile_sha256": sha256(args.profile),
@@ -231,8 +247,15 @@ def confirm(args):
         "pass_greedy": pass_greedy,
         "pass_shape": pass_shape,
         "pass_replay_correction": gain is not None,
-        "advance_to_c8_trial": gain > CORRECTED_GAIN_THRESHOLD if eligible else None,
-        "decision_status": "evaluated" if eligible else "unevaluable",
+        "phase_instrumentation": instrumented,
+        "advance_to_c8_trial": gain > CORRECTED_GAIN_THRESHOLD
+        if eligible and not needs_wall_only
+        else None,
+        "decision_status": "wall_only_check_required"
+        if needs_wall_only
+        else "evaluated"
+        if eligible
+        else "unevaluable",
     }
 
 
@@ -244,8 +267,12 @@ def main():
     pick.add_argument("--candidate", required=True)
     gate = subparsers.add_parser("confirm")
     gate.add_argument("--settings", type=Path, required=True)
-    gate.add_argument("--compatibility", type=Path, required=True)
     for action in (pick, gate):
+        action.add_argument("--compatibility", type=Path, required=True)
+        action.add_argument("--study-freeze", type=Path, required=True)
+        action.add_argument("--split-manifest", type=Path, required=True)
+        action.add_argument("--projection-manifest", type=Path, required=True)
+        action.add_argument("--contract", type=Path, required=True)
         action.add_argument("--cohorts", type=Path, required=True)
         action.add_argument("--profile", type=Path, required=True)
         action.add_argument("--replay-diagnostic", type=Path)

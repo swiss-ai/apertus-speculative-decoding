@@ -22,6 +22,26 @@ def eos_token_ids(target, tokenizer):
     return eos if isinstance(eos, list) else [eos]
 
 
+def contract_eos_ids(path):
+    return json.loads(path.read_text())["target"]["tokens"]["generation_eos_token_id"]
+
+
+def engine_identity(target, head):
+    import torch
+    import vllm
+
+    properties = torch.cuda.get_device_properties(0)
+    return {
+        "engine": vllm.__version__,
+        "torch": torch.__version__,
+        "gpu": properties.name,
+        "gpu_uuid": str(getattr(properties, "uuid", "") or ""),
+        "target": str(target),
+        "head": str(head) if head else None,
+        "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
+    }
+
+
 def visible_tokens(tokens, eos_ids):
     """Keep the first stop token to verify equal termination."""
     end = next((index for index, token in enumerate(tokens, 1) if token in eos_ids), len(tokens))
@@ -211,16 +231,17 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--head", type=Path)
     parser.add_argument("--trace-tokens", action="store_true")
+    parser.add_argument("--contract", type=Path)
     args = parser.parse_args()
 
     trace = {"width": 16, "ragged": False, "rows": []}
     engine = initialize_engine(args.target, args.head, trace, max_len=1024, max_batched=2048)
-    import torch
-    import vllm
     from vllm import SamplingParams
 
     tokenizer = engine.get_tokenizer()
-    eos = eos_token_ids(args.target, tokenizer)
+    eos = (
+        contract_eos_ids(args.contract) if args.contract else eos_token_ids(args.target, tokenizer)
+    )
     prompts = [
         {
             "prompt_token_ids": tokenizer.apply_chat_template(
@@ -233,7 +254,9 @@ def main():
         }
         for number in range(12, 20)
     ]
-    params = SamplingParams(temperature=0, seed=0, max_tokens=64, ignore_eos=True)
+    params = SamplingParams(
+        temperature=0, seed=0, max_tokens=64, ignore_eos=True, skip_special_tokens=False
+    )
     settings = [(1, False), (8, True), (16, False)] if args.head else [(1, False)]
     results = []
     for width, ragged in settings:
@@ -272,13 +295,8 @@ def main():
     with args.output.open("x") as stream:
         json.dump(
             {
-                "engine": vllm.__version__,
-                "torch": torch.__version__,
-                "gpu": torch.cuda.get_device_name(),
-                "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
+                **engine_identity(args.target, args.head),
                 "eos_token_ids": eos,
-                "target": str(args.target),
-                "head": str(args.head) if args.head else None,
                 "prompt_sha256": [digest(p["prompt_token_ids"]) for p in prompts],
                 "measurements": results,
             },

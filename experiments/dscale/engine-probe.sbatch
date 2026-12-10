@@ -60,6 +60,7 @@ for model in 4b 8b; do
     cp "$weights" "$out/$model-target.sha256"
     commands=(env HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 srun "${srun_options[@]}"
         --environment="$out/environment.toml" bash -c 'cd -- "$1" && shift && exec "$@"' _ "$source")
+    contract=$source/targets/qwen3-$model/contract.json
     projections=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04/runs/797744/$model/math-gsm8k/projections.npz
     if [[ $mode == trial ]]; then
         dev=${5:?frozen development prompt root}
@@ -76,7 +77,7 @@ for model in 4b 8b; do
         mkdir "$out/$model"
         cp "$settings" "$gate" "$out/$model/"
         trial=("${commands[@]}" python3 "$source/experiments/dscale/engine_trial.py"
-            --target "$target" --head "${draft[0]}" --development "$dev/$model"
+            --target "$target" --head "${draft[0]}" --contract "$contract" --development "$dev/$model"
             --confirmation "$confirm/$model" --fit "$fit/$model/final" --projections "$projections"
             --profile "$profile/$model/costs.jsonl" --settings "$settings" --gate "$gate")
         for deployment in plain 0 1 2 3 4 5; do
@@ -98,33 +99,10 @@ for model in 4b 8b; do
         done
         continue
     fi
-    if [[ $mode == profile ]]; then
-        dev=${5:?frozen development prompt root}
-        fit=${6:?frozen development checkpoints root}
-        selection=${7:?candidate selection JSON}
-        cp "$selection" "$out/candidates.json"
-        candidate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$selection" "$model")
-        command=("${commands[@]}" python3 "$source/experiments/dscale/engine_profile.py"
-            "$target" "${draft[0]}" "$dev/$model" "$out/$model"
-            --candidate "$candidate" --fit "$fit/$model/final" --projections "$projections")
-        if [[ ${8:-} == archived-smoke ]]; then
-            command+=(--archived-smoke)
-        else
-            command+=(--natural-eos)
-        fi
-        printf '%q ' "${command[@]}" >> "$out/commands.sh"
-        printf '\n' >> "$out/commands.sh"
-        if "${command[@]}" > "$out/$model-profile.log" 2>&1; then
-            printf '%s profile passed\n' "$model" >> "$out/status.txt"
-        else
-            printf '%s profile failed\n' "$model" >> "$out/status.txt"
-            status=1
-        fi
-        continue
-    fi
+    probe_failed=0
     for arm in plain spec; do
         command=("${commands[@]}" python3 "$source/experiments/dscale/engine_probe.py"
-            "$target" "$out/$model-$arm.json" --trace-tokens)
+            "$target" "$out/$model-$arm.json" --trace-tokens --contract "$contract")
         if [[ $arm == spec ]]; then
             command+=(--head "${draft[0]}")
         fi
@@ -134,11 +112,39 @@ for model in 4b 8b; do
             printf '%s %s passed\n' "$model" "$arm" >> "$out/status.txt"
         else
             printf '%s %s failed\n' "$model" "$arm" >> "$out/status.txt"
+            probe_failed=1
             status=1
         fi
     done
+    if [[ $mode == profile && $probe_failed == 0 ]]; then
+        dev=${5:?frozen development prompt root}
+        fit=${6:?frozen development checkpoints root}
+        selection=${7:?candidate selection JSON}
+        cp "$selection" "$out/candidates.json"
+        candidate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$selection" "$model")
+        command=("${commands[@]}" python3 "$source/experiments/dscale/engine_profile.py"
+            "$target" "${draft[0]}" "$dev/$model" "$out/$model"
+            --model "$model" --contract "$contract"
+            --candidate "$candidate" --fit "$fit/$model/final" --projections "$projections")
+        if [[ ${8:-} == archived-smoke ]]; then
+            command+=(--archived-smoke)
+        else
+            command+=(--natural-eos)
+        fi
+        if [[ ${8:-} == wall-only ]]; then
+            command+=(--wall-only)
+        fi
+        printf '%q ' "${command[@]}" >> "$out/commands.sh"
+        printf '\n' >> "$out/commands.sh"
+        if "${command[@]}" > "$out/$model-profile.log" 2>&1; then
+            printf '%s profile passed\n' "$model" >> "$out/status.txt"
+        else
+            printf '%s profile failed\n' "$model" >> "$out/status.txt"
+            status=1
+        fi
+    fi
 done
-if [[ $mode == probe ]]; then
+if [[ $mode != trial ]]; then
     python3 "$source/experiments/dscale/check_engine_probe.py" "$out" "$out/compatibility.json"
 fi
 cd "$out"
