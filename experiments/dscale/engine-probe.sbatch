@@ -121,7 +121,7 @@ for model in 4b 8b; do
     fi
     for arm in plain spec; do
         command=("${commands[@]}" python3 "$source/experiments/dscale/engine_probe.py"
-            "$target" "$out/$model-$arm.json")
+            "$target" "$out/$model-$arm.json" --trace-tokens)
         if [[ $arm == spec ]]; then
             command+=(--head "${draft[0]}")
         fi

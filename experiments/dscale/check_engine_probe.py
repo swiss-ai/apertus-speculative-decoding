@@ -2,7 +2,31 @@
 
 import argparse
 import json
+from itertools import zip_longest
 from pathlib import Path
+
+
+def first_mismatch(left, right):
+    """Use one-based output token positions so the first generated token is one."""
+    return next((i for i, (a, b) in enumerate(zip_longest(left, right), 1) if a != b), None)
+
+
+def token_comparison(plain, ragged, full, eos):
+    def eos_at(tokens):
+        return next((i for i, token in enumerate(tokens, 1) if token in eos), None)
+
+    return [
+        {
+            "prompt_index": i,
+            "plain_first_eos": eos_at(a),
+            "ragged_first_eos": eos_at(b),
+            "full_first_eos": eos_at(c),
+            "plain_vs_ragged_first_difference": first_mismatch(a, b),
+            "plain_vs_full_first_difference": first_mismatch(a, c),
+            "ragged_vs_full_first_difference": first_mismatch(b, c),
+        }
+        for i, (a, b, c) in enumerate(zip(plain, ragged, full, strict=True))
+    ]
 
 
 def summarize(run):
@@ -52,6 +76,18 @@ def summarize(run):
             "gpu": spec["gpu"],
             "widths": summary,
         }
+        measures = {row["width"]: row for row in spec["measurements"]}
+        ragged, full = measures[8], measures[16]
+        result[target]["ragged_vs_full_matching_prompts"] = sum(
+            a == b for a, b in zip(ragged["token_sha256"], full["token_sha256"], strict=True)
+        )
+        if all("token_ids" in row for row in (reference, ragged, full)):
+            result[target]["token_comparison"] = token_comparison(
+                reference["token_ids"],
+                ragged["token_ids"],
+                full["token_ids"],
+                plain["eos_token_ids"],
+            )
     return result
 
 
