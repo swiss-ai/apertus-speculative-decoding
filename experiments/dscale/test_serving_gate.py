@@ -2,12 +2,17 @@
 
 import unittest
 
+from engine_probe import visible_tokens
 from engine_profile import DCUT_WIDTHS, PrefixController, cost_cell
 from engine_trial import summarize
 from serving_gate import projected_rate
 
 
 class ServingGateTests(unittest.TestCase):
+    def test_natural_agreement_requires_matching_termination(self):
+        self.assertEqual(visible_tokens([1, 9, 3], [9]), visible_tokens([1, 9, 4], [9]))
+        self.assertNotEqual(visible_tokens([1, 9, 3], [9]), visible_tokens([1, 3, 9], [9]))
+
     def test_dcut_chooses_using_expected_progress(self):
         workload = "math-gsm8k"
         profile = {(workload, 8, width, "dcut"): width for width in DCUT_WIDTHS}

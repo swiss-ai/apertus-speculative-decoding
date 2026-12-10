@@ -14,6 +14,20 @@ def digest(tokens):
     return hashlib.sha256(json.dumps(tokens).encode()).hexdigest()
 
 
+def eos_token_ids(target, tokenizer):
+    config = target / "generation_config.json"
+    eos = tokenizer.eos_token_id
+    if config.exists():
+        eos = json.loads(config.read_text()).get("eos_token_id", eos)
+    return eos if isinstance(eos, list) else [eos]
+
+
+def visible_tokens(tokens, eos_ids):
+    """Keep the first stop token to verify equal termination."""
+    end = next((index for index, token in enumerate(tokens, 1) if token in eos_ids), len(tokens))
+    return tokens[:end]
+
+
 def install_hooks(trace):
     import torch
     from vllm.model_executor.models.qwen3 import Qwen3ForCausalLM
@@ -203,6 +217,7 @@ def main():
     from vllm import SamplingParams
 
     tokenizer = engine.get_tokenizer()
+    eos = eos_token_ids(args.target, tokenizer)
     prompts = [
         {
             "prompt_token_ids": tokenizer.apply_chat_template(
@@ -243,17 +258,13 @@ def main():
                 "width": width,
                 "ragged": ragged,
                 "token_sha256": list(map(digest, tokens)),
+                "visible_token_sha256": [digest(visible_tokens(row, eos)) for row in tokens],
                 "token_counts": list(map(len, tokens)),
                 "raw_steps": rows,
             }
         )
         if args.trace_tokens:
             results[-1]["token_ids"] = tokens
-
-    generation_config = args.target / "generation_config.json"
-    eos = tokenizer.eos_token_id
-    if generation_config.exists():
-        eos = json.loads(generation_config.read_text()).get("eos_token_id", eos)
 
     with args.output.open("x") as stream:
         json.dump(
@@ -262,7 +273,7 @@ def main():
                 "torch": torch.__version__,
                 "gpu": torch.cuda.get_device_name(),
                 "step_gpu_ids": os.environ.get("SLURM_STEP_GPUS"),
-                "eos_token_ids": eos if isinstance(eos, list) else [eos],
+                "eos_token_ids": eos,
                 "target": str(args.target),
                 "head": str(args.head) if args.head else None,
                 "prompt_sha256": [digest(p["prompt_token_ids"]) for p in prompts],

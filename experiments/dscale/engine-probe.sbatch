@@ -108,6 +108,8 @@ for model in 4b 8b; do
             --candidate "$candidate" --fit "$fit/$model/final" --projections "$projections")
         if [[ ${8:-} == archived-smoke ]]; then
             command+=(--archived-smoke)
+        else
+            command+=(--natural-eos)
         fi
         printf '%q ' "${command[@]}" >> "$out/commands.sh"
         printf '\n' >> "$out/commands.sh"
