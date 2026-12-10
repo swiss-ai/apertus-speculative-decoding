@@ -22,7 +22,7 @@ export UV_CACHE_DIR="$old_scratch/uv-cache-x86"
 export PYTHONPATH="$tmp/libs:$PWD/methods/eagle:$PWD/src"
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 "$old_scratch/uv-x86" pip install --offline --python "$py" --target "$tmp/libs" --only-binary=:all: \
-    transformers==4.57.3 huggingface-hub==0.36.0 tokenizers==0.22.1
+    transformers==4.57.3 huggingface-hub==0.36.0 tokenizers==0.22.1 jinja2==3.1.6
 "$py" experiments/dscale/length/freeze_prompts.py \
     --archive "$archive" --gsm8k "$gsm8k" --humaneval "$humaneval" --output "$out"
 cp SOURCE_REVISION "$out/"
