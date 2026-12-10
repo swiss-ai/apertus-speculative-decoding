@@ -20,13 +20,37 @@ source "$source/experiments/dscale/length/xfer-runtime.sh"
 archive=/capstor/store/cscs/swissai/infra01/speculative-decoding/results-archive/dscale-reproduction-dec04
 projection_manifest=$archive/runs/797744/archive-files.sha256
 development_manifest=$development/artifacts.sha256
-(cd "$profile" && sha256sum -c artifacts.sha256) > "$out/profile-checks.txt"
 
 run_logged() {
     printf '%q ' "$@" >> "$out/commands.sh"
     printf '\n' >> "$out/commands.sh"
     "$@"
 }
+
+if [[ ! -s $profile/artifacts.sha256 || ! -s $profile/compatibility.json ]]; then
+    if [[ $phase != select ]]; then
+        printf 'The confirmation diagnostic requires the verified profile from selection.\n' >&2
+        exit 1
+    fi
+    for model in 4b 8b; do
+        grep -Fxq "$model profile passed" "$profile/status.txt"
+    done
+    printf '%s\n' "$profile" > "$out/recovered-profile-source.txt"
+    original=$profile
+    profile=$out/profile-input
+    mkdir "$profile"
+    cp -R "$original"/. "$profile/"
+    for file in compatibility.json artifacts.sha256; do
+        if [[ -e $profile/$file ]]; then
+            mv "$profile/$file" "$profile/original-$file"
+        fi
+    done
+    run_logged "$python_bin" experiments/dscale/check_engine_probe.py \
+        "$profile" "$profile/compatibility.json"
+    (cd "$profile" && find . -type f ! -name artifacts.sha256 -print0 | sort -z | xargs -0 sha256sum > artifacts.sha256)
+fi
+printf '%s\n' "$profile" > "$out/profile-used.txt"
+(cd "$profile" && sha256sum -c artifacts.sha256) > "$out/profile-checks.txt"
 
 for model in 4b 8b; do
     contract=$source/targets/qwen3-$model/contract.json
