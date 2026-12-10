@@ -10,9 +10,27 @@ from unittest.mock import patch
 from check_profile_replay import capped_completion, fit_receipt
 from engine_probe import digest
 from profile_audit import WORKLOADS, audit_profile, corpus_record, sha256
+from verify_serving_cohorts import verify
 
 
 class ProfileAuditTests(unittest.TestCase):
+    def test_selection_receipt_must_match_immutable_cohort_archive(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            hashes = {f"4b-all-{workload}-cohorts.jsonl": "sealed" for workload in WORKLOADS}
+            receipt = root / "receipt.json"
+            receipt.write_text(json.dumps({"development_cohort_sha256": hashes}))
+            manifest = root / "archive-files.sha256"
+            manifest.write_text(
+                "".join(f"{digest}  ./freeze/{path}\n" for path, digest in hashes.items())
+            )
+            verified = verify(receipt, manifest, sha256(manifest), "4b", "development")
+            self.assertEqual(len(verified["verified_cohorts"]), 2)
+            hashes[next(iter(hashes))] = "replaced"
+            receipt.write_text(json.dumps({"development_cohort_sha256": hashes}))
+            with self.assertRaisesRegex(ValueError, "differ from immutable archive"):
+                verify(receipt, manifest, sha256(manifest), "4b", "development")
+
     def test_capped_reference_stop_and_tokens(self):
         case = {"token_ids": [7, 9], "finish_reason": "stop"}
         self.assertEqual(capped_completion(case, 1, [9], False), (digest([7]), "length"))
