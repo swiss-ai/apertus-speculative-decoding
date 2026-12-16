@@ -71,7 +71,7 @@ start_server() {
     --tensor-parallel-size "${EXTRACT_TP}" "${eager[@]}" --trust-remote-code \
     ${EXTRACT_FLAGS---skip-mm-profiling --compilation-config.pass_config.fuse_allreduce_rms false --renderer-num-workers 1 --mm-processor-cache-gb 0} \
     --port "${PORT}" \
-    --gpu-memory-utilization "${EXTRACT_MEM:-0.92}" --max-model-len 8192 \
+    --gpu-memory-utilization "${EXTRACT_MEM:-0.92}" --max-model-len "$(extraction_context)" \
     >> "${LOG}/extract-${JOB}-node${NODE_RANK}.log" 2>&1 &
   server=$!
   # 32 nodes reading the 70B at once took about 40 minutes in job 710883, and

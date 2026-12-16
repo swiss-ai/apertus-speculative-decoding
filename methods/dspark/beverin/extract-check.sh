@@ -28,7 +28,7 @@ CUDA_VISIBLE_DEVICES="${EXTRACT_GPUS}" setsid python3 "${REPO_ROOT}/methods/dspa
   --target-layer-ids ${LAYERS} --hidden-states-backend file --hidden-states-path "${HS}" \
   --provenance-dir "${RUN}" -- \
   --tensor-parallel-size "${EXTRACT_TP}" --enforce-eager --trust-remote-code \
-  --port "${PORT}" --gpu-memory-utilization "${EXTRACT_MEM:-0.80}" --max-model-len 8192 \
+  --port "${PORT}" --gpu-memory-utilization "${EXTRACT_MEM:-0.80}" --max-model-len "$(extraction_context)" \
   ${EXTRACT_ARGS---no-enable-chunked-prefill --no-enable-prefix-caching} > "${RUN}/extract.log" 2>&1 &
 server=$!
 trap 'kill -TERM -- -${server} 2> /dev/null || true; sleep 5; kill -KILL -- -${server} 2> /dev/null || true' EXIT

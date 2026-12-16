@@ -32,6 +32,16 @@ export PYTHONUNBUFFERED=1
 
 stamp() { echo "=== [$(date -u +%FT%TZ)] $(hostname) $*"; }
 
+# Speculators requests one decode token to write prompt hidden states. Frozen
+# packs can contain a single full-length row, which cannot be shortened or skipped.
+extraction_context() {
+  if [[ -n "${DSPARK_TRAIN_PACKS:-}" ]]; then
+    echo "$(( ${SEQ:?packed training requires SEQ} + 1 ))"
+  else
+    echo 8192
+  fi
+}
+
 # Install, without dependencies, whatever `import speculators` reports missing
 # (Yu's side_deps.sh). Only the prep job calls it: parallel installs into one
 # directory race.
