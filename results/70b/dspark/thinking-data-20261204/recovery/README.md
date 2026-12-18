@@ -31,3 +31,15 @@ The original controller treats any terminal rollback record as a hold. It can se
 The December 11 attempts used 387.96 MI300A GPU-hours combined. The two December 16 scans and the full-length check used another 2.27 GPU-hours. These totals use [elapsed Slurm allocation time](recovery-accounting.psv) in UTC times allocated GPUs and exclude generation, dataset assembly and job 808630.
 
 The [probe checksum record](808627/verified.sha256) uses original cluster paths. The restricted store retains the one-off probe and recovery commands in `provenance/step528-dec16/`, including `check-808627/preflight.py`, `check-808627/launch.sbatch`, `resume.py`, `resume-on-only.cmd` and `control/submissions/`. The original trainer admission is in `provenance/runtime-admission-777616/`. The patched Speculators revision is `7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00` with patch SHA256 `2314568c56ec7185d7b0db22926761d6e082c455dd2dbe8cfb9fa41c5026ed50`.
+
+## Thinking-on recovery verified
+
+Job 808630 started on Beverin at 07:13:27 UTC on December 18. The [startup record](808630/startup.json) identifies all 16 nodes and 64 GPUs. The trainer reported a mid-epoch resume from [step 528](808630/initial-training-state.json). All 16 servers used the same [extraction command](808630/vllm_command.txt) and [teacher hashes](808630/checkpoint_sha256.txt) as one another. The [training command](808630/train_command.txt) and [configuration](808630/run.yaml) kept the original training sequence length of 8,192.
+
+The [recovery check](808630/recovery-progress.json) compared the input and supervision fingerprints and counts for steps 529–554 with job 800867. All 832 rank records matched. All 32 ranks then completed optimizer update 555 at 08:04 UTC, including rank 1 with the exact 8,192-token pack from the failed attempt. The trainer sampled 16,384 anchors on that update.
+
+At 08:57 UTC, the trainer verified a finite checkpoint at step 792, preserving 264 updates since the resume. The [rank records through step 792](808630/rank-receipts-529-792.json) cover all 8,448 expected pairs of step and rank. All 4,325,376 sampled anchors came from thinking-on examples. This verifies recovery through the original failure. Epoch completion, validation, export and serving remain separate checks.
+
+The [Speculators patch](808630/speculators.patch) is the trainer's original copy. Removing its first line with the repository path and restoring the final newline reproduces the deployment patch hash above.
+
+The check through step 555 and the checkpoint marker used the verification logic in `provenance/step528-dec16/verify_progress.py` with SHA256 `719add03b45613c213e45e307496efffb0328e5d68e6fd12820c9d661ea7b6f8`. A separate [read-only command](808630/rank-receipts-529-792.sh) reproduces the rank summary through step 792. In the restricted campaign directory, `deploy` points to `training/runs/opb70b-dec04-on-only/deployments/808630/` and `proof` points to `provenance/step528-dec16/`. The original rank records stay in the deployment directory.
