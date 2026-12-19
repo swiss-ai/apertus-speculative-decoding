@@ -1,5 +1,7 @@
 # Apertus 1.5 70B DSpark training recovery
 
+**December 19, 2026.** Beverin job 808630 saved the thinking-on drafter at step **6,840 of 11,257** (60.8% of the single epoch). The allocation ended cleanly at its planned stop. The [independent checkpoint scan](808630/finiteness-scan.json) passed. Training needs another 4,417 updates before final validation. The mixed arm stayed at step 528.
+
 ## Matched data
 
 Clariden finished 256 source parts, including the replacement for part 125 in job 4139985. Assembly job 4148251 built two matched datasets with 1,378,150 training examples, 2,842,344,666 input tokens and 2,100,317,673 supervised tokens each. The common validation split contains 274,948 rows. Each arm requires 11,257 optimizer updates with 32 ranks. The [assembly report](4148251-comparison.json) records the data hashes and selection counts.
@@ -43,3 +45,13 @@ At 08:57 UTC, the trainer verified a finite checkpoint at step 792, preserving 2
 The [Speculators patch](808630/speculators.patch) is the trainer's original copy. Removing its first line with the repository path and restoring the final newline reproduces the deployment patch hash above.
 
 The check through step 555 and the checkpoint marker used the verification logic in `provenance/step528-dec16/verify_progress.py` with SHA256 `719add03b45613c213e45e307496efffb0328e5d68e6fd12820c9d661ea7b6f8`. A separate [read-only command](808630/rank-receipts-529-792.sh) reproduces the rank summary through step 792. In the restricted campaign directory, `deploy` points to `training/runs/opb70b-dec04-on-only/deployments/808630/` and `proof` points to `provenance/step528-dec16/`. The original rank records stay in the deployment directory.
+
+## Allocation outcome
+
+The trainer stopped at its configured deadline and saved [step 6,840](808630/final-training-state.json) at 06:35:52 UTC on December 19. The [allocation summary](808630/allocation-summary.json) records a successful resume, one attempt, 6,312 saved updates and no audit errors. The scan independently verified the saved tensors and recorded hashes for the model, optimizer, [configuration](808630/checkpoint-config.json) and training state. The summary also includes the scheduler hash and the checksum of the full `job-audit.json` in the deployment directory.
+
+The [rank summary](808630/allocation-receipts.json) covers all 201,984 optimizer records for updates 529–6,840 across 32 ranks. This includes the replay of steps 529–554. These updates consumed 772,323 thinking-on examples with 1,178,379,919 supervised tokens and zero thinking-off examples. The first 100 logged training losses averaged 0.58283 and the last 100 averaged 0.38757. These training measurements do not establish held-out quality or serving speed. The [read-only summary command](808630/allocation-receipts.sh) takes the same `deploy` directory as above.
+
+Slurm [recorded](808630/accounting.psv) a clean exit at 06:39:02 UTC after 23 h 25 min 35 s on 64 MI300A GPUs (1,499.29 allocated GPU-hours). The observed mean interval of 12.895 seconds between completed updates includes intermediate saves. At that pace the remaining training would take about 15.8 hours, excluding queue time, startup, final validation and shutdown.
+
+This allocation ended before epoch completion. The [rollback ledger](808630/rollback-ledger.json) retains the terminal entry for job 800867 and the clean exit for 808630. The original controller's status file predates the end of 808630. Its “training active” text is stale. Check Slurm and the latest verified checkpoint before any separately approved continuation. No continuation or mixed run was submitted as part of this recovery.
