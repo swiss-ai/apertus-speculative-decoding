@@ -1,0 +1,7 @@
+Apertus 1.5 70B DSpark thinking-on continuation from 6840
+Branch experiment/70b-thinking-resume-dec16
+Training source 9e4c133a5ee80953fb701405098aa63ae6db26b0
+Prior recovery records 474a492dc19550d7449330594dcc9b7102be9141
+
+Can the verified checkpoint from the clean planned stop of 808630 finish the one-epoch training plan? Reuse the same dataset, 32 ranks on 16 Beverin nodes, 8192-token packs, extraction context 8193, optimizer, scheduler, 512 anchors, checks and checkpoint policy. Submit only one thinking-on training allocation after reconciling Slurm, job audit, scan, trainer binding and file hashes. No changes to the mixed arm, previous decisions or rollback limits. Preserve the historical failure for 800867, superseded for this resume by the successful recovery 808630.
+Confirm mid-epoch resume at 6840 and new rank receipts from 6841, then verify final step 11257, independent checkpoint scan, finite held-out validation, completion marker and Slurm audit. A planned time stop alone is incomplete. Any further allocation needs separate authorization.

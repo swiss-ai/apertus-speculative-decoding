@@ -1,6 +1,6 @@
 # Apertus 1.5 70B DSpark training recovery
 
-**December 19, 2026.** Beverin job 808630 saved the thinking-on drafter at step **6,840 of 11,257** (60.8% of the single epoch). The allocation ended cleanly at its planned stop. The [independent checkpoint scan](808630/finiteness-scan.json) passed. Training needs another 4,417 updates before final validation. The mixed arm stayed at step 528.
+**December 19, 2026.** Beverin job 808630 saved the thinking-on drafter at step **6,840 of 11,257** (60.8% of the single epoch). The [independent checkpoint scan](808630/finiteness-scan.json) passed. Slurm accepted [continuation 814888](814888/sbatch-result.json) for the remaining 4,417 updates and final validation. The mixed arm stayed at step 528.
 
 ## Matched data
 
@@ -54,4 +54,10 @@ The [rank summary](808630/allocation-receipts.json) covers all 201,984 optimizer
 
 Slurm [recorded](808630/accounting.psv) a clean exit at 06:39:02 UTC after 23 h 25 min 35 s on 64 MI300A GPUs (1,499.29 allocated GPU-hours). The observed mean interval of 12.895 seconds between completed updates includes intermediate saves. At that pace the remaining training would take about 15.8 hours, excluding queue time, startup, final validation and shutdown.
 
-This allocation ended before epoch completion. The [rollback ledger](808630/rollback-ledger.json) retains the terminal entry for job 800867 and the clean exit for 808630. The original controller's status file predates the end of 808630. Its “training active” text is stale. Check Slurm and the latest verified checkpoint before any separately approved continuation. No continuation or mixed run was submitted as part of this recovery.
+This allocation ended before epoch completion. The [rollback ledger](808630/rollback-ledger.json) retains the terminal entry for job 800867 and the clean exit for 808630. The original controller's status file predates the end of 808630. Its “training active” text is stale. No automatic continuation was queued.
+
+## Continuation from step 6,840
+
+After separate approval, Slurm accepted job 814888 at 18:57:49 UTC on December 19 for one allocation of 16 Beverin nodes, with a 24-hour limit. The [submission record](814888/intent.json) selects only the thinking-on arm. The [submitted script hash](814888/sbatch-argv.json) matches the [script used by 808630](808630/launch.sbatch) byte for byte. Memory settings, sequence length, batch size, optimizer, scheduler and data are unchanged.
+
+Before submission, the [checkpoint hashes](814888/checkpoint.sha256) matched the independent scan and the recorded scheduler hash. The [preflight](814888/submit.log) checked 122 files against the archived training source, the admitted trainer, the frozen packing plan and the step-6,840 state. The [plan](814888/plan.txt) requires evidence of a mid-epoch resume, new optimizer updates, finite final validation, a matching completion marker, a successful checkpoint scan and a clean audit. The [verification hashes](814888/verified.sha256) refer to records in the restricted campaign store under `provenance/step6840-dec19/`. This directory also preserves the starting checkpoint and the one-time submission command.
