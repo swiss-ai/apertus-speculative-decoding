@@ -87,6 +87,7 @@ def install(Trainer, Checkpointer, log=print):
         self.global_step = global_step
         self._beverin_pending_val = None
         if skip == 0 and epoch >= 1:
+            self._beverin_epoch_end_step = global_step
             archive = Path(self.checkpointer.path) / "epochs" / ("epoch-%d" % (epoch - 1))
             if (archive / "training_state.json").is_file() and not (
                     archive / "val_metrics.json").exists():
@@ -115,11 +116,19 @@ def install(Trainer, Checkpointer, log=print):
 
     def maybe_save_checkpoint(self, epoch, local_step=0):
         if epoch == "interrupted":
+            # A signal in validation must not rotate out the verified epoch
+            # end and relabel it as an in-progress training checkpoint.
+            if getattr(self, "_beverin_epoch_end_step", None) == self.global_step:
+                if _rank0(self):
+                    log(f"BEVERIN_PRESERVED_EPOCH_END step={self.global_step}")
+                return None
             self.current_epoch = getattr(self, "_beverin_epoch", self.current_epoch)
         result = original_save(self, epoch, local_step=local_step)
-        if isinstance(epoch, int) and int(local_step) == 0 and _rank0(self):
-            dest = archive_epoch(self.checkpointer.path, epoch)
-            log("BEVERIN_EPOCH_ARCHIVED " + json.dumps({"epoch": epoch, "path": str(dest)}))
+        if isinstance(epoch, int) and int(local_step) == 0:
+            self._beverin_epoch_end_step = self.global_step
+            if _rank0(self):
+                dest = archive_epoch(self.checkpointer.path, epoch)
+                log("BEVERIN_EPOCH_ARCHIVED " + json.dumps({"epoch": epoch, "path": str(dest)}))
         return result
 
     Trainer.maybe_save_checkpoint = maybe_save_checkpoint
