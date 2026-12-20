@@ -49,8 +49,30 @@ Require 3,602,240 unique global-step/rank pairs, matching pack fingerprints, 13,
 
 Evaluate epochs 1, 5 and 10 on the same held-out requests, target revision, draft lengths and loads. Measure correctness, acceptance, latency and throughput against the same target-only control. A lower training loss alone cannot justify deployment. Keep the current head unless correctness passes and paired serving shows an improvement at the intended operating point. Record regressions and uncertainty.
 
-At [12.895 seconds per update](../../../results/70b/dspark/thinking-data-20261204/recovery/808630/allocation-receipts.json), training projects to **403.2 hours** or **25,806 allocated GPU-hours** across 64 GPUs. The short pilot leaves 111,930 updates, about 400.9 hours. Allowing 23 h 20 min of training per subsequent allocation gives a lower bound of **19 training allocations including the pilot** at this pace. Queue delays, startup, validation, failed attempts, scans and export add time. No resources are reserved by this plan.
+At [12.895 seconds per update](../../../results/70b/dspark/thinking-data-20261204/recovery/808630/allocation-receipts.json), training alone projects to **403.2 hours** or **25,806 allocated GPU-hours** across 64 GPUs. The last 4,417 updates in [814888](https://github.com/swiss-ai/apertus-speculative-decoding/blob/a0d2b486526f78cd17c030a999ec11242260b070/results/70b/dspark/thinking-data-20261204/recovery/814888/epoch-receipts.json) averaged 12.563 seconds, including periodic saves. The 19-allocation lower bound at the earlier pace excludes the time for ten validation passes.
+
+### Allocation budget with validation
+
+The [illustrative budget](allocation_budget.tsv) fits **23 allocations including the pilot**, about **520 hours** or **33,270 MI300A GPU-hours**. This assumes 13 seconds per update, 7 h 30 min per complete validation, and one hour of startup plus a 40-minute shutdown and scan allowance per allocation. Job 814888 took [51 minutes to reach the first new update](https://github.com/swiss-ai/apertus-speculative-decoding/blob/a0d2b486526f78cd17c030a999ec11242260b070/results/70b/dspark/thinking-data-20261204/recovery/814888/startup.json). The validation allowance is a planning assumption. Queue waits, admission checks, failed attempts, export and serving are extra. A six-hour pilot and 22 full 24-hour requests would allow up to 34,176 allocated GPU-hours. No resources are reserved.
+
+| Phase | Updates | Validation | Budget including margins |
+|---|---|---|---:|
+| Pilot | 1–640 | None | 3 h 59 min |
+| Allocation 2 | 641–6,824 | None | 24 h |
+| Allocation 3 | 6,825–11,176 | None | 17 h 23 min |
+| Allocation 4 | 11,177–15,283 | Epoch 1 after update 11,257 | 24 h |
+| Final allocation | 108,626–112,570 | Epoch 10 | 23 h 25 min |
+
+Recalculate from the actual verified checkpoint and observed timing before each separately approved continuation. Keep the full schedule through every stop. If the last part of an epoch and its validation cannot fit, stop at or before that epoch's last regular save (local step 11,176) and validate on the next allocation. The pinned trainer checks for a segment stop before the end-of-epoch save. A segment stop on the final update of an epoch would therefore write an in-progress checkpoint. Allow the tenth epoch to finish naturally.
+
+### Validation checks before launch
+
+The [original watchdog](https://github.com/swiss-ai/apertus-speculative-decoding/blob/9e4c133a5ee80953fb701405098aa63ae6db26b0/methods/dspark/train/train-node.sh#L124-L153) can interrupt a healthy pass after four hours because it sees only the start and finish of validation. The [candidate fixes](https://github.com/swiss-ai/apertus-speculative-decoding/compare/a0d2b486526f78cd17c030a999ec11242260b070...ffa3f5966054e383affc8078c34fba37e4b493f1) passed local tests in a separate checkout. Integrate and admit them with the changed sampler before production. Confirm a progress event from rank zero after each 50 batches, a timeout if progress actually stops, retention of the verified epoch-end state on interruption, and exactly one finite result per epoch. Test a torn or non-finite metrics file and reject a changed completion record.
+
+The [current audit](../../../methods/dspark/beverin/audit_train.py) accepts an unchanged step on a validation-only allocation through the one-epoch guard. Add and test a separate multi-epoch completion check. A final validation-only allocation must preserve step 112,570 and the final weight hashes, authenticate the resumed epoch, record a new finite validation, and pass an independent scan. Require all ten archived states and validation records to match their epochs. Reject missing evidence, duplicate records, a stale validation or an unchanged step without confirmed validation.
 
 ## Reproduce the schedule
 
 Run `python schedule.py | diff -u schedule.json -` in this directory with NumPy (checked with 2.5.4). The [calculator](schedule.py) checks the archived assembly digest and ten distinct full permutations using only integer pack IDs. It does not read training examples, implement the trainer changes or submit jobs.
+
+Run `python allocation_budget.py | diff -u allocation_budget.tsv -` to reproduce the [time budget](allocation_budget.py). Each row lists inclusive global updates. A blank validation field means that the allocation contains no epoch boundary. Budget minutes round up within each row.
