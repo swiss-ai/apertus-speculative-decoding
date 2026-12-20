@@ -143,6 +143,9 @@ def install(Trainer, barrier, log):
         state = self._load_training_state() if self.checkpointer.previous_epoch == 0 else {}
         if state == {"epoch": 0, "local_step": 0, "global_step": expected}:
             self._beverin_validation_only = True
+            # The normal loop below already validates epoch 0. Do not also run
+            # the checkpoint ring's pending validation before that loop.
+            self._beverin_pending_val = None
             self.current_epoch = 0
             log.info("BEVERIN_VALIDATION_ONLY: resuming final validation at step %s", expected)
         result = original_run(self)

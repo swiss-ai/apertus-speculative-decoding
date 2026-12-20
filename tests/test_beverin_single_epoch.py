@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "methods/dspark/beverin"))
 from audit_train import audit
+from multi_epoch import install as install_multi_epoch
 from single_epoch import install, read_completion, validated_artifacts, write_completion
 
 
@@ -25,16 +26,24 @@ def checkpoint(root, step=4, local=0):
         {"finite": True, "global_step": step, "epoch": 0, "local_step": local}))
 
 
-def trainer_type():
+def trainer_type(*, ring=False):
+    class StubCheckpointer(SimpleNamespace):
+        def update_best_symlink(self, epoch):
+            (self.path / "checkpoint_best").symlink_to(str(epoch), target_is_directory=True)
+
     class StubTrainer:
         def __init__(self, root, fail_val=False, interrupted=False):
-            self.checkpointer = SimpleNamespace(path=root,
+            self.checkpointer = StubCheckpointer(path=root,
                 previous_epoch=0 if (root / "0/training_state.json").exists() else -1)
+            self.resume_from_checkpoint = self.checkpointer.previous_epoch == 0
             self.config = SimpleNamespace(num_epochs=1, max_steps=None)
             self.train_loader, self.val_loader = list(range(4)), [1, 2]
             self.rank, self.is_distributed = 0, False
             self.calls, self.trained_steps = [], 0
             self.fail_val, self.interrupted = fail_val, interrupted
+            self.setup_trainer()
+
+        def setup_trainer(self):
             state = self._load_training_state()
             self.global_step = state.get("global_step", 0)
             self.current_epoch = 0 if not state or state["local_step"] else 1
@@ -67,6 +76,9 @@ def trainer_type():
                 result = self.val_epoch(epoch)
                 (self.checkpointer.path / "0/val_metrics.json").write_text(json.dumps(result))
 
+    if ring:
+        # Production installs the ring's multi-epoch hooks before the one-epoch guard.
+        install_multi_epoch(StubTrainer, StubCheckpointer, log=lambda line: None)
     install(StubTrainer, lambda self: None, logging.getLogger("single-epoch-test"))
     return StubTrainer
 
@@ -132,6 +144,23 @@ class SingleEpochTests(unittest.TestCase):
     def test_swallowed_interruption_does_not_mark_complete(self):
         trainer_type()(self.root, interrupted=True).run_training()
         self.assertIsNone(read_completion(self.root, 4))
+
+    def test_archived_checkpoint_retries_validation_exactly_once(self):
+        trainer = trainer_type(ring=True)
+        with self.assertRaisesRegex(RuntimeError, "validation failed"):
+            trainer(self.root, fail_val=True).run_training()
+        archive = self.root / "epochs/epoch-0"
+        self.assertTrue((archive / "training_state.json").is_file())
+        self.assertFalse((archive / "val_metrics.json").exists())
+        self.assertIsNone(read_completion(self.root, 4))
+        retry = trainer(self.root)
+        self.assertEqual(retry._beverin_pending_val, 0)
+        retry.run_training()
+        self.assertEqual(retry.calls, ["val"])
+        self.assertEqual(retry.trained_steps, 0)
+        metrics = read_completion(self.root, 4)["validation"]
+        self.assertEqual(json.loads((archive / "val_metrics.json").read_text()), metrics)
+        self.assertTrue((archive / "model.safetensors").samefile(self.root / "0/model.safetensors"))
 
     def test_torn_candidate_metrics_revalidate_but_marker_fails_closed(self):
         checkpoint(self.root)
