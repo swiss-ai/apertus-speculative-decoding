@@ -1,6 +1,6 @@
 # Apertus 1.5 70B DSpark training recovery
 
-**December 20, 2026.** Beverin job 814888 finished the thinking-on drafter's **11,257 optimizer updates** and saved a [finite epoch-one checkpoint](814888/step-11257-verified-finite.json). Held-out validation began at 12:21 UTC. The final audit and independent scan are pending. The mixed arm stayed at step 528.
+**December 20, 2026.** Beverin job 814888 finished the thinking-on drafter's **11,257 optimizer updates** and saved a [finite epoch-one checkpoint](814888/step-11257-verified-finite.json). The watchdog interrupted held-out validation. The job automatically retried validation from step 11,257 at 16:28 UTC. The final score, audit and independent scan are pending. The mixed arm stayed at step 528.
 
 ## Matched data
 
@@ -77,3 +77,13 @@ The [epoch audit](814888/epoch-receipts.json) matched the example counts and tok
 The final update completed at 12:20:06 UTC on December 20. The trainer verified step 11,257 at 12:21:20 UTC with both learning rates at zero. The epoch archive and checkpoint share the same model, configuration, state and verification files. All 4,417 training losses logged in 814888 were finite. The first 100 averaged 0.38638 and the last 100 averaged 0.35802. Held-out quality and serving speed require separate measurements.
 
 To reproduce the [read-only audit](814888/epoch-receipts.sh), set `root` to the restricted `dspark-opb-70b-thinking-on-dec04` campaign directory and run `root="$root" bash epoch-receipts.sh` from the archive directory with NumPy available. Each job's digest covers the complete raw rank files in filename order, including superseded records. The intervals use the last rank to finish each endpoint and exclude inter-allocation downtime.
+
+## Interrupted validation
+
+Validation started at 12:21:21 UTC on December 20. The [watchdog](https://github.com/swiss-ai/apertus-speculative-decoding/blob/9e4c133a5ee80953fb701405098aa63ae6db26b0/methods/dspark/train/train-node.sh#L124-L153) watches the trainer logs for phase changes, checkpoints and training steps. It cannot see batches advancing within validation. All 16 nodes reported a stall between 16:22:15 and 16:22:16 UTC, and the process supervising rank zero sent SIGTERM at 16:23:16 UTC.
+
+The [interruption record](814888/validation-interruption.json) shows 173,063 successful extraction requests by 16:22:06 UTC. In a ten-minute window shortly before the alarm, all 16 servers were active, with 446–468 successes per server. No HTTP error responses appeared in the sampled completion requests. The count corresponds to roughly 63% of the 274,948 held-out rows and suggests about 6.4 hours for a pass at this pace. Requests can precede batch completion, and the counters begin at the first server statistics line after validation starts. This estimate cannot establish exact coverage or a validation score.
+
+The [built-in retry](814888/attempt-1-rollback.json) reused step 11,257 in the same Slurm allocation. The second [trainer command](814888/attempt-2-train_command.txt) differs from the first only in its timestamp. The log confirms a validation-only resume for epoch 1 at 16:28:08 UTC. Validation begins again from the start. At that point the allocation had 3 h 36 min left before its 20:04:35 UTC limit.
+
+Run `root="$root" bash validation-interruption.sh` with the same campaign root to reproduce the [read-only check](814888/validation-interruption.sh). The byte offsets are the last complete lines observed in each extraction log before the first alarm. The raw logs remain on Beverin. [Candidate changes for a future allocation](https://github.com/swiss-ai/apertus-speculative-decoding/compare/a0d2b486526f78cd17c030a999ec11242260b070...ffa3f5966054e383affc8078c34fba37e4b493f1) report synchronized validation progress and prevent a duplicate pass on resume. Job 814888 kept its original launch code.
