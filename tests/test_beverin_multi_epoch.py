@@ -185,6 +185,28 @@ class MultiEpochTest(unittest.TestCase):
         self.assertEqual(second.trained, [])
         self.assertEqual(second.validated, [1])
 
+    def test_validation_progress_only_after_successful_sync_on_rank_zero(self):
+        lines = []
+
+        class T(Trainer):
+            def _maybe_val_sync(self, batch_index):
+                if batch_index == 150:
+                    raise RuntimeError("sync failed")
+                self.synced.append(batch_index)
+
+        install(T, self.C, log=lines.append)
+        trainer = T(self.root, num_epochs=1)
+        trainer.synced = []
+        trainer.rank = 0
+        for i in (0, 1, 49, 50, 100):
+            trainer._maybe_val_sync(i)
+        with self.assertRaisesRegex(RuntimeError, "sync failed"):
+            trainer._maybe_val_sync(150)
+        trainer.rank = 1
+        trainer._maybe_val_sync(200)
+        self.assertEqual(trainer.synced, [0, 1, 49, 50, 100, 200])
+        self.assertEqual(lines, ["BEVERIN_VALIDATION_BATCHES=50", "BEVERIN_VALIDATION_BATCHES=100"])
+
     def test_resume_with_validation_done_does_not_revalidate(self):
         self.trainer(num_epochs=2).run()
         again = self.trainer(num_epochs=2)

@@ -131,14 +131,14 @@ stall_monitor() {  # TAG: the attempt's log tag
   changed=$(date +%s)
   while sleep 60; do
     event="$(cat "${LOG}"/train-"${tag}"-node*.log 2> /dev/null | grep -aoE \
-      "global_step=[0-9]+|Saving checkpoint|Checkpoint saved|Validation epoch [0-9]+/[0-9]+ (started|completed)|Training epoch [0-9]+/[0-9]+ started" \
+      "global_step=[0-9]+|Saving checkpoint|Checkpoint saved|Validation epoch [0-9]+/[0-9]+ (started|completed)|Training epoch [0-9]+/[0-9]+ started|BEVERIN_VALIDATION_BATCHES=[0-9]+" \
       | tail -1 || true)"
     now=$(date +%s)
     if [ "${event}" != "${last}" ]; then last="${event}"; changed=${now}; continue; fi
     case "${event}" in
       "") limit=2700 ;;
       "Saving checkpoint") limit=2700 ;;
-      *started) limit=14400 ;;
+      *started|BEVERIN_VALIDATION_BATCHES=*) limit=14400 ;;
       *) limit=$(( ${STALL_MINUTES:-15} * 60 )) ;;
     esac
     if (( now - changed > limit )); then

@@ -124,6 +124,19 @@ def install(Trainer, Checkpointer, log=print):
 
     Trainer.maybe_save_checkpoint = maybe_save_checkpoint
 
+    # The pinned trainer calls this before each validation batch and barriers
+    # every 50 batches. Log the number already processed after the barrier.
+    # A full pass can outlast the launcher's four-hour inactivity limit.
+    sync = getattr(Trainer, "_maybe_val_sync", None)
+    if sync is not None:
+        def maybe_val_sync(self, batch_index):
+            result = sync(self, batch_index)
+            if batch_index > 0 and batch_index % 50 == 0 and self.rank == 0:
+                log(f"BEVERIN_VALIDATION_BATCHES={batch_index}")
+            return result
+
+        Trainer._maybe_val_sync = maybe_val_sync
+
     original_val = Trainer.val_epoch
 
     def val_epoch(self, epoch):
