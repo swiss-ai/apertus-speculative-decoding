@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+from contextlib import suppress
 from pathlib import Path
 import sys
 import tempfile
@@ -47,6 +48,11 @@ def trainer_type(*, ring=False):
             state = self._load_training_state()
             self.global_step = state.get("global_step", 0)
             self.current_epoch = 0 if not state or state["local_step"] else 1
+            self.best_val_loss = float("inf")
+            candidate = self.checkpointer.path / "checkpoint_best/val_metrics.json"
+            if candidate.is_file():
+                with suppress(ValueError, TypeError, KeyError):
+                    self.best_val_loss = float(json.loads(candidate.read_text())["loss_epoch"])
 
         def _load_training_state(self):
             p = self.checkpointer.path / "0/training_state.json"
@@ -74,7 +80,8 @@ def trainer_type(*, ring=False):
                 self.train_epoch(epoch)
                 self.maybe_save_checkpoint(epoch)
                 result = self.val_epoch(epoch)
-                (self.checkpointer.path / "0/val_metrics.json").write_text(json.dumps(result))
+                if result["loss_epoch"] < self.best_val_loss:
+                    (self.checkpointer.path / "0/val_metrics.json").write_text(json.dumps(result))
 
     if ring:
         # Production installs the ring's multi-epoch hooks before the one-epoch guard.
@@ -172,6 +179,22 @@ class SingleEpochTests(unittest.TestCase):
         (self.root / "0/val_metrics.json").write_text("{")
         with self.assertRaises(ValueError):
             read_completion(self.root, 4)
+
+    def test_unmarked_invalid_metrics_cannot_block_a_worse_but_valid_retry(self):
+        checkpoint(self.root)
+        (self.root / "checkpoint_best").symlink_to("0", target_is_directory=True)
+        path = self.root / "0/val_metrics.json"
+        path.write_text('{"loss_epoch": 0.25, "eal_epoch": null}')
+        trainer = trainer_type()(self.root)
+        self.assertEqual(trainer.best_val_loss, 0.25)
+        trainer.run_training()
+        self.assertEqual(trainer.calls, ["val"])
+        self.assertEqual(read_completion(self.root, 4)["validation"]["loss_epoch"], 0.5)
+        path.write_text('{"loss_epoch": 0.25, "eal_epoch": null}')
+        changed = trainer_type()(self.root)
+        with self.assertRaisesRegex(ValueError, "Completion marker does not match"):
+            changed.run_training()
+        self.assertEqual(changed.calls, [])
 
     def test_invalid_epoch_or_pilot_contract_rejected(self):
         trainer = trainer_type()(self.root)

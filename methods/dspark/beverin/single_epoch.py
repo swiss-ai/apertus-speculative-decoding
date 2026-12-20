@@ -131,7 +131,8 @@ def install(Trainer, barrier, log):
             raise ValueError("One-epoch guard requires EPOCHS=1, full loader, validation and no MAX_STEPS")
         checkpoints = self.checkpointer.path
         self._beverin_validation_completed = False
-        if validated_artifacts(checkpoints, expected) is not None:
+        completed = read_completion(checkpoints, expected)
+        if completed or validated_artifacts(checkpoints, expected) is not None:
             # A process may exit after writing validation metrics but before the
             # marker. Recover those completed results without running them again.
             barrier(self)
@@ -146,6 +147,9 @@ def install(Trainer, barrier, log):
             # The normal loop below already validates epoch 0. Do not also run
             # the checkpoint ring's pending validation before that loop.
             self._beverin_pending_val = None
+            # Speculators may have restored a loss from an incomplete metrics
+            # file. There is no earlier valid epoch to beat in this run.
+            self.best_val_loss = float("inf")
             self.current_epoch = 0
             log.info("BEVERIN_VALIDATION_ONLY: resuming final validation at step %s", expected)
         result = original_run(self)
