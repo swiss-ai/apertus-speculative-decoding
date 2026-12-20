@@ -30,6 +30,40 @@ def valid_metrics(metrics):
                     for value in metrics.values()))
 
 
+def check_validation_input(checkpoints, expected_steps, scan_path, metadata_only=False):
+    """Check metadata at submission and stream the hashes on the batch node before torchrun."""
+    checkpoint = checkpoints / "0"
+    state = json.loads((checkpoint / "training_state.json").read_text())
+    marker = json.loads((checkpoint / "verified-finite.json").read_text())
+    scan = json.loads(Path(scan_path).read_text())
+    if (state != {"epoch": 0, "local_step": 0, "global_step": expected_steps}
+            or any(marker.get(key) != value for key, value in state.items())
+            or marker.get("finite") is not True or scan.get("finite") is not True
+            or scan.get("verified_finite_marker") != marker
+            or scan.get("checkpoint") != str(checkpoint)
+            or (checkpoints / "numerical-failure.json").exists()
+            or (checkpoints / "save-rejected.json").exists()):
+        raise ValueError("validation-only requires the scanned, finite epoch-end checkpoint")
+    for name in ARTIFACTS:
+        if name == "val_metrics.json":
+            continue
+        source = checkpoint / name
+        size = source.stat().st_size
+        if not size or marker.get("files", {}).get(name) != size:
+            raise ValueError("validation-only checkpoint size mismatch: " + name)
+        expected = scan.get("sha256", {}).get(name)
+        if not isinstance(expected, str) or len(expected) != 64:
+            raise ValueError("validation-only scan missing a hash for " + name)
+        if metadata_only:
+            continue
+        digest = hashlib.sha256()
+        with source.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != expected:
+            raise ValueError("validation-only checkpoint hash mismatch: " + name)
+
+
 def validated_artifacts(checkpoints, expected_steps):
     checkpoint = checkpoints / "0"
     if not all((checkpoint / name).is_file() and (checkpoint / name).stat().st_size
@@ -142,7 +176,11 @@ def install(Trainer, barrier, log):
             log.info("BEVERIN_VALIDATION_ONLY: already validated; completion confirmed")
             return
         state = self._load_training_state() if self.checkpointer.previous_epoch == 0 else {}
-        if state == {"epoch": 0, "local_step": 0, "global_step": expected}:
+        at_end = state == {"epoch": 0, "local_step": 0, "global_step": expected}
+        if os.environ.get("BEVERIN_VALIDATION_SCAN") and (
+                not at_end or not self.resume_from_checkpoint or self.global_step != expected):
+            raise ValueError("validation-only requires a loaded final checkpoint")
+        if at_end:
             self._beverin_validation_only = True
             # The normal loop below already validates epoch 0. Do not also run
             # the checkpoint ring's pending validation before that loop.
@@ -175,8 +213,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoints", type=Path, required=True)
     parser.add_argument("--expected-steps", type=int, required=True)
+    parser.add_argument("--verify-scan", type=Path)
+    parser.add_argument("--metadata-only", action="store_true")
     args = parser.parse_args()
     try:
+        if args.verify_scan is not None:
+            check_validation_input(args.checkpoints, args.expected_steps,
+                                   args.verify_scan, args.metadata_only)
+            raise SystemExit(0)
+        if args.metadata_only:
+            parser.error("--metadata-only requires --verify-scan")
         completed = read_completion(args.checkpoints, args.expected_steps)
         if completed is None and validated_artifacts(args.checkpoints, args.expected_steps):
             completed = write_completion(args.checkpoints, args.expected_steps)

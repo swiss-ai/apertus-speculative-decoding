@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Submit from the archived source on the appropriate system login node. Use
-# MODE=assemble on Clariden, MODE=train/export on Beverin. prepare-trainer only
+# MODE=assemble on Clariden, MODE=scan/train/validate/export on Beverin. prepare-trainer only
 # reads the historical runtime to make an independent copy of the pinned code.
 set -euo pipefail
 umask 007
@@ -14,7 +14,7 @@ deps="${scratch}/trainer-deps"
 py=python3
 work="${campaign}/training"
 mkdir -p "${campaign}/provenance" "${scratch}" "${work}/logs"
-case "${MODE:?prepare-trainer, assemble, train or export}" in
+case "${MODE:?prepare-trainer, assemble, scan, train, validate or export}" in
 prepare-trainer)
     ref="${code}/results/70b/dspark/beverin-32n-alps-1epoch-20261101/checkpoints/speculators.patch"
     echo "f200e98394a23394f335184e0222458be657c11166015af71c69b83a57514500  ${ref}" | sha256sum -c
@@ -51,12 +51,18 @@ assemble)
         -o "${campaign}/provenance/assemble-%j.out" "${dep[@]}" --wrap \
         'set -eu; umask 007; /users/faruk_zahiragic/miniconda/bin/python "$SOURCE_TREE/methods/dspark/train/thinking-on/assemble_cohorts.py" --campaign "$CAMPAIGN" --out "$CAMPAIGN/matched" --cache "$SCRATCH_BUILD"'
     ;;
-scan|train|export)
+scan|train|validate|export)
     case "${ARM:?on-only or mixed}" in on-only|mixed) ;; *) exit 2;; esac
     name="opb70b-dec04-${ARM}"
     report="${campaign}/matched/comparison.json"
     test -s "${report}"
-    exec 9>"${work}/submit-${MODE}-${ARM}.lock"
+    # Validation shares the training checkpoint, job name and submission lock.
+    lock_mode="${MODE}"
+    if [[ "${MODE}" == validate ]]; then
+        [[ "${ARM}" == on-only && "${CHAIN:-1}" == 1 && "${VALIDATION_SCAN_JOB:?}" =~ ^[0-9]+$ ]]
+        lock_mode=train
+    fi
+    exec 9>"${work}/submit-${lock_mode}-${ARM}.lock"
     flock 9
     if [[ "${MODE}" == scan ]]; then
         export RUN_FOLDER="${work}/runs/${name}" SOURCE_TREE="${code}"
@@ -73,8 +79,17 @@ scan|train|export)
             'set -eu; umask 007; srun --ntasks=1 --environment="$SOURCE_TREE/methods/dspark/beverin/env-vllm-alps.toml" python3 "$SOURCE_TREE/methods/dspark/train/thinking-on/export_training.py" --campaign "$CAMPAIGN" --arm "$ARM" --run "$RUN_FOLDER"'
         exit
     fi
-    [[ -z "$(squeue --me -h -n "dspark-70b-${name}" -o '%i')" ]]
+    active="$(squeue --me -h -n "dspark-70b-${name}" -o '%i')"
+    [[ -z "${active}" ]]
     test ! -e "${work}/runs/${name}/checkpoints/single-epoch-complete.json"
+    unset BEVERIN_VALIDATION_SCAN BEVERIN_VALIDATION_SCAN_SHA256
+    if [[ "${MODE}" == validate ]]; then
+        scan="${work}/runs/${name}/deployments/scan-${VALIDATION_SCAN_JOB}/finiteness-scan.json"
+        test -s "${scan}"
+        export BEVERIN_VALIDATION_SCAN="${scan}"
+        BEVERIN_VALIDATION_SCAN_SHA256="$(sha256sum "${scan}" | cut -d' ' -f1)"
+        export BEVERIN_VALIDATION_SCAN_SHA256
+    fi
     test -d "${trainer}/.git"
     test "$("${py}" "${scripts}/smoke_binding.py" verify "${RUNTIME_SMOKE:?}" "${code}")" = "${RUNTIME_SMOKE_SHA256:?}"
     cp "${RUNTIME_SMOKE}/result.json" "${work}/runtime-admission-${ARM}.json"
@@ -93,6 +108,14 @@ scan|train|export)
     export TIME=24:00:00 STOP_MARGIN=2400 BEVERIN_POST_SCAN=1
     export MAX_ATTEMPTS=1 EXTRACT_START_ATTEMPTS=1 EXTRACT_HEALTH_SECONDS=7200
     export SBATCH_EXTRA=--no-requeue CHAIN="${CHAIN:-1}"
+    if [[ "${MODE}" == validate ]]; then
+        "${py}" "${code}/methods/dspark/beverin/single_epoch.py" \
+          --checkpoints "${work}/runs/${name}/checkpoints" \
+          --expected-steps "${BEVERIN_EXPECTED_EPOCH_STEPS}" \
+          --verify-scan "${BEVERIN_VALIDATION_SCAN}" --metadata-only
+        export TIME=10:00:00 BEVERIN_ROLLBACK=0 BEVERIN_DISABLE_INTERRUPT_SAVE=1
+        export BEVERIN_CHECKPOINT_RING=1
+    fi
     export DATA_PROVENANCE="${work}/data-provenance-${ARM}"
     mkdir -p "${DATA_PROVENANCE}"
     cp "${report}" "${DATA}/dataset-manifest.json" "${DATA_PROVENANCE}/"

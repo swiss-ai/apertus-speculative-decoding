@@ -62,6 +62,7 @@ pass_env() {
            BEVERIN_NCCL_MIN_NCHANNELS BEVERIN_NCCL_NCHANNELS_PER_NET_PEER BEVERIN_FI_MR_CACHE_MONITOR \
            NCCL_DEBUG NCCL_DEBUG_SUBSYS DATA_PROVENANCE EXTRACT_START_ATTEMPTS EXTRACT_HEALTH_SECONDS BEVERIN_BLAS_BACKEND \
            BEVERIN_SINGLE_EPOCH BEVERIN_EXPECTED_EPOCH_STEPS BEVERIN_CHECK_ACTIVATIONS \
+           BEVERIN_VALIDATION_SCAN BEVERIN_VALIDATION_SCAN_SHA256 \
            BEVERIN_CAPTURE_BAD_BATCH BEVERIN_ALPS BEVERIN_CHECKPOINT_RING BEVERIN_ROLLBACK \
            BEVERIN_FAULT_INJECT BEVERIN_FAULT_STEP BEVERIN_FAULT_CORRUPT_WRITE \
            BEVERIN_MILESTONE_INTERVAL BEVERIN_RING_KEEP BEVERIN_DISABLE_INTERRUPT_SAVE \
@@ -118,6 +119,15 @@ if [ -n "\${DATA_PROVENANCE:-}" ]; then
 fi
 python3 "\${REPO_ROOT}/methods/dspark/beverin/audit_train.py" start \\
   --work "\${WORK}" --run-id "\${RUN_ID}" --job-id "\${SLURM_JOB_ID}"
+if [ -n "\${BEVERIN_VALIDATION_SCAN:-}" ]; then
+  test "\${BEVERIN_SINGLE_EPOCH:-0}" = 1
+  cp "\${BEVERIN_VALIDATION_SCAN}" "\${BEVERIN_DEPLOYMENT}/validation-input-scan.json"
+  export BEVERIN_VALIDATION_SCAN="\${BEVERIN_DEPLOYMENT}/validation-input-scan.json"
+  echo "\${BEVERIN_VALIDATION_SCAN_SHA256:?}  \${BEVERIN_VALIDATION_SCAN}" | sha256sum -c -
+  python3 "\${REPO_ROOT}/methods/dspark/beverin/single_epoch.py" \\
+    --checkpoints "\${WORK}/runs/\${RUN_ID}/checkpoints" \\
+    --expected-steps "\${BEVERIN_EXPECTED_EPOCH_STEPS}" --verify-scan "\${BEVERIN_VALIDATION_SCAN}"
+fi
 if [ "\${BEVERIN_SINGLE_EPOCH:-0}" = 1 ]; then
   guard_rc=0
   python3 "\${REPO_ROOT}/methods/dspark/beverin/single_epoch.py" \\

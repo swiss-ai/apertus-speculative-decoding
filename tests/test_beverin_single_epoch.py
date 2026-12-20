@@ -1,4 +1,5 @@
 """CPU checks for one-epoch completion, validation recovery and continuation audits."""
+import hashlib
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "methods/dspark/beverin"))
 from audit_train import audit
 from multi_epoch import install as install_multi_epoch
-from single_epoch import install, read_completion, validated_artifacts, write_completion
+from single_epoch import check_validation_input, install, read_completion, validated_artifacts
 
 
 def checkpoint(root, step=4, local=0):
@@ -119,6 +120,65 @@ class SingleEpochTests(unittest.TestCase):
         trainer.run_training()
         self.assertEqual(trainer.trained_steps, 2)
         self.assertIsNotNone(read_completion(self.root, 4))
+
+    @patch.dict(os.environ, {"BEVERIN_VALIDATION_SCAN": "scan.json"})
+    def test_explicit_validation_only_fails_before_any_training(self):
+        trainer = trainer_type(ring=True)
+        for state in (None, (2, 2), (4, 4), (3, 0)):
+            with self.subTest(state=state):
+                if state is not None:
+                    checkpoint(self.root, *state)
+                retry = trainer(self.root)
+                with self.assertRaisesRegex(ValueError, "validation-only"):
+                    retry.run_training()
+                self.assertEqual(retry.calls, [])
+        checkpoint(self.root)
+        for key, value in (("resume_from_checkpoint", False), ("global_step", 0)):
+            retry = trainer(self.root)
+            setattr(retry, key, value)
+            with self.assertRaisesRegex(ValueError, "validation-only"):
+                retry.run_training()
+            self.assertEqual(retry.calls, [])
+        accepted = trainer(self.root)
+        accepted.run_training()
+        self.assertEqual(accepted.calls, ["val"])
+        self.assertEqual(accepted.trained_steps, 0)
+        self.assertIsNotNone(read_completion(self.root, 4))
+
+    def test_validation_scan_rejects_wrong_or_modified_checkpoint(self):
+        checkpoint(self.root)
+        head = self.root / "0"
+        marker = head / "verified-finite.json"
+        artifacts = [f for f in head.iterdir() if f != marker]
+        finite = json.loads(marker.read_text())
+        finite["files"] = {f.name: f.stat().st_size for f in artifacts}
+        marker.write_text(json.dumps(finite))
+        record = {
+            "finite": True, "verified_finite_marker": finite, "checkpoint": str(head),
+            "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in artifacts},
+        }
+        scan = self.root / "scan.json"
+        scan.write_text(json.dumps(record))
+        check_validation_input(self.root, 4, scan)
+        with self.assertRaises(ValueError):
+            check_validation_input(self.root, 3, scan)
+        for name in ("model.safetensors", "optimizer_state_dict.pt", "scheduler_state_dict.pt"):
+            prior = (head / name).read_bytes()
+            (head / name).write_bytes(b"x" * len(prior))
+            check_validation_input(self.root, 4, scan, metadata_only=True)
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                check_validation_input(self.root, 4, scan)
+            (head / name).write_bytes(prior)
+        for bad in ({"finite": False}, {"verified_finite_marker": {}},
+                    {"checkpoint": "other"}, {"sha256": {}}):
+            scan.write_text(json.dumps({**record, **bad}))
+            with self.assertRaises(ValueError):
+                check_validation_input(self.root, 4, scan, metadata_only=True)
+        scan.write_text(json.dumps(record))
+        (self.root / "numerical-failure.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            check_validation_input(self.root, 4, scan)
+        self.assertIsNone(read_completion(self.root, 4))
 
     def test_final_checkpoint_resumes_only_validation(self):
         checkpoint(self.root)
