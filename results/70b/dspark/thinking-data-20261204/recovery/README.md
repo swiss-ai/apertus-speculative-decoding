@@ -1,6 +1,6 @@
 # Apertus 1.5 70B DSpark training recovery
 
-**December 19, 2026.** Beverin job 808630 saved the thinking-on drafter at step **6,840 of 11,257** (60.8% of the single epoch). The [independent checkpoint scan](808630/finiteness-scan.json) passed. Slurm accepted [continuation 814888](814888/sbatch-result.json) for the remaining 4,417 updates and final validation. The mixed arm stayed at step 528.
+**December 20, 2026.** Beverin job 814888 finished the thinking-on drafter's **11,257 optimizer updates** and saved a [finite epoch-one checkpoint](814888/step-11257-verified-finite.json). Held-out validation began at 12:21 UTC. The final audit and independent scan are pending. The mixed arm stayed at step 528.
 
 ## Matched data
 
@@ -61,3 +61,19 @@ This allocation ended before epoch completion. The [rollback ledger](808630/roll
 After separate approval, Slurm accepted job 814888 at 18:57:49 UTC on December 19 for one allocation of 16 Beverin nodes, with a 24-hour limit. The [submission record](814888/intent.json) selects only the thinking-on arm. The [submitted script hash](814888/sbatch-argv.json) matches the [script used by 808630](808630/launch.sbatch) byte for byte. Memory settings, sequence length, batch size, optimizer, scheduler and data are unchanged.
 
 Before submission, the [checkpoint hashes](814888/checkpoint.sha256) matched the independent scan and the recorded scheduler hash. The [preflight](814888/submit.log) checked 122 files against the archived training source, the admitted trainer, the frozen packing plan and the step-6,840 state. The [plan](814888/plan.txt) requires evidence of a mid-epoch resume, new optimizer updates, finite final validation, a matching completion marker, a successful checkpoint scan and a clean audit. The [verification hashes](814888/verified.sha256) refer to records in the restricted campaign store under `provenance/step6840-dec19/`. This directory also preserves the starting checkpoint and the one-time submission command.
+
+## Completed training updates
+
+The [startup record](814888/startup.json) confirms a resume from [step 6,840](814888/initial-training-state.json) on all 16 nodes. The [training command](814888/train_command.txt) and [extraction command](814888/vllm_command.txt) preserved the previous settings. All 32 ranks finished the next update at 20:55:27 UTC on December 19, and the trainer verified its [first new checkpoint](814888/step-6864-verified-finite.json) at step 6,864.
+
+The [epoch audit](814888/epoch-receipts.json) matched the example counts and token and supervision fingerprints of **360,224 distinct step and rank pairs** to the frozen pack schedule. It checked and excluded two superseded copies of steps 529–554 from job 800867, a total of 1,664 rank records. The retained updates consumed 1,378,150 thinking-on examples, 2,842,344,666 input tokens and 2,100,317,673 supervised tokens. All 184,426,143 sampled anchors came from thinking-on examples.
+
+| Job | Saved updates | Rank records | Mean seconds between updates |
+|---|---:|---:|---:|
+| 800867 | 1–528 | 16,896 | 12.8487 |
+| 808630 | 529–6,840 | 201,984 | 12.8950 |
+| 814888 | 6,841–11,257 | 141,344 | 12.5631 |
+
+The final update completed at 12:20:06 UTC on December 20. The trainer verified step 11,257 at 12:21:20 UTC with both learning rates at zero. The epoch archive and checkpoint share the same model, configuration, state and verification files. All 4,417 training losses logged in 814888 were finite. The first 100 averaged 0.38638 and the last 100 averaged 0.35802. Held-out quality and serving speed require separate measurements.
+
+To reproduce the [read-only audit](814888/epoch-receipts.sh), set `root` to the restricted `dspark-opb-70b-thinking-on-dec04` campaign directory and run `root="$root" bash epoch-receipts.sh` from the archive directory with NumPy available. Each job's digest covers the complete raw rank files in filename order, including superseded records. The intervals use the last rank to finish each endpoint and exclude inter-allocation downtime.
