@@ -26,7 +26,7 @@ def atomic_json(path, value):
 
 def valid_metrics(metrics):
     return (isinstance(metrics, dict) and "loss_epoch" in metrics
-            and all(isinstance(value, (int, float)) and math.isfinite(value)
+            and all(type(value) in (int, float) and math.isfinite(value)
                     for value in metrics.values()))
 
 

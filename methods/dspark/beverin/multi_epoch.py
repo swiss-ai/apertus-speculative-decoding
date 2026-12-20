@@ -17,12 +17,14 @@ directory name, is wrong from the second epoch on:
 - validation does not check the stop deadline, so a link can end during an
   epoch's validation; the resume then starts the next epoch and that epoch's
   validation would never run. A resume from an end-of-epoch save whose archive
-  has no ``val_metrics.json`` validates that epoch first (same weights).
+  has no valid ``val_metrics.json`` validates that epoch first (same weights).
 """
 import faulthandler
 import json
 import os
 from pathlib import Path
+
+from single_epoch import atomic_json, valid_metrics
 
 ARCHIVE_FILES = (
     "model.safetensors", "config.json", "training_state.json",
@@ -48,6 +50,14 @@ def resume_point(state):
     if local_step > 0:
         return epoch, local_step, global_step
     return epoch + 1, 0, global_step
+
+
+def has_validation(archive):
+    """An interrupted write or a non-finite result cannot complete an epoch."""
+    try:
+        return valid_metrics(json.loads((archive / "val_metrics.json").read_text()))
+    except (FileNotFoundError, ValueError):
+        return False
 
 
 def archive_epoch(root, epoch):
@@ -89,8 +99,7 @@ def install(Trainer, Checkpointer, log=print):
         if skip == 0 and epoch >= 1:
             self._beverin_epoch_end_step = global_step
             archive = Path(self.checkpointer.path) / "epochs" / ("epoch-%d" % (epoch - 1))
-            if (archive / "training_state.json").is_file() and not (
-                    archive / "val_metrics.json").exists():
+            if (archive / "training_state.json").is_file() and not has_validation(archive):
                 self._beverin_pending_val = epoch - 1
         if _rank0(self):
             log("BEVERIN_MULTI_EPOCH_RESUME " + json.dumps({
@@ -150,10 +159,12 @@ def install(Trainer, Checkpointer, log=print):
 
     def val_epoch(self, epoch):
         metrics = original_val(self, epoch)
+        if self.val_loader is not None and not valid_metrics(metrics):
+            raise ValueError("Final validation did not return finite loss and metrics")
         if metrics is not None and _rank0(self):
             dest = Path(self.checkpointer.path) / "epochs" / ("epoch-%d" % epoch)
             dest.mkdir(parents=True, exist_ok=True)
-            (dest / "val_metrics.json").write_text(json.dumps(metrics))
+            atomic_json(dest / "val_metrics.json", metrics)
             log("BEVERIN_EPOCH_VALIDATION " + json.dumps({"epoch": epoch, "metrics": metrics}))
         return metrics
 

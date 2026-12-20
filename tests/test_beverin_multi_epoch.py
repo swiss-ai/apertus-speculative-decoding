@@ -241,6 +241,32 @@ class MultiEpochTest(unittest.TestCase):
         again.run()
         self.assertEqual(again.validated, [])
 
+    def test_incomplete_validation_file_does_not_suppress_retry(self):
+        self.trainer(num_epochs=1).run()
+        path = self.root / "epochs/epoch-0/val_metrics.json"
+        invalid = (
+            "{", "{}", '{"loss_epoch": NaN}', '{"loss_epoch": true}',
+            '{"loss_epoch": 1, "eal_epoch": null}',
+        )
+        for bad in invalid:
+            with self.subTest(contents=bad):
+                path.write_text(bad)
+                retry = self.trainer(num_epochs=1)
+                retry.run()
+                self.assertEqual(retry.validated, [0])
+                self.assertEqual(retry.trained, [])
+                self.assertEqual(json.loads(path.read_text())["loss_epoch"], 1.0)
+
+    def test_nonfinite_validation_is_never_archived(self):
+        class InvalidTrainer(Trainer):
+            def val_epoch(self, epoch):
+                return {"loss_epoch": 0.5, "eal_epoch": float("nan")}
+
+        install(InvalidTrainer, self.C, log=lambda line: None)
+        with self.assertRaisesRegex(ValueError, "finite loss and metrics"):
+            InvalidTrainer(self.root, num_epochs=1).run()
+        self.assertFalse((self.root / "epochs/epoch-0/val_metrics.json").exists())
+
     def test_archive_refuses_a_mid_epoch_save(self):
         ring_save(self.root, 1, 3, 8, "w")
         with self.assertRaises(RuntimeError):
