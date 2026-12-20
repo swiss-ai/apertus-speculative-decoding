@@ -1,6 +1,8 @@
 # Apertus 1.5 70B DSpark thinking-on · ten-epoch plan
 
-**Proposed, awaiting launch approval.** Start a new drafter from step zero and train it for **112,570 updates**. Give the run its own ID, checkpoint directory, accounting and export path. Keep the one-epoch experiment and its job [814888](../../../results/70b/dspark/thinking-data-20261204/recovery/814888/intent.json) independent. The mixed arm stays untouched. Only launch explicitly approved jobs. Further allocations and any cancellations require approval.
+**December 20, 2026 · 0 of 10 epochs started.** The ten-epoch launch awaits approval. The fresh run requires **112,570 updates** from step zero. Give it its own ID, checkpoint directory, accounting and export path. Only launch explicitly approved jobs. Further allocations and any cancellations require approval. The mixed arm stays untouched.
+
+The separate one-epoch baseline reached step 11,257 after [job 814888](https://github.com/swiss-ai/apertus-speculative-decoding/tree/c77ee27415203b4c97875b9cac7602fd1f6cfbe1/results/70b/dspark/thinking-data-20261204/recovery/814888) resumed at step 6,840 and completed the final 4,417 updates. Its [checkpoint scan](https://github.com/swiss-ai/apertus-speculative-decoding/blob/c77ee27415203b4c97875b9cac7602fd1f6cfbe1/results/70b/dspark/thinking-data-20261204/recovery/816012/finiteness-scan.json) confirms both learning rates reached zero. [Job 816014](https://github.com/swiss-ai/apertus-speculative-decoding/blob/c77ee27415203b4c97875b9cac7602fd1f6cfbe1/results/70b/dspark/thinking-data-20261204/recovery/816014/intent.json) only validates that checkpoint. The first epoch of the ten-epoch schedule has a different pack order and ends with a learning rate of 0.000272726.
 
 The question is whether ten passes over the thinking-on corpus improve held-out drafting and paired serving performance. Keep the one-epoch head as an external baseline. Within this run, compare the saved heads from epochs 1, 5 and 10 to measure progress under the same schedule. The separate one-epoch run used a different peak learning rate and decay horizon.
 
@@ -64,6 +66,14 @@ The [illustrative budget](allocation_budget.tsv) fits **23 allocations including
 | Final allocation | 108,626–112,570 | Epoch 10 | 23 h 25 min |
 
 Recalculate from the actual verified checkpoint and observed timing before each separately approved continuation. Keep the full schedule through every stop. If the last part of an epoch and its validation cannot fit, stop at or before that epoch's last regular save (local step 11,176) and validate on the next allocation. The pinned trainer checks for a segment stop before the end-of-epoch save. A segment stop on the final update of an epoch would therefore write an in-progress checkpoint. Allow the tenth epoch to finish naturally.
+
+### Check a restart
+
+The [projected allocations](allocation_budget.tsv) include the global step before startup, the zero-based epoch index, the number of local updates to skip in that epoch and the learning rate for the first new update. Check both optimizers against that rate after restoring the scheduler. Compute it from the full training horizon before slicing the sampler. The first row starts fresh. All later rows assume the preceding allocation saved its planned last update.
+
+For example, allocation 4 crosses the first validation boundary and ends at step 15,283. Allocation 5 should start in epoch index 1, skip 4,026 local updates and take update 15,284 at 0.000261888. If the saved step differs, recalculate the remaining budget from that step. An epoch-end checkpoint with `local_step=0` also requires checking the archived validation before starting the next epoch.
+
+Keep each epoch's weights and validation together in `checkpoints/epochs/epoch-N/`. The [checkpoint code](../../../methods/dspark/beverin/multi_epoch.py) points `checkpoint_best` at the rotating directory `0`. A later save can replace its contents. Use the archived metrics and hashes to identify an epoch for evaluation.
 
 ### Validation checks before launch
 

@@ -6,9 +6,6 @@ from pathlib import Path
 
 import numpy as np
 
-RECOVERY = (
-    Path(__file__).resolve().parents[3] / "results/70b/dspark/thinking-data-20261204/recovery"
-)
 ASSEMBLY_SHA256 = "a35f5bda41ba0435e5af4d51d4d067c7ab3d0228fe9ff438c6aaa3e8a8e746df"
 PACKS_SHA256 = "68ac3e7eca345140e5637f2276feef52a880da5ddff7184c9f45152588f614a2"
 EPOCHS = 10
@@ -33,7 +30,10 @@ def pack_order(seed, epoch, steps, ranks):
 
 
 def build():
-    raw = (RECOVERY / "4148251-comparison.json").read_bytes()
+    recovery = (
+        Path(__file__).resolve().parents[3] / "results/70b/dspark/thinking-data-20261204/recovery"
+    )
+    raw = (recovery / "4148251-comparison.json").read_bytes()
     if hashlib.sha256(raw).hexdigest() != ASSEMBLY_SHA256:
         raise ValueError("unexpected assembly record")
     data = json.loads(raw)

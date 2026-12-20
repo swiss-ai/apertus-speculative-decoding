@@ -62,9 +62,32 @@ def project(schedule, update_seconds=13, validation_seconds=7 * 3600 + 30 * 60):
 
 
 if __name__ == "__main__":
+    from schedule import PEAK_LR, learning_rate
+
     plan = json.loads(Path(__file__).with_name("schedule.json").read_text())
+    if (
+        plan["scheduler"] != "linear"
+        or plan["peak_lr"] != PEAK_LR
+        or plan["warmup_updates"] != plan["total_updates"] // 100
+    ):
+        raise ValueError("unexpected learning-rate schedule")
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     writer.writerow(
-        ("allocation", "first_update", "last_update", "updates", "validate_epoch", "budget_minutes")
+        (
+            "allocation",
+            "first_update",
+            "last_update",
+            "updates",
+            "validate_epoch",
+            "budget_minutes",
+            "prior_global_step",
+            "start_epoch_index",
+            "skip_local_updates",
+            "first_update_lr",
+        )
     )
-    writer.writerows(project(plan))
+    for job in project(plan):
+        completed = job[1] - 1
+        epoch, skip = divmod(completed, plan["updates_per_epoch"])
+        rate = learning_rate(completed, plan["total_updates"])
+        writer.writerow((*job, completed, epoch, skip, rate))
