@@ -1,6 +1,6 @@
 # Apertus 1.5 70B DSpark training recovery
 
-**December 20, 2026.** The thinking-on drafter finished all **11,257 optimizer updates**. The [independent scan](816012/finiteness-scan.json) passed. Beverin accepted [job 816014](816014/intent.json) for validation only after the watchdog interrupted the original pass. The validation score and final audit are pending. The mixed arm stayed at step 528.
+**December 21, 2026.** The thinking-on drafter completed its single training epoch and [passed validation](816014/allocation-summary.json) at **11,257 updates**. Held-out loss was **0.4424** and greedy accepted length was **4.1564 tokens per block** including the verifier's bonus token. The [fresh ten-epoch plan](https://github.com/swiss-ai/apertus-speculative-decoding/tree/151cd2d53ec78e77031f292c91afb5e9929d0858/experiments/train-70b/dspark-thinking-on-10ep-20261219) remains at **0 of 10 epochs started**. The mixed arm stayed at step 528.
 
 ## Matched data
 
@@ -99,3 +99,25 @@ Under the [recovery plan](816012/plan.txt), Beverin ran [scan 816012](816012/acc
 Slurm [accepted job 816014](816014/sbatch-result.json) at 16:44:48 UTC. The [script](816014/launch.sbatch) requests 16 nodes for up to ten hours, with one trainer attempt and requeue disabled. The job name remains the original training name because it shares the checkpoint location. The [submission](816014/intent.json) specifies validation only and binds the job to scan 816012. Before starting the trainer it must verify the scan digest and recompute all five hashes. The trainer must load step 11,257, skip optimization and validate epoch one once. Rank zero reports synchronized progress every 50 validation batches. The final tensor check runs inside this same allocation.
 
 The [source](https://github.com/swiss-ai/apertus-speculative-decoding/tree/63a042b8aec786ad30023c0839c4ae05b47745df/methods/dspark) is on `fix/beverin-thinking-validation-dec20`. The [one-time submitter](816012/validate-11257.py) checked all 122 files against the [archive](816012/source.sha256), the original trainer admission, the saved checkpoint and the frozen data manifest. The [submission checksums](816012/submissions.sha256) and [controller record](816014/beverin.json) cover the two accepted jobs. The validation result requires a successful Slurm exit, finite metrics, a matching completion record, an unchanged checkpoint, zero training updates and a clean validation-only audit. The paired serving comparison remains open.
+
+## Validation completed
+
+Beverin [job 816014](816014/accounting.psv) ran from 09:21:41 to 16:28:56 UTC on December 21. All 32 ranks on 16 nodes started from [step 11,257](816014/initial-training-state.json). The [startup check](816014/startup.json) matched the [trainer command](816014/train_command.txt), [extraction command](816014/vllm_command.txt), [teacher weights](816014/checkpoint_sha256.txt), training configuration and runtime to the previous allocation, allowing for new command timestamps. Validation ran from 10:01:47 to 16:26:49 UTC (6 h 25 min 2 s). Rank zero reported 42 synchronized progress events at 50-batch intervals through batch 2,100. The job completed in one attempt.
+
+| Held-out metric | Value |
+|---|---:|
+| Loss | 0.442423 |
+| Analytical token acceptance rate | 59.56% |
+| Expected accepted length under rejection sampling | 4.0486 tokens per block |
+| Greedy accepted length | 4.1564 tokens per block |
+| Greedy token agreement | 61.22% |
+
+Both lengths include the verifier's bonus token. [Speculators](https://github.com/vllm-project/speculators/blob/7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00/src/speculators/models/dspark/metrics.py#L145-L178) derives the first length from acceptance probabilities and the second from consecutive greedy matches. These [held-out metrics](816014/val_metrics.json) do not establish serving speedup or which training arm is better.
+
+The [server counts](816014/validation-requests.json) show 274,951 successful completion requests and no other HTTP response codes for those requests. Three hidden-state file-lock timeouts led to retries on nodes 13, 14 and 15. The three retries match the excess of successful requests over the 274,948 held-out rows. Two connection errors on nodes 10 and 12 also recovered. The trainer reported no exhausted retries or dropped samples. These aggregate counts cannot prove each individual row was scored exactly once.
+
+The [audit](816014/job-audit.json) recorded zero optimizer steps and no checkpoint save. The [final scan](816014/finiteness-scan.json) matched all five hashes from [scan 816012](816012/finiteness-scan.json), including the model, optimizer and scheduler. The [completion marker](816014/single-epoch-complete.json) matches the finite validation metrics in the checkpoint and epoch archive. The [final state](816014/final-training-state.json) remains at step 11,257 with epoch index 0 and local step 0. Both learning rates reached zero. No head was exported or deployed.
+
+The validation job used **455.73 allocated MI300A GPU-hours**. Together, the three thinking-on training allocations ([800867](recovery-accounting.psv), [808630](808630/accounting.psv) and [814888](814888/accounting.psv)) and validation used 3,461.49 GPU-hours, including the failed start and interrupted validation. The two standalone thinking-on scans and full-length check bring this to **3,463.76 GPU-hours**. This accounting uses allocated GPUs times elapsed time and excludes generation, assembly, the mixed arm and queue time.
+
+The restricted store retains the [startup files](816014/startup.sha256) in `provenance/step11257-dec20/validation-816014-start/`. The trainer's [Speculators patch](808630/speculators.patch) is byte-identical to the copy recorded for 816014. The [evidence manifest](816014/evidence-816014.sha256) covers 290 files relative to the campaign root, including original logs, the two patch formats, per-node runtime records and `provenance/step11257-dec20/validation-816014-finish/verify-816014.py`. That read-only check used Python 3.11 with the campaign root as its argument.
