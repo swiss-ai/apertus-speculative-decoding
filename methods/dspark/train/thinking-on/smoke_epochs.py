@@ -67,6 +67,8 @@ def exercise(out):
     if not __debug__:
         raise RuntimeError("smoke checks require enabled assertions")
     out.mkdir(parents=True, exist_ok=False)
+    # The tiny model emits only loss. The production admission requires all DSpark metrics.
+    os.environ.pop("DSPARK_TEN_EPOCH", None)
     torch.manual_seed(42)
     folder = out / "data"
     cache = out / "tokens.uint32"

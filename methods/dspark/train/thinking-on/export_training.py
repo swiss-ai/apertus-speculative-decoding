@@ -123,7 +123,7 @@ def verified_final_scan(deployments, checkpoint, steps):
     return matches[-1][0], actual
 
 
-def export(campaign, arm, run):
+def export(campaign, arm, run, ten_epoch=False):
     matched = campaign / "matched"
     report = json.loads((matched / "comparison.json").read_text())
     folder = matched / arm
@@ -134,24 +134,42 @@ def export(campaign, arm, run):
         or any(digest(folder / name) != h for name, h in expected.items())
     ):
         raise ValueError("training corpus or its split manifest changed")
-    steps = report["expected_optimizer_steps"]
     ckpts = run / "checkpoints"
-    complete = read_completion(ckpts, steps)
-    if complete is None:
-        raise ValueError("one epoch and finite validation have not completed")
-    counts = audit_consumption(run / "deployments", folder / "training-packs.npz", steps)
-    if any(report["arms"][arm][k] != v for k, v in counts.items() if k in report["arms"][arm]):
+    plan = None
+    epochs = 10 if ten_epoch else 1
+    steps = report["expected_optimizer_steps"] * epochs
+    if ten_epoch:
+        from epoch_results import completion, pinned_schedule
+
+        plan = pinned_schedule()
+        if (
+            arm != plan["arm"]
+            or steps != plan["total_updates"]
+            or plan["heldout_split_sha256"] != report["heldout_split_sha256"]
+            or plan["dataset_manifest_sha256"] != report["arms"][arm]["dataset_manifest_sha256"]
+            or plan["target_revision"] != report["model_revision"]
+        ):
+            raise ValueError("training campaign differs from the ten-epoch plan")
+        complete = completion(ckpts, plan)
+        final = campaign / "ten-epoch-dec22/heads" / arm
+    else:
+        complete = read_completion(ckpts, steps)
+        if complete is None:
+            raise ValueError("one epoch and finite validation have not completed")
+        final = campaign / "heads" / arm
+    counts = audit_consumption(run / "deployments", folder / "training-packs.npz", steps, plan)
+    if any(
+        report["arms"][arm][k] * epochs != v for k, v in counts.items() if k in report["arms"][arm]
+    ):
         raise ValueError("actual training consumption disagrees with the matched-corpus contract")
     src = ckpts / "0"
     for name in (
         "train_command.txt",
         "speculators.patch",
         "run.yaml",
-        "single-epoch-complete.json",
     ):
         if not (ckpts / name).is_file():
             raise FileNotFoundError(ckpts / name)
-    final = campaign / "heads" / arm
     final.parent.mkdir(parents=True, exist_ok=True)
     if final.exists():
         raise FileExistsError(final)
@@ -159,9 +177,13 @@ def export(campaign, arm, run):
         stage = Path(stage)
         head = stage / "exported"
         scan, scanned_hashes = verified_final_scan(run / "deployments", src, steps)
+        proof = ckpts / "single-epoch-complete.json"
+        if ten_epoch:
+            proof = stage / "ten-epoch-complete.json"
+            proof.write_text(json.dumps(complete, sort_keys=True, indent=2) + "\n")
         source_proof = {
             "sha256": {f: scanned_hashes[f] for f in ("config.json", "model.safetensors")},
-            "validated_completion_sha256": digest(ckpts / "single-epoch-complete.json"),
+            "validated_completion_sha256": digest(proof),
             "final_scan_sha256": digest(scan),
         }
         pin = stage / "source-checkpoint-sha256.json"
@@ -171,6 +193,12 @@ def export(campaign, arm, run):
             check=True,
         )
         head.chmod(0o750)
+        if ten_epoch:
+            shutil.copyfile(proof, head / proof.name)
+            # A worse final loss still belongs to the last epoch.
+            metrics = head / "val_metrics.json"
+            metrics.unlink(missing_ok=True)
+            shutil.copyfile(ckpts / f"epochs/epoch-{epochs - 1}/val_metrics.json", metrics)
         shutil.copyfile(scan, head / "finiteness-scan.json")
         if digest(head / "finiteness-scan.json") != source_proof["final_scan_sha256"]:
             raise ValueError("final scan changed during export")
@@ -179,7 +207,7 @@ def export(campaign, arm, run):
         aggregate = checkpoint_manifest_sha256(head, sorted(head.glob("*.safetensors")))
         receipt = {
             "arm": arm,
-            "epochs_completed": 1,
+            "epochs_completed": epochs,
             "target_revision": MODEL_REVISION,
             "dataset_manifest_sha256": digest(head / "dataset-manifest.json"),
             "checkpoint_sha256": aggregate,
@@ -226,5 +254,6 @@ if __name__ == "__main__":
     ap.add_argument("--campaign", type=Path, required=True)
     ap.add_argument("--arm", choices=["on-only", "mixed"], required=True)
     ap.add_argument("--run", type=Path, required=True)
+    ap.add_argument("--ten-epoch", action="store_true")
     a = ap.parse_args()
-    export(a.campaign, a.arm, a.run)
+    export(a.campaign, a.arm, a.run, a.ten_epoch)

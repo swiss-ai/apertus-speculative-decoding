@@ -99,7 +99,22 @@ def install(Trainer, Checkpointer, log=print):
         if skip == 0 and epoch >= 1:
             self._beverin_epoch_end_step = global_step
             archive = Path(self.checkpointer.path) / "epochs" / ("epoch-%d" % (epoch - 1))
-            if (archive / "training_state.json").is_file() and not has_validation(archive):
+            if os.environ.get("DSPARK_TEN_EPOCH") == "1":
+                from epoch_results import checked_validation, pinned_schedule
+
+                if _rank0(self):
+                    archive_epoch(self.checkpointer.path, epoch - 1)
+                _barrier(self)
+                model = state_path.with_name("model.safetensors")
+                if not (archive / "model.safetensors").samefile(model):
+                    raise ValueError("pending epoch archive has different weights")
+                if (archive / "validation.json").is_file():
+                    checked_validation(
+                        archive, epoch - 1, pinned_schedule(), check_weights=_rank0(self)
+                    )
+                else:
+                    self._beverin_pending_val = epoch - 1
+            elif (archive / "training_state.json").is_file() and not has_validation(archive):
                 self._beverin_pending_val = epoch - 1
         if _rank0(self):
             log("BEVERIN_MULTI_EPOCH_RESUME " + json.dumps({
@@ -164,7 +179,13 @@ def install(Trainer, Checkpointer, log=print):
         if metrics is not None and _rank0(self):
             dest = Path(self.checkpointer.path) / "epochs" / ("epoch-%d" % epoch)
             dest.mkdir(parents=True, exist_ok=True)
+            if os.environ.get("DSPARK_TEN_EPOCH") == "1" and (dest / "validation.json").exists():
+                raise ValueError("epoch validation is already recorded")
             atomic_json(dest / "val_metrics.json", metrics)
+            if os.environ.get("DSPARK_TEN_EPOCH") == "1":
+                from epoch_results import record_validation
+
+                record_validation(dest, epoch)
             log("BEVERIN_EPOCH_VALIDATION " + json.dumps({"epoch": epoch, "metrics": metrics}))
         return metrics
 
