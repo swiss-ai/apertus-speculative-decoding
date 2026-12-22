@@ -20,13 +20,23 @@ from single_epoch import read_completion  # noqa: E402
 from apertus_bench.eagle import checkpoint_manifest_sha256  # noqa: E402
 
 
-def audit_consumption(deployments, packfile, steps):
+def audit_consumption(deployments, packfile, steps, schedule=None):
     with np.load(packfile, allow_pickle=False) as archive:
         counts, hashes, world = archive["counts"], archive["hashes"], int(archive["replicas"])
-    seen = np.zeros(len(hashes), dtype=bool)
+    if schedule is None:
+        order = np.arange(len(hashes))
+    else:
+        from epoch_order import pack_ids
+
+        if digest(packfile) != schedule["training_packs_sha256"]:
+            raise ValueError("training packs changed since scheduling")
+        if not 0 < steps <= schedule["total_updates"]:
+            raise ValueError("audit position outside the schedule")
+        order = pack_ids(schedule, world, len(hashes))[:steps].reshape(-1)
+    seen = np.zeros(len(order), dtype=bool)
     repeated = 0
-    latest = np.zeros(len(hashes), dtype=np.int64)
-    anchors = np.zeros((len(hashes), 2), dtype=np.int64)
+    latest = np.zeros(len(order), dtype=np.int64)
+    anchors = np.zeros((len(order), 2), dtype=np.int64)
     for log in sorted(deployments.glob("*/consumed-rank*-pid*.jsonl")):
         with log.open("rb") as stream:
             for line in stream:
@@ -34,19 +44,27 @@ def audit_consumption(deployments, packfile, steps):
                     continue
                 r = json.loads(line)
                 slot = (r["step"] - 1) * world + r["rank"]
+                if not 1 <= r["step"] <= steps or not 0 <= r["rank"] < world or slot >= len(order):
+                    raise ValueError(f"unrecognized completed optimizer batch in {log}")
+                pack = order[slot]
+                if schedule is not None and (
+                    r.get("pack_id") != pack
+                    or r.get("epoch") != (r["step"] - 1) // schedule["updates_per_epoch"]
+                    or not log.name.startswith(f"consumed-rank{r['rank']:03d}-pid")
+                ):
+                    raise ValueError(f"wrong scheduled pack or rank in {log}")
                 if (
-                    not 1 <= r["step"] <= steps
-                    or not 0 <= r["rank"] < world
-                    or r["fingerprint"] != hashes[slot].decode()
-                    or r["counts"] != counts[slot].tolist()
+                    r["fingerprint"] != hashes[pack].decode()
+                    or r["counts"] != counts[pack].tolist()
                 ):
                     raise ValueError(f"unrecognized completed optimizer batch in {log}")
                 sampled = (r["on_anchors"], r["off_anchors"])
                 if (
                     min(sampled) < 0
                     or sum(sampled) > 512
-                    or sampled[0] > counts[slot][2]
-                    or sampled[1] > counts[slot][3]
+                    or sampled[0] > counts[pack][2]
+                    or sampled[1] > counts[pack][3]
+                    or (schedule is not None and seen[slot] and tuple(anchors[slot]) != sampled)
                 ):
                     raise ValueError("invalid realized anchor count")
                 if r["completed_unix_ns"] >= latest[slot]:
@@ -68,8 +86,11 @@ def audit_consumption(deployments, packfile, steps):
         "inner_suffix_examples",
         "terminal_eos_examples",
     )
+    epochs = len(order) // len(hashes)
+    tail = order[epochs * len(hashes) :]
+    totals = counts.sum(axis=0) * epochs + counts[tail].sum(axis=0)
     return {
-        **dict(zip(names, counts.sum(axis=0).tolist(), strict=True)),
+        **dict(zip(names, totals.tolist(), strict=True)),
         "sampled_anchors": int(anchors.sum()),
         "on_sampled_anchors": int(anchors[:, 0].sum()),
         "off_sampled_anchors": int(anchors[:, 1].sum()),

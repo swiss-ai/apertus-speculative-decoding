@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 
-def install(Trainer):
+def install(Trainer, schedule=None):
     import numpy as np
     import speculators.models.dflash.core as dflash
     import speculators.train.data as data_module
@@ -21,6 +21,28 @@ def install(Trainer):
     world = int(plan["replicas"])
     if int(os.environ["WORLD_SIZE"]) != world:
         raise ValueError("planned DP world size differs from torchrun")
+    if not 0 <= rank < world:
+        raise ValueError("invalid training rank")
+    steps = len(plan["hashes"]) // world
+    order = None
+    if os.environ.get("DSPARK_TEN_EPOCH") == "1" and schedule is None:
+        from epoch_order import pinned_schedule
+
+        schedule = pinned_schedule()
+    if schedule is not None:
+        from epoch_order import check_optimizer, pack_ids
+
+        if hashlib.sha256(source.read_bytes()).hexdigest() != schedule["training_packs_sha256"]:
+            raise ValueError("wrong training packs for the epoch schedule")
+        order = pack_ids(schedule, world, len(plan["hashes"]))
+        original_setup = Trainer.setup_optimizer
+
+        def setup_optimizer(self):
+            original_setup(self)
+            check_optimizer(self, schedule)
+
+        Trainer.setup_optimizer = setup_optimizer
+
     expected_lengths = str(plan["length_sha256"])
     original_load = data_module.load_from_disk
 
@@ -40,17 +62,19 @@ def install(Trainer):
             if self._cached_generated_batches[0] == epoch:
                 return self._cached_generated_batches[1]
             if (
-                epoch != 0
+                not 0 <= epoch < (1 if order is None else len(schedule["epochs"]))
                 or self.num_replicas != world
                 or self.rank != rank
                 or self.max_batches is not None
             ):
-                raise ValueError("matched corpus requires its full one-epoch pack schedule")
+                raise ValueError("matched corpus requires its full frozen pack schedule")
             offsets = plan["offsets"]
-            batches = [
-                plan["indices"][offsets[s] : offsets[s + 1]]
-                for s in range(rank, len(offsets) - 1, world)
-            ]
+            slots = (
+                range(rank, len(offsets) - 1, world)
+                if order is None
+                else order[epoch * steps : (epoch + 1) * steps, rank]
+            )
+            batches = [plan["indices"][offsets[s] : offsets[s + 1]] for s in slots]
             self._cached_generated_batches = (epoch, batches)
             return batches
 
@@ -70,6 +94,11 @@ def install(Trainer):
     def train(self, epoch):
         if not isinstance(self.train_loader.batch_sampler, FixedSampler):
             raise ValueError("training loader does not match the pinned sequence-length digest")
+        if order is not None and divmod(self.global_step, steps) != (
+            epoch,
+            self._resume_local_step,
+        ):
+            raise ValueError("epoch or skip disagrees with the next global pack")
         state["trainer"] = self
         try:
             return train_epoch(self, epoch)
@@ -79,7 +108,7 @@ def install(Trainer):
     def consume(self, batch, **kwargs):
         if self.phase == "training":
             step = state["trainer"].global_step
-            slot = step * world + rank
+            slot = step * world + rank if order is None else int(order[step, rank])
             document_ids = batch["document_ids"].numpy().reshape(-1)
             tokens = batch["input_ids"].numpy().reshape(-1)
             mask = batch["loss_mask"].numpy().reshape(-1)
@@ -110,6 +139,8 @@ def install(Trainer):
                 "counts": counts,
                 "fingerprint": actual,
             }
+            if order is not None:
+                state["next"].update(pack_id=slot, epoch=step // steps)
         return prepare(self, batch, **kwargs)
 
     sample = dflash.select_anchors
@@ -121,7 +152,7 @@ def install(Trainer):
             if "on_anchors" in receipt or num_anchors != 512 or block_size != 8:
                 raise ValueError("unexpected DSpark anchor draw for a training update")
             picked = positions[valid].detach().cpu().numpy()
-            slot = (receipt["step"] - 1) * world + rank
+            slot = receipt.get("pack_id", (receipt["step"] - 1) * world + rank)
             lo, hi = plan["offsets"][slot : slot + 2]
             modes = plan["dataset_modes"][plan["indices"][lo:hi]]
             off = int(modes[state["document_ids"][picked]].sum())
