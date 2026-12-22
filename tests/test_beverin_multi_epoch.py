@@ -159,6 +159,34 @@ class MultiEpochTest(unittest.TestCase):
         self.assertEqual(json.loads(
             (self.root / "epochs/epoch-1/val_metrics.json").read_text())["eal_epoch"], 5.0)
 
+    def test_interrupt_save_preserves_the_verified_validation_checkpoint(self):
+        trainer = self.trainer(num_epochs=2, kill_in_val=0)
+        with self.assertRaises(SystemExit):
+            trainer.run()
+        # Simulate the pinned trainer's graceful-shutdown handler, which also
+        # requests an interrupt save when the signal arrived during validation.
+        trainer.maybe_save_checkpoint("interrupted")
+        archive = self.root / "epochs/epoch-0/model.safetensors"
+        self.assertTrue((self.root / "0/model.safetensors").samefile(archive))
+        retry = self.trainer(num_epochs=2)
+        retry.setup_trainer()
+        self.assertEqual(retry._beverin_pending_val, 0)
+        retry.maybe_save_checkpoint("interrupted")
+        self.assertTrue((self.root / "0/model.safetensors").samefile(archive))
+        retry.run_training()
+        self.assertEqual(retry.validated, [0, 1])
+        self.assertEqual(retry.trained, [(1, step) for step in range(1, STEPS + 1)])
+
+    def test_interrupt_after_more_training_still_requests_a_save(self):
+        trainer = self.trainer(num_epochs=2, stop_at=STEPS + 1)
+        with self.assertRaises(SystemExit):
+            trainer.run()
+        # A new unsaved optimizer update after the previous epoch's validation.
+        trainer.global_step += 1
+        trainer.maybe_save_checkpoint("interrupted")
+        state = json.loads((self.root / "0/training_state.json").read_text())
+        self.assertEqual(state["global_step"], STEPS + 2)
+
     def test_pending_validation_logs_the_stall_monitor_start_line(self):
         first = self.trainer(num_epochs=3, kill_in_val=1)
         with self.assertRaises(SystemExit):
@@ -185,11 +213,59 @@ class MultiEpochTest(unittest.TestCase):
         self.assertEqual(second.trained, [])
         self.assertEqual(second.validated, [1])
 
+    def test_validation_progress_only_after_successful_sync_on_rank_zero(self):
+        lines = []
+
+        class T(Trainer):
+            def _maybe_val_sync(self, batch_index):
+                if batch_index == 150:
+                    raise RuntimeError("sync failed")
+                self.synced.append(batch_index)
+
+        install(T, self.C, log=lines.append)
+        trainer = T(self.root, num_epochs=1)
+        trainer.synced = []
+        trainer.rank = 0
+        for i in (0, 1, 49, 50, 100):
+            trainer._maybe_val_sync(i)
+        with self.assertRaisesRegex(RuntimeError, "sync failed"):
+            trainer._maybe_val_sync(150)
+        trainer.rank = 1
+        trainer._maybe_val_sync(200)
+        self.assertEqual(trainer.synced, [0, 1, 49, 50, 100, 200])
+        self.assertEqual(lines, ["BEVERIN_VALIDATION_BATCHES=50", "BEVERIN_VALIDATION_BATCHES=100"])
+
     def test_resume_with_validation_done_does_not_revalidate(self):
         self.trainer(num_epochs=2).run()
         again = self.trainer(num_epochs=2)
         again.run()
         self.assertEqual(again.validated, [])
+
+    def test_incomplete_validation_file_does_not_suppress_retry(self):
+        self.trainer(num_epochs=1).run()
+        path = self.root / "epochs/epoch-0/val_metrics.json"
+        invalid = (
+            "{", "{}", '{"loss_epoch": NaN}', '{"loss_epoch": true}',
+            '{"loss_epoch": 1, "eal_epoch": null}',
+        )
+        for bad in invalid:
+            with self.subTest(contents=bad):
+                path.write_text(bad)
+                retry = self.trainer(num_epochs=1)
+                retry.run()
+                self.assertEqual(retry.validated, [0])
+                self.assertEqual(retry.trained, [])
+                self.assertEqual(json.loads(path.read_text())["loss_epoch"], 1.0)
+
+    def test_nonfinite_validation_is_never_archived(self):
+        class InvalidTrainer(Trainer):
+            def val_epoch(self, epoch):
+                return {"loss_epoch": 0.5, "eal_epoch": float("nan")}
+
+        install(InvalidTrainer, self.C, log=lambda line: None)
+        with self.assertRaisesRegex(ValueError, "finite loss and metrics"):
+            InvalidTrainer(self.root, num_epochs=1).run()
+        self.assertFalse((self.root / "epochs/epoch-0/val_metrics.json").exists())
 
     def test_archive_refuses_a_mid_epoch_save(self):
         ring_save(self.root, 1, 3, 8, "w")
