@@ -8,6 +8,14 @@ from epoch_order import SCHEDULE_SHA256, learning_rate, pinned_schedule
 from pilot_gate import file_hash
 from single_epoch import atomic_json, valid_metrics
 
+CHECKPOINT_FILES = (
+    "config.json",
+    "training_state.json",
+    "model.safetensors",
+    "optimizer_state_dict.pt",
+    "scheduler_state_dict.pt",
+)
+
 METRICS = {
     "loss_epoch",
     "tv_loss_epoch",
@@ -126,3 +134,63 @@ def completion(root, plan):
         "epochs": records,
         "validation": read(folder / "val_metrics.json"),
     }
+
+
+def final_snapshot(root, plan):
+    """Stream all five file hashes on the allocated batch node before a validation retry."""
+    live = root / "0"
+    marker = check_state(live, plan["total_updates"], plan)
+    if not all((live / n).stat().st_size == marker["files"][n] > 0 for n in CHECKPOINT_FILES):
+        raise ValueError("incomplete final checkpoint")
+    return {
+        "checkpoint": str(live),
+        "finite": True,
+        "verified_finite_marker": marker,
+        "sha256": {n: file_hash(live / n) for n in CHECKPOINT_FILES},
+    }
+
+
+def start_final_validation(root, deployment, plan):
+    last = len(plan["epochs"]) - 1
+    if (root / "epochs" / f"epoch-{last}" / "validation.json").exists():
+        raise ValueError("the last epoch already has a validation record")
+    atomic_json(deployment / "before-validation.json", final_snapshot(root, plan))
+
+
+def finish_final_validation(root, deployment, plan, initial, content):
+    """Only a new held-out pass of the last saved model can finish with zero updates."""
+    before = read(deployment / "before-validation.json")
+    scan = read(deployment / "finiteness-scan.json")
+    current = final_snapshot(root, plan)
+    if (
+        scan.get("scan_job_id") != deployment.name
+        or before != current
+        or any(scan.get(k) != v for k, v in current.items())
+    ):
+        raise ValueError("validation changed the model or lacks its independent scan")
+    if any(deployment.glob("consumed-rank*-pid*.jsonl")):
+        raise ValueError("unexpected training receipts during final validation")
+    result = completion(root, plan)
+    if result["epochs"][-1]["job_id"] != deployment.name:
+        raise ValueError("the final validation belongs to a different allocation")
+
+    def events(label):
+        return [json.loads(s[len(label) :]) for s in content.splitlines() if s.startswith(label)]
+
+    count = len(plan["epochs"])
+    if (
+        events("BEVERIN_MULTI_EPOCH_RESUME ")
+        != [
+            {
+                "epoch": count,
+                "skip_local_steps": 0,
+                "global_step": plan["total_updates"],
+                "saved": initial,
+            }
+        ]
+        or events("BEVERIN_PENDING_VALIDATION ") != [{"epoch": count - 1}]
+        or events("BEVERIN_EPOCH_VALIDATION ")
+        != [{"epoch": count - 1, "metrics": result["validation"]}]
+    ):
+        raise ValueError("missing or repeated final validation or incorrect resume")
+    return result

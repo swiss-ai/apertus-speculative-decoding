@@ -5,8 +5,6 @@ import json
 import math
 from pathlib import Path
 
-import numpy as np
-
 SCHEDULE = (
     Path(__file__).resolve().parents[4]
     / "experiments/train-70b/dspark-thinking-on-10ep-20261219/schedule.json"
@@ -23,6 +21,8 @@ def pinned_schedule():
 
 def pack_ids(schedule, world, count):
     """Rows are chronological. Resume always indexes them with the original global step."""
+    import numpy as np
+
     steps = schedule["updates_per_epoch"]
     epochs = schedule["epochs"]
     if (

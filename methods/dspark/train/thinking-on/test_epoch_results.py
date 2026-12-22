@@ -8,6 +8,7 @@ from epoch_order import learning_rate, pinned_schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
 
+from audit_train import audit  # noqa: E402
 from epoch_results import (  # noqa: E402
     METRICS,
     checked_validation,
@@ -91,3 +92,101 @@ def test_validation_is_unique_finite_and_matches_checkpoint(tmp_path, monkeypatc
     output.write_text(json.dumps(dict.fromkeys(METRICS, 0.9)))
     with pytest.raises(ValueError, match="stale"):
         checked_validation(folder, 0, pinned_schedule(), check_weights=False)
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        None,
+        "missing",
+        "wrong_epoch",
+        "old_job",
+        "duplicate",
+        "stale",
+        "weights",
+        "optimizer",
+        "no_scan",
+        "old_scan",
+        "unidentified_scan",
+        "advanced",
+        "receipt",
+        "prior_epoch",
+        "wrong_hash",
+        "failed",
+    ],
+)
+def test_final_validation_only(tmp_path, monkeypatch, issue):
+    monkeypatch.setenv("DSPARK_TEN_EPOCH", "1")
+    monkeypatch.setenv("SLURM_JOB_ID", "101")
+    run = tmp_path / "runs/ten"
+    job = run / "deployments/102"
+    job.mkdir(parents=True)
+    (run / "logs").mkdir()
+    root = run / "checkpoints"
+    for epoch in range(9):
+        record_validation(save_epoch(root, epoch), epoch)
+    last = save_epoch(root, 9)
+    live = root / "0"
+    marker_path = live / "verified-finite.json"
+    marker = json.loads(marker_path.read_text())
+    for name in ("optimizer_state_dict.pt", "scheduler_state_dict.pt"):
+        (live / name).write_bytes(b"saved")
+        marker["files"][name] = 5
+    marker_path.write_text(json.dumps(marker))
+    val = last / "val_metrics.json"
+    metrics = json.loads(val.read_text())
+    val.unlink()
+    if issue != "old_job":
+        monkeypatch.setenv("SLURM_JOB_ID", "102")
+    assert audit(tmp_path, "ten", "102", "start") == 0
+    val.write_text(json.dumps(metrics))
+    if issue != "missing":
+        record_validation(last, 9)
+    scan = json.loads((job / "before-validation.json").read_text())
+    if issue != "unidentified_scan":
+        scan["scan_job_id"] = "101" if issue == "old_scan" else job.name
+    if issue == "wrong_hash":
+        scan["sha256"]["model.safetensors"] = "a" * 64
+    if issue != "no_scan":
+        (job / "finiteness-scan.json").write_text(json.dumps(scan))
+    saved = json.loads((live / "training_state.json").read_text())
+    resumed = {
+        "saved": saved,
+        "epoch": 9 if issue == "wrong_epoch" else 10,
+        "skip_local_steps": 0,
+        "global_step": 112570,
+    }
+    event = "BEVERIN_EPOCH_VALIDATION " + json.dumps({"epoch": 9, "metrics": metrics})
+    lines = [
+        "BEVERIN_MULTI_EPOCH_RESUME " + json.dumps(resumed),
+        'BEVERIN_PENDING_VALIDATION {"epoch": 9}',
+        event,
+    ]
+    if issue == "duplicate":
+        lines.append(event)
+    if issue == "advanced":
+        advanced = {**saved, "global_step": 112571, "epoch": 10, "local_step": 1}
+        (live / "training_state.json").write_text(json.dumps(advanced))
+        marker_path.write_text(json.dumps({**marker, **advanced}))
+        lines.append("Checkpoint saved to checkpoints/0")
+    if issue == "weights":
+        (live / "model.safetensors").write_text("alter-9")
+    if issue == "optimizer":
+        (live / "optimizer_state_dict.pt").write_bytes(b"other")
+    if issue == "receipt":
+        (job / "consumed-rank001-pid333.jsonl").write_text("{}")
+    if issue == "prior_epoch":
+        (root / "epochs/epoch-4/val_metrics.json").unlink()
+    if issue == "stale":
+        val.write_text(json.dumps({**metrics, "loss_epoch": 0.123}))
+    (run / "logs/train-102-node0.log").write_text("\n".join(lines))
+    rc = audit(tmp_path, "ten", "102", "finish", return_code=int(issue == "failed"))
+    assert rc == int(issue is not None)
+    report = json.loads((job / "job-audit.json").read_text())
+    if issue == "advanced":
+        assert any("unexpected activity" in err for err in report["errors"])
+    assert report["validation_only"] is (issue is None)
+    assert (job / "ten-epoch-complete.json").is_file() is (issue is None)
+    if issue is None:
+        with pytest.raises(ValueError, match="already"):
+            audit(tmp_path, "ten", "102", "start")

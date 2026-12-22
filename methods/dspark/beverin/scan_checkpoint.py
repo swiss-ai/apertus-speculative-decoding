@@ -36,6 +36,8 @@ def main():
         "finite": bool(finite),
         "seconds": round(time.time() - started, 3),
     }
+    if os.environ.get("DSPARK_TEN_EPOCH") == "1":
+        report["scan_job_id"] = os.environ["SLURM_JOB_ID"]
     if args.hash:
         report["sha256"] = {
             name: sha256(args.checkpoint / name)

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -28,7 +29,17 @@ def audit(work, run_id, job_id, phase, return_code=0, completion_skip=False):
     run = work / "runs" / run_id
     deployment = run / "deployments" / job_id
     checkpoint, state = latest_state(run)
+    plan = None
+    if os.environ.get("DSPARK_TEN_EPOCH") == "1":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train/thinking-on"))
+        from epoch_results import finish_final_validation, pinned_schedule, start_final_validation
+
+        plan = pinned_schedule()
     if phase == "start":
+        if plan and state.get("global_step", 0) > plan["total_updates"]:
+            raise ValueError("checkpoint exceeds the full training horizon")
+        if plan and state.get("global_step") == plan["total_updates"]:
+            start_final_validation(run / "checkpoints", deployment, plan)
         (deployment / "initial-training-state.json").write_text(json.dumps(state))
         return 0
     initial = json.loads((deployment / "initial-training-state.json").read_text())
@@ -43,9 +54,23 @@ def audit(work, run_id, job_id, phase, return_code=0, completion_skip=False):
         completed = read_completion(run / "checkpoints", int(os.environ["BEVERIN_EXPECTED_EPOCH_STEPS"]))
     validation_only = bool(completed and initial.get("local_step") == 0
                            and start_step == end_step and "BEVERIN_VALIDATION_ONLY" in content)
+    errors = []
+    if plan and end_step > plan["total_updates"]:
+        errors.append("checkpoint exceeds the full training horizon")
+    if plan and start_step == plan["total_updates"] and not return_code and not completion_skip:
+        try:
+            if (state != initial or len(report["attempts"]) != 1
+                    or report["attempts"][0]["checkpoint_saved"] or report["attempts"][0]["steps"]):
+                raise ValueError("unexpected activity during validation-only recovery")
+            result = finish_final_validation(
+                run / "checkpoints", deployment, plan, initial, content
+            )
+            (deployment / "ten-epoch-complete.json").write_text(json.dumps(result, indent=2))
+            validation_only = True
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            errors.append("final validation evidence failed: " + str(exc))
     authenticated_skip = bool(completion_skip and completed)
     allow_unchanged = validation_only or authenticated_skip
-    errors = []
     if return_code:
         errors.append("srun return code {}".format(return_code))
     if completion_skip and not authenticated_skip:
