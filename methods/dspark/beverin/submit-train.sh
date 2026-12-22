@@ -65,7 +65,8 @@ pass_env() {
            BEVERIN_CAPTURE_BAD_BATCH BEVERIN_ALPS BEVERIN_CHECKPOINT_RING BEVERIN_ROLLBACK \
            BEVERIN_FAULT_INJECT BEVERIN_FAULT_STEP BEVERIN_FAULT_CORRUPT_WRITE \
            BEVERIN_MILESTONE_INTERVAL BEVERIN_RING_KEEP BEVERIN_DISABLE_INTERRUPT_SAVE \
-           DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO; do
+           DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO \
+           DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD; do
     if [ -n "${!v+x}" ]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
   done
 }
@@ -92,6 +93,10 @@ JOB_T0=\$(date +%s)
 echo "START \$(date -u -Iseconds) job=\${SLURM_JOB_ID} nodes=\${SLURM_JOB_NODELIST} edf=${EDF}"
 cat "\${REPO_ROOT}/REVISION" 2> /dev/null || true
 export WORK=${WORK}
+if [[ "\${DSPARK_TEN_PILOT:-0}" == 1 ]]; then
+  [[ "\${SLURM_JOB_NUM_NODES}" == 16 && ! -e "\${WORK}/runs/\${RUN_ID}" ]]
+  python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" source
+fi
 # Scratch cleanup deletes files that look idle. Python imports only stat the
 # .py sources (the cached .pyc is read instead), so the code trees never look
 # used: 275 files went on 2026-11-08 and 79 on 2026-11-19 from the speculators
@@ -152,8 +157,12 @@ fi
 export DSPARK_STOP_AT=\$(( JOB_T0 + ${LIMIT_S} - ${STOP_MARGIN:-2400} ))
 export HEAD_NODE=\$(scontrol show hostnames "\${SLURM_JOB_NODELIST}" | head -1)
 rc=0
+step_options=()
+if [[ "\${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
+  step_options+=(--kill-on-bad-exit=1)
+fi
 # shellcheck disable=SC2086
-srun ${SRUN_NETWORK} --ntasks-per-node=1 --environment=${EDF} --export=ALL \\
+srun ${SRUN_NETWORK} "\${step_options[@]}" --ntasks-per-node=1 --environment=${EDF} --export=ALL \\
   bash "\${REPO_ROOT}/methods/dspark/beverin/train-node.sh" || rc=\$?
 if [ -n "\${image_hash_pid}" ]; then wait "\${image_hash_pid}"; fi
 if [ "${BEVERIN_POST_SCAN:-0}" = 1 ] && [ "\${rc}" = 0 ]; then

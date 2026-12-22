@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -52,6 +53,11 @@ def main():
     print("FINITENESS_SCAN " + json.dumps({"finite": report["finite"], "output": str(args.output)}))
     if not finite:
         raise SystemExit(1)
+    if os.environ.get("DSPARK_TEN_PILOT") == "1":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train/thinking-on"))
+        from pilot_receipts import verify_pilot
+
+        verify_pilot(args.checkpoint, args.output.parent, Path(os.environ["DSPARK_TRAIN_PACKS"]))
 
 
 if __name__ == "__main__":

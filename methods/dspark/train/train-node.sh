@@ -96,6 +96,10 @@ for server_attempt in $(seq 1 "${EXTRACT_START_ATTEMPTS:-1}"); do
 done
 [ "${server_ready}" = 1 ] || exit 1
 
+if [[ "${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
+  bash "${REPO_ROOT}/methods/dspark/train/thinking-on/admit-ten.sh"
+fi
+
 if [ -n "${CHECK_ROWS:-}" ]; then
   python3 "${REPO_ROOT}/methods/dspark/train/check_hidden_states.py" \
     --endpoint "http://localhost:${PORT}/v1" --target "${TARGET_MODEL}" --rows "${CHECK_ROWS}" \
@@ -120,6 +124,9 @@ if [ "${ready}" -lt "${NODES}" ]; then
   exit 1
 fi
 stamp "all ${NODES} extraction servers up"
+if [[ "${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
+  test -s "${BEVERIN_DEPLOYMENT}/runtime-admission.json"
+fi
 
 # Stall monitor (every node): a rank stuck outside NCCL left the others in a
 # collective until the 60-min timeout, 1,300-2,200 steps into each of the first

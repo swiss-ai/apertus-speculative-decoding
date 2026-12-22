@@ -1,0 +1,134 @@
+"""Render the real launcher against an isolated filesystem and a fake scheduler."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+SCRIPTS = Path("methods/dspark/train/thinking-on")
+BEVERIN = Path("methods/dspark/beverin")
+PLAN = Path("experiments/train-70b/dspark-thinking-on-10ep-20261219")
+
+
+def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
+    rev = "a" * 40
+    scratch = tmp_path / "scratch"
+    code = scratch / "src" / rev
+    user = "faruk_zahiragic"
+    store = tmp_path / "store"
+    campaign = store / "speculative-decoding/dspark-opb-70b-thinking-on-dec04"
+    study = campaign / "ten-epoch-dec22"
+    sub = study / "submission"
+    target = store / "hf_models/models/swiss-ai/Apertus-v1.5-70B/config.json"
+    data = campaign / "matched/on-only"
+    spec = "trainer-7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00"
+    tools = tmp_path / "tools"
+    for d in (
+        code / SCRIPTS,
+        code / BEVERIN,
+        code / PLAN,
+        tools,
+        target.parent,
+        campaign / "control",
+        data,
+        study,
+        scratch / spec / ".git",
+        scratch / "trainer-deps",
+    ):
+        d.mkdir(parents=True)
+    for fn in ("submit-train.sh", "alps_image.sh", "env-vllm-alps.toml"):
+        shutil.copy2(ROOT / BEVERIN / fn, code / BEVERIN / fn)
+    shutil.copytree(ROOT / SCRIPTS / "scheduler-bin", code / SCRIPTS / "scheduler-bin")
+    shutil.copyfile(ROOT / PLAN / "schedule.json", code / PLAN / "schedule.json")
+    (code / "REVISION").write_text(rev)
+    (code / "BRANCH").write_text("experiment/70b-thinking-ten-epoch-dec19")
+    for p in (
+        code / "PAYLOAD.sha256",
+        target,
+        campaign / "control/beverin.lock",
+        data / "dataset-manifest.json",
+        data.parent / "comparison.json",
+    ):
+        p.write_text("test")
+    (code / SCRIPTS / "ten_preflight.py").write_text(
+        "import os,sys\nsys.exit(int(os.getenv('REJECT',0)))\n"
+    )
+    for tool, command in {
+        "hostname": "echo beverin-test",
+        "squeue": 'echo "$QUEUE"',
+        "sacct": 'echo "$HISTORY"',
+        "sbatch": 'echo "$*" >> "$CALLS"; echo 1234',
+    }.items():
+        script = tools / tool
+        script.write_text("#!/bin/bash\n" + command + "\n")
+        script.chmod(0o700)
+    launcher = code / SCRIPTS / "launch-ten.sh"
+    launcher.write_text(
+        (ROOT / SCRIPTS / launcher.name)
+        .read_text()
+        .replace("/iopsstor/scratch/cscs/$USER/apertus-70b-thinking-dec04", str(scratch))
+        .replace("/capstor/store/cscs/swissai/infra01", str(store))
+        .replace("/usr/bin/sbatch", str(tools / "sbatch"))
+    )
+    calls = tmp_path / "calls"
+    run_id = "opb70b-on-10ep-dec22"
+    env = {
+        "USER": user,
+        "PATH": f"{tools}:/usr/bin:/bin",
+        "CALLS": str(calls),
+        "MAX_STEPS": "3",
+        "EPOCHS": "1",
+        "ARM": "mixed",
+        "CHECK_ROWS": "bad",
+        "CHAIN": "7",
+        "BEVERIN_FAULT_INJECT": "1",
+        "BEVERIN_SINGLE_EPOCH": "1",
+        "BEVERIN_VALIDATION_SCAN": "bad",
+        "BEVERIN_STABLE_STEP": "500",
+        "SBATCH_EXTRA": "--hold",
+    }
+
+    def attempt(mode="start", **extra):
+        result = subprocess.run(
+            ["/bin/bash", str(launcher), mode], env={**env, **extra}, capture_output=True, text=True
+        )
+        return result.returncode
+
+    assert attempt("check") == 0
+    assert attempt("resume") != 0
+    assert attempt(QUEUE=f"dspark-70b-{run_id}") != 0
+    assert attempt(HISTORY=f"123|dspark-70b-{run_id}") != 0
+    assert attempt(REJECT="1") != 0
+    run = study / "training/runs" / run_id
+    run.mkdir(parents=True)
+    assert attempt() != 0
+    run.rmdir()
+    assert not calls.exists()
+    assert attempt() == 0
+    assert attempt() != 0
+    assert len(calls.read_text().splitlines()) == 1
+    args = json.loads((sub / "sbatch-argv.json").read_text())["argv"]
+    assert args[2:-1] == ["--parsable", "--no-requeue"]
+    assert json.loads((sub / "sbatch-result.json").read_text())["stdout"] == "1234\n"
+    script = Path(args[-1])
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    batch = script.read_text()
+    for expected in (
+        "#SBATCH --time=06:00:00",
+        "#SBATCH --nodes=16",
+        "export EPOCHS=10\n",
+        "export LR=3e-4",
+        "export DSPARK_TEN_EPOCH=1",
+        "export BEVERIN_SEGMENT_STEPS=640",
+        "export BEVERIN_CHECKPOINT_RING=1",
+        "export BEVERIN_SINGLE_EPOCH=0",
+        f"export DATA={data}",
+        f"export RUN_ID={run_id}",
+        "21600 - 2400",
+        "export DSPARK_TEN_PILOT=1",
+        "scan_checkpoint.py",
+    ):
+        assert expected in batch
+    for key in ("CHECK_ROWS", "MAX_STEPS", "BEVERIN_FAULT_INJECT", "BEVERIN_VALIDATION_SCAN"):
+        assert f"export {key}=" not in batch

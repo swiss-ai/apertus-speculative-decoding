@@ -69,6 +69,7 @@ def exercise(out):
     out.mkdir(parents=True, exist_ok=False)
     # The tiny model emits only loss. The production admission requires all DSpark metrics.
     os.environ.pop("DSPARK_TEN_EPOCH", None)
+    os.environ.pop("DSPARK_TEN_PILOT", None)
     torch.manual_seed(42)
     folder = out / "data"
     cache = out / "tokens.uint32"

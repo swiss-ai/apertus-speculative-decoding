@@ -40,6 +40,8 @@ def install(Trainer, schedule=None):
         def setup_optimizer(self):
             original_setup(self)
             check_optimizer(self, schedule)
+            if os.environ.get("DSPARK_TEN_PILOT") == "1" and self.global_step >= 640:
+                raise ValueError("this allocation already reached its checkpoint limit")
 
         Trainer.setup_optimizer = setup_optimizer
 

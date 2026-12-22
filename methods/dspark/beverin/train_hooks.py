@@ -44,6 +44,9 @@ def install():
         original_deadline = Trainer._deadline_reached
 
         def deadline(self):
+            if os.environ.get("DSPARK_TEN_EPOCH") == "1":
+                # A rollback inside the same allocation must not extend the pilot.
+                return self.global_step >= segment_steps or original_deadline(self)
             if not hasattr(self, "_beverin_stop_step"):
                 # First call follows the first completed step.
                 self._beverin_stop_step = self.global_step - 1 + segment_steps
