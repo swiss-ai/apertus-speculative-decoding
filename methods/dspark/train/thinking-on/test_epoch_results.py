@@ -16,6 +16,22 @@ from epoch_results import (  # noqa: E402
 )
 
 
+def test_reads_actual_thinking_on_validation(tmp_path, monkeypatch):
+    raw = (
+        Path(__file__).resolve().parents[4]
+        / "results/70b/dspark/thinking-data-20261204/recovery/816014/val_metrics.json"
+    ).read_bytes()
+    assert set(json.loads(raw)) == METRICS
+    folder = save_epoch(tmp_path, 0)
+    (folder / "val_metrics.json").write_bytes(raw)
+    monkeypatch.setenv("SLURM_JOB_ID", "816014")
+    record_validation(folder, 0)
+    item = checked_validation(folder, 0, pinned_schedule(), check_weights=True)
+    assert item["sha256"]["val_metrics.json"] == (
+        "22296b31010d823ad131ff26ca62ff7b463eab5d3f61a45a5e9df28c2e8ab046"
+    )
+
+
 def save_epoch(root, index):
     folder = root / "epochs" / f"epoch-{index}"
     folder.mkdir(parents=True)

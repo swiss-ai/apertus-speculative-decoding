@@ -19,7 +19,7 @@ METRICS = {
     "confidence_loss_epoch",
     "confidence_abs_error_epoch",
     "confidence_pred_mean_epoch",
-    "confidence_target_mean_epoch",
+    "confidence_cumprod_bias_epoch",
     *(f"position_{i}_acc_epoch" for i in range(8)),
 }
 
