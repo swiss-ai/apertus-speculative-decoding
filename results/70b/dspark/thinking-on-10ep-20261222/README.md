@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First continuation submitted
+
+Beverin [accepted job 819925](819925/accepted.txt) at 06:50:10 UTC on December 23, 2026. Slurm showed a priority wait at collection time. Its displayed start and end times are estimates. The [request](819925/sbatch-argv.json) covers one 24-hour allocation of 16 nodes and 64 GPUs, up to 1,536 allocated GPU-hours. Slurm requeue is disabled.
+
+The [accepted script](819925/launch.sbatch) uses the same run directory, thinking-on data, model, training configuration and ten-epoch schedule. It targets updates **641–6,824** with a 40-minute shutdown margin. The [submission check](819925/resume.json) verified the [predecessor scan digest](818837/finish/finiteness-scan.json), marker, file sizes, small file hashes and both learning rates. The batch node must hash all five checkpoint files before extraction starts. Check the resume log and all 32 update 641 records after startup.
+
+The [source revision](https://github.com/swiss-ai/apertus-speculative-decoding/tree/35fa7fe83ae73b64f2b143756a79a166e79f34d0/methods/dspark/train/thinking-on), [trainer identity](819925/source.json), [input hashes](819925/inputs.sha256) and [submission manifest](819925/manifest.sha256) reproduce this allocation. Its [submission receipt](819925/sbatch-result.json) is stored separately from the pilot under `after-818837` on Beverin.
+
 ## First segment completed
 
 [Beverin job 818837](818837/finish/accounting.psv) ran from December 22 at 22:55:39 to December 23 at 01:58:34 UTC, using 195.11 allocated GPU-hours. It [saved step 640](818837/finish/final-training-state.json) of 112,570 and exited successfully at the requested stop. That covers 5.69% of epoch one and 0.57% of the ten-epoch run. The first held-out evaluation follows step 11,257.
