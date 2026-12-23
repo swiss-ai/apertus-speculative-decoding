@@ -149,3 +149,21 @@ def test_paired_accuracy_keeps_scenario_groups_and_official_weights(smoke):
     data[inf.NAMES[-1]].pop()
     with pytest.raises(ValueError):
         inf.accuracy(data)
+
+
+def test_export_excludes_decoded_and_unrecognized_data(smoke, monkeypatch, tmp_path):
+    import tarfile
+
+    archive = importlib.import_module("archive_job")
+    monkeypatch.setenv("SLURM_JOB_ID", "10")
+    job = tmp_path / "pilot01"
+    job.mkdir()
+    (job / "decoded-raw.jsonl").write_text("private")
+    (job / "requests.jsonl").write_text('{"id":"simple_java_1","calls":1}\n')
+    archive.export(job)
+    with tarfile.open(tmp_path / "pilot01.tar.gz") as f:
+        assert set(f.getnames()) == {"pilot01/requests.jsonl", "pilot01/SHA256SUMS"}
+    with pytest.raises(ValueError):
+        archive.check({"output": "private"})
+    with pytest.raises(ValueError):
+        archive.check({"error": "HTTP error with sensitive details"})

@@ -34,3 +34,4 @@ if [[ "$stage" == smoke ]]; then
     exit "$status"
 fi
 run_container current "$out/current" "$here/campaign.py" "$stage" "$1"
+python3 "$here/archive_job.py" "$out"
