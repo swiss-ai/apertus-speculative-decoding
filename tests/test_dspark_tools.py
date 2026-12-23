@@ -186,3 +186,27 @@ def test_schema_order_participates_in_corpus_hash(smoke, tmp_path):
     ev.dump(tmp_path / "tools.json", fields)
     assert list(json.loads((tmp_path / "tools.json").read_text())) == list(fields)
     assert ev.digest(fields) != ev.digest(dict(reversed(fields.items())))
+
+
+def test_private_parser_diagnostics_and_errors(smoke, tmp_path):
+    timing = importlib.import_module("timing")
+    log = tmp_path / "server.log"
+    message = "Error extracting tool calls from Apertus response"
+    log.write_text(message * 3 + "Error in Apertus streaming tool call extraction")
+    assert timing.parser_exceptions(log, len(message)) == {"nonstream": 2, "stream": 1}
+    assert (
+        timing.error_code("stream completed without usage; token throughput unavailable")
+        == "MissingUsage"
+    )
+    assert timing.error_code("ReadTimeout: private") == "ReadTimeout"
+    evaluation = importlib.import_module("evaluation")
+    assert (
+        evaluation.failure_type({"error": {"error_type": "multi_turn:force_terminated"}})
+        == "multi_turn:force_terminated"
+    )
+    diag = importlib.import_module("smoke_diagnostics")
+    calls = [{"function": {"name": "get_temperature", "arguments": '{"city":"Bern"}'}}]
+    assert diag.expected("auto", calls)
+    assert not diag.expected("empty", calls)
+    assert diag.continued("It is 17 degrees")
+    assert not diag.continued("-17 degrees")

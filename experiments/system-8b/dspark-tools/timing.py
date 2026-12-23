@@ -99,6 +99,25 @@ def counters_ok(spec, k):
     )
 
 
+def parser_exceptions(log, offset):
+    with log.open("rb") as stream:
+        stream.seek(offset)
+        data = stream.read()
+    return dict(
+        nonstream=data.count(b"Error extracting tool calls from Apertus response"),
+        stream=data.count(b"Error in Apertus streaming tool call extraction"),
+    )
+
+
+def error_code(message):
+    if not message:
+        return None
+    if message.startswith("stream completed without usage"):
+        return "MissingUsage"
+    label = message.partition(":")[0]
+    return label if label.isidentifier() else "RequestError"
+
+
 async def measure(client, out, k, load, run):
     """Bracket only the measured work with drained metric snapshots."""
     check = CounterCheck(client.model)
@@ -115,12 +134,14 @@ async def measure(client, out, k, load, run):
     lags = []
     watchdog = asyncio.create_task(monitor_loop_lag(stop, lags))
     sampler.start()
-    cpu = time.process_time()
+    log = out.parent / "server.log"
+    offset = log.stat().st_size
+    cpu = time.thread_time()
     start = time.monotonic()
     try:
         results = await run()
         seconds = time.monotonic() - start
-        cpu_seconds = time.process_time() - cpu
+        cpu_seconds = time.thread_time() - cpu
     finally:
         stop.set()
         await watchdog
@@ -135,7 +156,8 @@ async def measure(client, out, k, load, run):
     metrics = dict(
         seconds=seconds,
         concurrency=load,
-        cpu_seconds=cpu_seconds,
+        client_thread_cpu_seconds=cpu_seconds,
+        parser_exceptions=parser_exceptions(log, offset),
         loop_lag_ms=distribution(lags),
         counters=spec,
         load=signals,
@@ -177,7 +199,7 @@ async def timing(client, out, k, load, tasks, order):
                 category=r.workload,
                 success=r.success,
                 status=r.status_code,
-                error=r.error.split(":")[0] if r.error else None,
+                error=error_code(r.error),
                 finish=r.finish_reason,
                 prompt_tokens=r.prompt_tokens,
                 completion_tokens=r.completion_tokens,

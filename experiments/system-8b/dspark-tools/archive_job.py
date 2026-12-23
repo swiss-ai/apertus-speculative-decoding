@@ -20,6 +20,7 @@ FILES = {
     "parsers.json",
     "smoke.json",
     "checks.json",
+    "diagnostics.json",
     "launch.json",
     "ready.json",
     "teardown.json",

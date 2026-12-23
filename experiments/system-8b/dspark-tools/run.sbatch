@@ -31,7 +31,14 @@ if [[ "$stage" == smoke ]]; then
     status=0
     run_container current "$out/current" "$here/smoke.py" || status=1
     run_container reference "$out/reference" "$here/smoke.py" || status=1
+    python3 "$here/smoke_diagnostics.py" "$out"
+    python3 "$here/archive_job.py" "$out"
     exit "$status"
+fi
+# The initial smoke receipt predates the export hook.
+if [[ "$stage" == screen && ! -e "$root/$2.tar.gz" ]]; then
+    python3 "$here/smoke_diagnostics.py" "$root/$2"
+    python3 "$here/archive_job.py" "$root/$2"
 fi
 run_container current "$out/current" "$here/campaign.py" "$stage" "$1"
 python3 "$here/archive_job.py" "$out"

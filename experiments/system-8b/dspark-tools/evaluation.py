@@ -219,6 +219,13 @@ def trace(out):
     httpx.Client.send = timed_send
 
 
+def failure_type(failure):
+    nested = failure.get("error")
+    if isinstance(nested, dict):
+        return nested.get("error_type", failure.get("error_type"))
+    return failure.get("error_type")
+
+
 def summarize(out, registry, categories, limit):
     from bfcl_eval.utils import load_dataset_entry
 
@@ -247,7 +254,7 @@ def summarize(out, registry, categories, limit):
             key = entry["id"]
             failure = bad.get(key, {})
             row = dict(
-                id=key, category=cat, correct=key not in bad, error_type=failure.get("error_type")
+                id=key, category=cat, correct=key not in bad, error_type=failure_type(failure)
             )
             if cat in AST:
                 wanted = Counter(
