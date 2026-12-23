@@ -135,7 +135,15 @@ def run_lane(root, out, stage, block, runtime, evaluate, inputs):
                                 k,
                                 load,
                                 lambda: asyncio.to_thread(
-                                    evaluate, "official", cell, "--load", str(load), "--url", url
+                                    evaluate,
+                                    "official",
+                                    cell,
+                                    "--load",
+                                    str(load),
+                                    "--url",
+                                    url,
+                                    "--lane",
+                                    str(block),
                                 ),
                             )
 
@@ -167,6 +175,21 @@ def run_lane(root, out, stage, block, runtime, evaluate, inputs):
     write_json(lane / "complete.json", dict(seconds=time.monotonic() - started))
 
 
+def merge_lanes(evaluate, out, lanes):
+    def aggregate(key):
+        arm, k, load = key
+        parts = [lane / f"b{i}-{arm}-k{k}/c{load}" for i, lane in enumerate(lanes, 1)]
+        for part in parts:
+            read(part / "complete.json")
+        cell = out / f"merged/{arm}-k{k}/c{load}"
+        cell.mkdir(parents=True)
+        evaluate("merge", cell, "--parts", *parts)
+        write_json(cell / "complete.json", dict(partitions=list(map(str, parts))))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(aggregate, [(a, k, c) for a, k in BASE for c in (1, 32)]))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=("screen", "confirm", "official"))
@@ -176,7 +199,7 @@ def main():
     parser.add_argument("variant", choices=["current"])
     args = parser.parse_args()
     blocks = list(map(int, args.blocks.split(",")))
-    if not all(1 <= i <= dict(screen=2, confirm=8, official=1)[args.stage] for i in blocks) or len(
+    if not all(1 <= i <= dict(screen=2, confirm=8, official=4)[args.stage] for i in blocks) or len(
         {b % 4 for b in blocks}
     ) != len(blocks):
         raise ValueError("invalid or overlapping lanes")
@@ -195,6 +218,8 @@ def main():
             ]
             for f in futures:
                 f.result()
+        if args.stage == "official" and sorted(blocks) == [1, 2, 3, 4]:
+            merge_lanes(evaluate, out, [out / f"block-{b}" for b in sorted(blocks)])
     write_json(out / "complete.json", dict(blocks=blocks, stage=args.stage))
 
 

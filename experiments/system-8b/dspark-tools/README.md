@@ -64,3 +64,40 @@ Official v3 averages the three group columns of that driver. Relevance and
 irrelevance are evaluated and reported separately from the groups in this version.
 The timing client uses the package's function schema conversion, language hints
 and single-entry AST checker. Ground truths align by position as in the runner.
+
+## Execution
+
+Use one clean sparse checkout per pinned Git revision with `src`, this
+directory and its sibling `dspark-paired`. From the checkout root, set
+`root` to the private campaign path on project storage and use
+
+```bash
+here=experiments/system-8b/dspark-tools
+"$here/submit.sh" "$root" smoke01 smoke debug 25
+"$here/submit.sh" "$root" pilot01 screen debug 75 1,2 smoke01
+python3 "$here/select_lengths.py" "$root/pilot01/selection.json" "$root"/pilot01/current/block-{1,2}
+"$here/submit.sh" "$root" eval01 official "$partition" "$eval_minutes" 1,2,3,4 pilot01
+"$here/submit.sh" "$root" confirm01 confirm "$partition" "$block_minutes" 1,2,3,4 pilot01
+"$here/submit.sh" "$root" confirm02 confirm "$partition" "$block_minutes" 5,6,7,8 pilot01
+```
+
+Inspect the queue, job output, server logs, probes, counters and completion
+receipts before advancing. Choose partitions and durations based on current
+availability, actual startup and pilot durations. The projection scales
+measured time separately from fixed deployment costs. It allows 1–2× for
+longer generations and 4–12 HTTP requests per multi-turn case. These are
+planning assumptions. Report allocated hours from Slurm including failures.
+
+Each official lane gets every fourth ID in each category at C1 and C32.
+The same GPU handles that subset for both plain launches and all four
+drafter settings. The driver's limited-run mode is used only to provide
+the ID file. Its partial score files are diagnostic. Verify each ID exactly
+once, restore original order, run the full official evaluator and aggregate
+the merged results. Preserve the settings, traces and partial records.
+Only the merged scores count. For the distinct greedy measurements, use
+a 512-token limit and shuffle all 2,501 tasks once per block. Keep request
+order and seeds fixed within each block. Two native-token captures per
+deployment and load on the first 32 prompts precede warm-up. TTFT starts
+at the first content, reasoning or structured call delta visible to the
+client. Time to a correct call uses the completion of the entire request.
+All errors and truncated calls stay in the wall-time denominator.

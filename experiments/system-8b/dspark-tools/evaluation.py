@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import random
+import shutil
 import threading
 import time
 from collections import Counter
@@ -273,6 +274,46 @@ def summarize(out, registry, categories, limit):
     dump(out / "outcomes.json", rows)
 
 
+def subset(categories, lane):
+    from bfcl_eval.utils import load_dataset_entry
+
+    return {cat: [e["id"] for e in load_dataset_entry(cat)][lane - 1 :: 4] for cat in categories}
+
+
+def merge(out, driver, parts):
+    """Restore the original ordering and score the complete union once."""
+    from bfcl_eval.eval_checker.eval_runner import main as evaluate
+    from bfcl_eval.utils import load_dataset_entry
+
+    registry = driver.register(MODEL)
+    cats = driver.V3_CATEGORIES
+    with (out / "requests.jsonl").open("xb") as target:
+        for part in parts:
+            with (part / "requests.jsonl").open("rb") as source:
+                shutil.copyfileobj(source, target)
+    for cat in cats:
+        records = {}
+        ids = [item["id"] for item in load_dataset_entry(cat)]
+        for lane, part in enumerate(parts, 1):
+            folder = part / "result" / registry
+            (path,) = folder.rglob(f"BFCL_v4_{cat}_result.json")
+            entries = path.read_text().splitlines()
+            by_id = {json.loads(line)["id"]: line for line in entries}
+            if len(entries) != len(by_id) or set(by_id) != set(ids[lane - 1 :: 4]):
+                raise ValueError(f"wrong shard for {cat}, lane {lane}")
+            records.update(by_id)
+        dest = out / "result" / registry / path.relative_to(folder)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("x") as stream:
+            for key in ids:
+                print(records[key], file=stream)
+    evaluate([registry], cats, None, None, partial_eval=False)
+    summary = driver.summarize("v3", registry, out / "score")
+    summary["inference_errors"] = driver.inference_errors(out / "result", registry)
+    dump(out / "summary.json", summary)
+    summarize(out, registry, cats, None)
+
+
 def official(args, driver):
     trace(args.out)
     argv = [
@@ -289,18 +330,37 @@ def official(args, driver):
         "--llm-args",
         json.dumps({"temperature": 0.001, "extra_body": OFF}),
     ]
+    if args.lane:
+        if args.limit:
+            raise ValueError("shard and smoke limit cannot be combined")
+
+        # The driver's --limit path selects entries by ID. Change only the ID
+        # list, then discard partial scores and re-evaluate the union.
+        def select_shard(categories, n, workdir):
+            dump(workdir / "test_case_ids_to_generate.json", subset(categories, args.lane))
+
+        driver.first_entries = select_shard
+        argv += ["--limit", "1"]
     if args.limit:
         argv += ["--limit", str(args.limit)]
     dump(args.out / "settings.json", dict(argv=argv, effective_temperature=0.01))
     if driver.main(argv):
         raise RuntimeError("driver failed")
-    summarize(args.out, driver.registry_name(MODEL), driver.V3_CATEGORIES, args.limit)
+    if args.lane:
+        expected = {key for ids in subset(driver.V3_CATEGORIES, args.lane).values() for key in ids}
+        requests = (args.out / "requests.jsonl").read_text().splitlines()
+        if {r["id"] for r in map(json.loads, requests) if r["kind"] == "serve"} != expected:
+            raise ValueError("incomplete shard trace")
+    else:
+        summarize(args.out, driver.registry_name(MODEL), driver.V3_CATEGORIES, args.limit)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["official", "prepare", "score"])
+    parser.add_argument("mode", choices=["official", "prepare", "score", "merge"])
     parser.add_argument("out", type=Path)
+    parser.add_argument("--lane", type=int, choices=range(1, 5))
+    parser.add_argument("--parts", type=Path, nargs=4)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--load", type=int, choices=(1, 32))
     parser.add_argument("--limit", type=int)
@@ -312,6 +372,9 @@ def main():
         raise ValueError("unexpected BFCL package")
     import bfcl
 
+    if args.mode == "merge":
+        merge(args.out, bfcl, args.parts)
+        return
     if args.mode == "official":
         official(args, bfcl)
         return
