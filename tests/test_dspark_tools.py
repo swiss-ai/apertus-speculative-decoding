@@ -104,3 +104,48 @@ def test_partitioning_keeps_one_full_pass_per_allocation(smoke):
     assert list(map(len, parts)) == [626, 625, 625, 625]
     assert sorted(sum(parts, [])) == keys
     assert campaign.partitions(keys, 1) == parts != campaign.partitions(keys, 2)
+
+
+def test_paired_release_thresholds(smoke):
+    inference = importlib.import_module("inference")
+    with pytest.raises(ValueError):
+        inference.performance_interval([1.2] * 7)
+    above = inference.performance_interval([1.11] * 8)
+    close = inference.performance_interval([1.02] * 8)
+    assert inference.verdict(above, True, True, True) == "specialist"
+    assert inference.verdict(close, True, False, True) == "general"
+    assert inference.verdict(above, True, True, False) == "hold"
+    assert inference.verdict({**above, "lower": 1}, True, True, True) == "inconclusive"
+    assert inference.verdict({**close, "upper": 1.10}, True, True, True) == "inconclusive"
+
+
+def test_paired_accuracy_keeps_scenario_groups_and_official_weights(smoke):
+    pytest.importorskip("numpy")
+    inf = importlib.import_module("inference")
+    categories = inf.SIMPLE + inf.REST + inf.LIVE + inf.MULTI + inf.EXTRA
+    counts = (400, 100, 50, 200, 200, 200, 258, 1053, 16, 24, 200, 200, 200, 200, 240, 884, 16)
+
+    def sample(name):
+        return [
+            dict(
+                id=f"{cat}_{i}",
+                category=cat,
+                correct=cat in inf.EXTRA
+                or (
+                    cat in inf.MULTI
+                    and (i % 2 == inf.MULTI.index(cat) % 2 if name == inf.NAMES[0] else True)
+                ),
+            )
+            for cat, n in zip(categories, counts, strict=True)
+            for i in range(n)
+        ]
+
+    data = {name: sample(name) for name in inf.NAMES}
+    result = inf.accuracy(data, draws=200)
+    gap = result["comparisons"][inf.NAMES[0]][inf.NAMES[1]]
+    assert gap["lower"] == pytest.approx(-1 / 6)
+    assert gap["delta"] == pytest.approx(-1 / 6)
+    assert not gap["passes"]
+    data[inf.NAMES[-1]].pop()
+    with pytest.raises(ValueError):
+        inf.accuracy(data)
