@@ -175,7 +175,7 @@ def test_invalid_block_counts_and_duplicate_tasks_fail_closed(smoke):
         inf.pool_shards([{"id": "duplicate"}] * 2501, [{"n": 626}] + [{"n": 625}] * 3)
     report = importlib.import_module("report")
     with pytest.raises(ValueError):
-        report.analyze([], None, {})
+        report.analyze([], None, {}, None)
 
 
 def test_schema_order_participates_in_corpus_hash(smoke, tmp_path):
@@ -210,3 +210,55 @@ def test_private_parser_diagnostics_and_errors(smoke, tmp_path):
     assert not diag.expected("empty", calls)
     assert diag.continued("It is 17 degrees")
     assert not diag.continued("-17 degrees")
+
+
+def test_release_checkpoint_and_transport_accounting(smoke):
+    report = importlib.import_module("report")
+    assert (
+        report.checkpoint("think-on")
+        == "1391857cf538f831693f31853b11ef42ac8c4248f7325f3ee251377aad6c4572"
+    )
+    assert (
+        report.checkpoint("think-off")
+        == "6b11d196606b1fad792247a2bcd9fe0255ea8bed2bb5463fd88a09092a394315"
+    )
+    assert report.checkpoint("plain-restart") is None
+    rows = [dict(kind="serve", status=200, prompt_tokens=100, completion_tokens=7)] * 98
+    assert report.transport_stats(rows + [dict(kind="serve", status=500)] * 2) == (0.98, True)
+    assert report.transport_stats(rows + [dict(kind="serve", status=200)])[1] is False
+
+
+def test_selection_and_runtime_match_every_measurement(smoke, tmp_path, monkeypatch):
+    import json
+
+    report = importlib.import_module("report")
+    frozen = {
+        "selected": {"think-off": {"k": 7}},
+        "source_sha256": {"block-1/b1-x/c32/summary.json": "h"},
+    }
+    local = {**frozen, "source_sha256": {"/tmp/block-1/b1-x/c32/summary.json": "h"}}
+    monkeypatch.setattr(report, "freeze", lambda _: local)
+    pin = {name: report.checkpoint(name) for name in report.RUNTIME["heads"]}
+    folders = [tmp_path / name / "current" for name in ("official", "confirm")]
+
+    def record(folder, revision, checkpoints):
+        (folder / "runtime-verified.json").write_text(
+            json.dumps(dict(campaign_revision=revision, checkpoint_sha256=checkpoints))
+        )
+
+    for folder in folders:
+        folder.mkdir(parents=True)
+        (folder.parent / "selection.json").write_text(json.dumps(frozen))
+        record(folder, "same", pin)
+    report.verify_selection(tmp_path, folders, frozen)
+    with pytest.raises(ValueError, match="reproducible"):
+        report.verify_selection(tmp_path, folders, {**frozen, "selected": {}})
+    record(folders[1], "other", pin)
+    with pytest.raises(ValueError, match="revisions"):
+        report.verify_selection(tmp_path, folders, frozen)
+    record(folders[1], "same", {})
+    with pytest.raises(ValueError, match="checkpoint"):
+        report.verify_selection(tmp_path, folders, frozen)
+    (folders[1].parent / "selection.json").write_text("{}")
+    with pytest.raises(ValueError, match="different frozen"):
+        report.verify_selection(tmp_path, folders, frozen)

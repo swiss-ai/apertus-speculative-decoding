@@ -88,13 +88,55 @@ def accuracy(samples, seed=1134, draws=10000):
                 continue
             lower = float(np.quantile(estimates[:, i] - estimates[:, j], 0.05))
             comparisons[a][b] = dict(
-                delta=float(observed[i] - observed[j]), lower=lower, passes=lower > -0.02
+                delta=float(observed[i] - observed[j]),
+                lower=lower,
+                passes=lower > -0.02,
+                upper=float(np.quantile(estimates[:, i] - estimates[:, j], 0.95)),
             )
     return dict(
         scores=dict(zip(NAMES, observed.tolist(), strict=True)),
         comparisons=comparisons,
         draws=draws,
         seed=seed,
+    )
+
+
+def resources(stats):
+    counters = [s["counters"] for s in stats]
+    drafts = sum(c.get("drafts", 0) for c in counters)
+    accepted = sum(c.get("accepted_tokens", 0) for c in counters)
+    positions = [c.get("acceptance_rate_per_position", {}) for c in counters]
+    return dict(
+        drafts=drafts,
+        accepted_tokens=accepted,
+        draft_tokens=sum(c.get("draft_tokens", 0) for c in counters),
+        acceptance_length=1 + accepted / drafts if drafts else None,
+        acceptance_per_position={
+            p: sum(
+                (r.get(p) or 0) * c.get("drafts", 0)
+                for c, r in zip(counters, positions, strict=True)
+            )
+            / drafts
+            for p in positions[0]
+        }
+        if drafts
+        else {},
+        gpu_used_mib=distribution(s["gpu_used_mib"] for s in stats),
+        peak_kv_fraction=max(
+            (
+                (s["load"].get("kv_cache_usage") or {}).get("max")
+                for s in stats
+                if s["load"].get("kv_cache_usage")
+            ),
+            default=None,
+        ),
+        kv_cache_tokens=distribution(
+            s["load"]["kv_cache_size_tokens"]
+            for s in stats
+            if s["load"].get("kv_cache_size_tokens")
+        ),
+        preemptions=[s["load"].get("preemptions") for s in stats],
+        parser_exceptions=sum(sum(s["parser_exceptions"].values()) for s in stats),
     )
 
 
@@ -111,6 +153,11 @@ def pool_shards(rows, stats):
         raise ValueError("inconsistent checker credits")
     ok = [r for r in rows if r["success"]]
     return dict(
+        resources=resources(stats),
+        transport=len(ok) / len(rows),
+        http_errors=sum((r["status"] or 0) >= 400 for r in rows),
+        timeouts=sum("timeout" in (r["error"] or "").lower() for r in rows),
+        empty_call_finishes=sum(r["finish"] == "tool_calls" and not r["calls"] for r in rows),
         credit=total,
         seconds=duration,
         correct_calls_s=total / duration,
