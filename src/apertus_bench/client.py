@@ -209,12 +209,12 @@ class StreamingChatClient:
                     body = (await response.aread()).decode(errors="replace")
                     raise RuntimeError(f"HTTP {response.status_code}: {body[:500]}")
                 async for line in response.aiter_lines():
-                    if not line.startswith("data:"):
+                    if done or not line.startswith("data:"):
                         continue
                     raw_event = line[5:].strip()
                     if raw_event == "[DONE]":
                         done = True
-                        break
+                        continue  # Drain through EOF for HTTP keep-alive.
                     if not raw_event:
                         continue
                     event = json.loads(raw_event)

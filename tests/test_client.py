@@ -256,3 +256,37 @@ async def test_interleaved_tools_and_continuation(complete: bool) -> None:
         assert len(prompt.messages) == 1
         with pytest.raises(ValueError):
             replay_tools(prompt.messages, reply, {"b": "two"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tools", [None, [{"type": "function", "function": {"name": "lookup"}}]])
+async def test_done_drains_http_response_for_keepalive(tools):
+    class Stream(httpx.AsyncByteStream):
+        exhausted = False
+
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'
+            yield b'data: {"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\n'
+            yield b"data: [DONE]\n\n"
+            yield b"data: ignored\n\n"
+            self.exhausted = True
+
+    stream = Stream()
+    async with StreamingChatClient("http://test", "target", None, timeout_seconds=5) as client:
+        await client.http.aclose()
+        client.http = httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, stream=stream))
+        )
+        result = await client.request(
+            Prompt("test", "test", [], 12),
+            0,
+            temperature=0,
+            top_p=1,
+            seed=1,
+            max_tokens=12,
+            ignore_eos=False,
+            store_output=True,
+            tools=tools,
+        )
+        assert result.success and result.final_output == "ok"
+        assert stream.exhausted
