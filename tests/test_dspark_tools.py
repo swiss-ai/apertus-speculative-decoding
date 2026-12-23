@@ -167,3 +167,12 @@ def test_export_excludes_decoded_and_unrecognized_data(smoke, monkeypatch, tmp_p
         archive.check({"output": "private"})
     with pytest.raises(ValueError):
         archive.check({"error": "HTTP error with sensitive details"})
+
+
+def test_invalid_block_counts_and_duplicate_tasks_fail_closed(smoke):
+    inf = importlib.import_module("inference")
+    with pytest.raises(ValueError):
+        inf.pool_shards([{"id": "duplicate"}] * 2501, [{"n": 626}] + [{"n": 625}] * 3)
+    report = importlib.import_module("report")
+    with pytest.raises(ValueError):
+        report.analyze([], None, {})
