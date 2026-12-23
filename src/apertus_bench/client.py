@@ -37,6 +37,8 @@ class RequestMeasurement:
     server_reasoning_tokens: int | None = None
     stream_events: list[dict[str, Any]] | None = None
 
+    tool_calls: list[dict[str, Any]] | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -64,6 +66,37 @@ def _token_payload(delta: dict[str, Any]) -> str:
         if isinstance(arguments, str) and arguments:
             pieces.append(arguments)
     return "".join(pieces)
+
+
+def _merge_calls(calls: dict[int, dict], deltas: list[dict]) -> None:
+    for part in deltas:
+        index = part["index"]
+        if type(index) is not int or index < 0:
+            raise ValueError("invalid tool index")
+        call = calls.setdefault(
+            index, {"type": "function", "function": {"name": "", "arguments": ""}}
+        )
+        if part.get("id"):
+            if "id" in call and call["id"] != part["id"]:
+                raise ValueError("tool call ID changed")
+            call["id"] = part["id"]
+        for key in ("name", "arguments"):
+            call["function"][key] += (part.get("function") or {}).get(key) or ""
+
+
+def replay_tools(messages: list[dict], reply: RequestMeasurement, results: dict[str, str]) -> list:
+    """Append one assistant turn and isolated tool results in call order."""
+    calls = reply.tool_calls or []
+    ids = [call.get("id") for call in calls]
+    if not reply.success or not ids or not all(ids) or len(set(ids)) != len(ids):
+        raise ValueError("expected a successful reply with unique tool IDs")
+    if set(ids) != results.keys():
+        raise ValueError("tool results do not match the requested calls")
+    return [
+        *messages,
+        {"role": "assistant", "content": reply.final_output or "", "tool_calls": calls},
+        *({"role": "tool", "tool_call_id": key, "content": results[key]} for key in ids),
+    ]
 
 
 class StreamingChatClient:
@@ -114,6 +147,8 @@ class StreamingChatClient:
         reasoning_effort: str | None = None,
         store_stream: bool = False,
         skip_special_tokens: bool | None = None,
+        tools: list[dict] | None = None,
+        tool_choice: str | dict | None = None,
     ) -> RequestMeasurement:
         payload = {
             "model": self.model,
@@ -125,6 +160,10 @@ class StreamingChatClient:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if tools is not None:
+            payload["tools"] = tools
+        if tool_choice is not None:
+            payload["tool_choice"] = tool_choice
         if prompt.chat_template_kwargs:
             payload["chat_template_kwargs"] = prompt.chat_template_kwargs
         if prompt.vllm_xargs:
@@ -154,6 +193,8 @@ class StreamingChatClient:
         output_parts: list[str] = []
         reasoning_parts: list[str] = []
         final_parts: list[str] = []
+        calls: dict[int, dict] = {}
+        done = False
         raw_events: list[dict[str, Any]] = []
         usage: dict[str, Any] | None = None
         finish_reason: str | None = None
@@ -171,7 +212,10 @@ class StreamingChatClient:
                     if not line.startswith("data:"):
                         continue
                     raw_event = line[5:].strip()
-                    if not raw_event or raw_event == "[DONE]":
+                    if raw_event == "[DONE]":
+                        done = True
+                        break
+                    if not raw_event:
                         continue
                     event = json.loads(raw_event)
                     if store_stream:
@@ -181,6 +225,8 @@ class StreamingChatClient:
                                 "event": event,
                             }
                         )
+                    if event.get("error"):
+                        raise ValueError("stream reported an API error")
                     if event.get("usage"):
                         usage = event["usage"]
                     choices = event.get("choices") or []
@@ -194,12 +240,20 @@ class StreamingChatClient:
                     if isinstance(delta.get("content"), str):
                         final_parts.append(delta["content"])
                     piece = _token_payload(delta)
-                    if piece:
+                    parts = delta.get("tool_calls") or []
+                    if tools is not None and parts:
+                        _merge_calls(calls, parts)
+                    if piece or (tools is not None and parts):
                         now = time.perf_counter()
                         if first_payload_at is None:
                             first_payload_at = now
                         payload_times.append(now)
                         output_parts.append(piece)
+            if tools is not None:
+                if not done or not finish_reason:
+                    raise ValueError("incomplete chat stream")
+                if set(calls) != set(range(len(calls))):
+                    raise ValueError("missing tool index")
         except Exception as error:  # the failed request remains part of the load sample
             ended = time.perf_counter()
             return RequestMeasurement(
@@ -265,5 +319,6 @@ class StreamingChatClient:
             final_tokens=self.token_counter(final) if self.token_counter else None,
             channel_token_count_source="tokenizer_reencoding" if self.token_counter else None,
             server_reasoning_tokens=details.get("reasoning_tokens"),
+            tool_calls=[calls[i] for i in sorted(calls)] if store_output and tools else None,
             stream_events=raw_events if store_stream else None,
         )

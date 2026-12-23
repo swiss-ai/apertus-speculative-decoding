@@ -202,3 +202,57 @@ async def test_conflicting_effort_is_refused_before_sending_request() -> None:
                 store_output=True,
                 reasoning_effort="high",
             )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("complete", [True, False])
+async def test_interleaved_tools_and_continuation(complete: bool) -> None:
+    from apertus_bench.client import replay_tools
+
+    tools = [{"type": "function", "function": {"name": "lookup"}}]
+    prompt = Prompt(
+        "id", "tools", [{"role": "user", "content": "test"}], 32, {"enable_thinking": False}
+    )
+
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["tools"] == tools and body["tool_choice"] == "auto"
+        assert body["chat_template_kwargs"] == {"enable_thinking": False}
+        chunks = [
+            [{"index": 0, "id": "a", "function": {"name": "look"}}],
+            [{"index": 1, "id": "b", "function": {"name": "lookup", "arguments": "{}"}}],
+            [{"index": 0, "function": {"name": "up", "arguments": '{"x":'}}],
+            [{"index": 0, "function": {"arguments": "1}"}}],
+        ]
+        events = [{"choices": [{"delta": {"tool_calls": parts}}]} for parts in chunks]
+        events += [
+            {"choices": [{"finish_reason": "tool_calls"}]},
+            {"usage": {"prompt_tokens": 5, "completion_tokens": 10}},
+        ]
+        data = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+        return httpx.Response(200, text=data + ("data: [DONE]\n\n" if complete else ""))
+
+    async with StreamingChatClient("http://test", "model", None, timeout_seconds=5) as client:
+        await client.http.aclose()
+        client.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        reply = await client.request(
+            prompt,
+            0,
+            tools=tools,
+            tool_choice="auto",
+            temperature=0,
+            top_p=1,
+            seed=1,
+            max_tokens=None,
+            ignore_eos=False,
+            store_output=True,
+        )
+    assert reply.success is complete
+    if complete:
+        assert reply.ttft_ms is not None
+        history = replay_tools(prompt.messages, reply, {"b": "two", "a": "one"})
+        assert history[1]["tool_calls"][0]["function"] == {"name": "lookup", "arguments": '{"x":1}'}
+        assert [m["content"] for m in history[-2:]] == ["one", "two"]
+        assert len(prompt.messages) == 1
+        with pytest.raises(ValueError):
+            replay_tools(prompt.messages, reply, {"b": "two"})
