@@ -70,7 +70,8 @@ pass_env() {
            BEVERIN_MILESTONE_INTERVAL BEVERIN_RING_KEEP BEVERIN_DISABLE_INTERRUPT_SAVE \
            DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO \
            DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD \
-           DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER; do
+           DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER \
+           DSPARK_TEN_PARENT_SCRIPT; do
     if [ -n "${!v+x}" ]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
   done
 }
@@ -105,6 +106,11 @@ if [[ "\${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
   elif [[ -n "\${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
     python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" validate-final
   else
+    if [[ -n "\${DSPARK_TEN_PARENT_SCRIPT:-}" ]]; then
+      resolved=\$(python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_dependency.py" resolve)
+      read -r DSPARK_TEN_FROM DSPARK_TEN_SCAN <<< "\${resolved}"
+      export DSPARK_TEN_FROM DSPARK_TEN_SCAN
+    fi
     python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" resume --hash
   fi
 fi

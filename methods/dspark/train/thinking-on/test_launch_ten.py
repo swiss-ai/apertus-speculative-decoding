@@ -1,5 +1,6 @@
 """Render the real launcher against an isolated filesystem and a fake scheduler."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -40,7 +41,10 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     for fn in ("submit-train.sh", "alps_image.sh", "env-vllm-alps.toml"):
         shutil.copy2(ROOT / BEVERIN / fn, code / BEVERIN / fn)
     shutil.copytree(ROOT / SCRIPTS / "scheduler-bin", code / SCRIPTS / "scheduler-bin")
-    shutil.copyfile(ROOT / PLAN / "schedule.json", code / PLAN / "schedule.json")
+    for name in ("schedule.json", "allocation_budget.tsv"):
+        shutil.copyfile(ROOT / PLAN / name, code / PLAN / name)
+    for name in ("ten_dependency.py", "epoch_order.py"):
+        shutil.copyfile(ROOT / SCRIPTS / name, code / SCRIPTS / name)
     (code / "REVISION").write_text(rev)
     (code / "BRANCH").write_text("experiment/70b-thinking-ten-epoch-dec19")
     for p in (
@@ -58,6 +62,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "hostname": "echo beverin-test",
         "squeue": 'echo "$QUEUE"',
         "sacct": 'echo "$HISTORY"',
+        "scontrol": '[[ "$*" == "write batch_script 7890 -" ]] && cat "$PARENT_SCRIPT"',
         "sbatch": 'echo "$*" >> "$CALLS"; echo 1234',
     }.items():
         script = tools / tool
@@ -87,6 +92,8 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "BEVERIN_VALIDATION_SCAN": "bad",
         "BEVERIN_STABLE_STEP": "500",
         "DSPARK_TEN_FINAL_MARKER": "bad",
+        "DSPARK_TEN_PARENT_SCRIPT": "bad",
+        "DEPENDENCY": "afterany:999",
         "SBATCH_EXTRA": "--hold",
     }
 
@@ -158,6 +165,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     resumed = Path(args[-1])
     assert resumed != script and script.read_text() == batch
     assert "export DSPARK_TEN_FINAL_MARKER=" not in resumed.read_text()
+    assert "export DSPARK_TEN_PARENT_SCRIPT=" not in resumed.read_text()
     subprocess.run(["bash", "-n", str(resumed)], check=True)
     for expected in (
         "#SBATCH --time=24:00:00",
@@ -203,3 +211,30 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         'ten_preflight.py" validate-final',
     ):
         assert expected in validation
+
+    # One linked job, pinned to the actual script returned by Slurm for its predecessor.
+    digest = hashlib.sha256(resumed.read_bytes()).hexdigest()
+    params = ["after-ok", "7890", digest]
+    active = f"7890|dspark-70b-{run_id}|PENDING"
+    env["PARENT_SCRIPT"] = str(resumed)
+    assert attempt("start", *params, QUEUE=active.replace("7890", "7891")) != 0
+    assert attempt("start", *params, QUEUE=active + "\n" + active) != 0
+    assert attempt("start", *params, QUEUE=active.replace("PENDING", "FAILED")) != 0
+    assert attempt("start", "after-ok", "7890", "0" * 64, QUEUE=active) != 0
+    assert attempt("check", *params, QUEUE=active.replace("PENDING", "RUNNING")) == 0
+    assert len(calls.read_text().splitlines()) == 3
+    assert attempt("start", *params, QUEUE=active) == 0
+    assert attempt("start", *params, QUEUE=active) != 0
+    assert len(calls.read_text().splitlines()) == 4
+    argv = json.loads((study / "after-7890/sbatch-argv.json").read_text())["argv"]
+    assert argv[2:-1] == ["--parsable", "--dependency=afterok:7890", "--no-requeue"]
+    subprocess.run(["bash", "-n", argv[-1]], check=True)
+    linked = Path(argv[-1]).read_text()
+    assert "export DSPARK_TEN_PARENT_SCRIPT=" + digest in linked
+    assert "export DSPARK_TEN_PREVIOUS=7890" in linked
+    assert "#SBATCH --time=18:00:00" in linked
+    assert "64800 - 2400" in linked and "export BEVERIN_SEGMENT_STEPS=11176" in linked
+    assert linked.index('ten_dependency.py" resolve') < linked.index(
+        'ten_preflight.py" resume --hash'
+    )
+    assert linked.index('ten_preflight.py" resume --hash') < linked.index('train-node.sh"')

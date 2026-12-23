@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from epoch_order import learning_rate, pinned_schedule
 from pilot_gate import file_hash
+from ten_dependency import forecast, resolve
 from ten_preflight import verify_resume
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
@@ -103,7 +104,11 @@ def test_continuation_audits_all_ranks_through_actual_stop(tmp_path, monkeypatch
     dep, live, digest = checkpoint(tmp_path, "999999", 6800)
     save(dep, "initial-training-state.json", {"global_step": 640, "epoch": 0, "local_step": 640})
     (dep / "repo-revision.txt").write_text("rev")
-    (dep / "launch.sbatch").write_text("launch")
+    (dep / "launch.sbatch").write_text(
+        f"export RUN_ID={tmp_path.name}\nexport DSPARK_TEN_EPOCH=1\n"
+        "export DSPARK_TEN_PILOT=0\nexport EPOCHS=10\nexport NODES=16\n"
+        "export BEVERIN_SEGMENT_STEPS=6824\n"
+    )
     proof = {
         "job_id": dep.name,
         "payload_sha256": "payload",
@@ -125,7 +130,22 @@ def test_continuation_audits_all_ranks_through_actual_stop(tmp_path, monkeypatch
     pilot_receipts.verify_segment(live, dep, tmp_path / "packs")
     receipt = json.loads((dep / "segment-receipts.json").read_text())
     assert receipt["initial_step"] == 640 and not receipt["requested_stop_reached"]
-    assert verify_resume(tmp_path, dep.name, 6800, 11176, digest, full=True)["step"] == 6800
+    pin = proof["launch_sha256"]
+    step, scan_hash = resolve(tmp_path, dep.name, pin, 11176)
+    assert (step, scan_hash) == (6800, digest)
+    assert verify_resume(tmp_path, dep.name, step, 11176, scan_hash, full=True)["step"] == 6800
+    with pytest.raises(ValueError, match="batch script"):
+        resolve(tmp_path, dep.name, "0" * 64, 11176)
+    with pytest.raises(ValueError, match="predecessor evidence"):
+        resolve(tmp_path, dep.name, pin, 11257)
+    save(dep, "segment-receipts.json", dict(receipt, requested_stop_reached=True))
+    with pytest.raises(ValueError, match="predecessor evidence"):
+        resolve(tmp_path, dep.name, pin, 11176)
+    save(dep, "segment-receipts.json", receipt)
+    launch = dep / "launch.sbatch"
+    launch.write_text(launch.read_text().replace("6824", "11176"))
+    with pytest.raises(ValueError, match="validation timing"):
+        forecast(launch.read_bytes(), file_hash(launch), tmp_path.name)
     save(dep, "job-audit.json", {"job_id": "another job"})
     with pytest.raises(ValueError, match="audited checkpoint"):
         verify_resume(tmp_path, dep.name, 6800, 11176, digest, full=False)

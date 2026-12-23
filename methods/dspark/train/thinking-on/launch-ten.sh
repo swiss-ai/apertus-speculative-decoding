@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
 # check|start [previous_job saved_step stop_step scan_sha256]
+# check|start after-ok previous_job script_sha256
 # check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
 set -euo pipefail
 umask 007
 mode="${1:?check or start}"
 [[ "$mode" == check || "$mode" == start ]] || exit 2
-[[ $# == 1 || $# == 5 || ( $# == 4 && "$2" == validate-final ) ]] || exit 2
+[[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
 scripts="$code/methods/dspark/train/thinking-on"
 scratch="/iopsstor/scratch/cscs/$USER/apertus-70b-thinking-dec04"
@@ -20,7 +21,7 @@ export SIDE_DEPS="$scratch/trainer-deps" DATA="$campaign/matched/on-only"
 export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export DSPARK_TEN_EPOCH=1
-unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER
+unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER DSPARK_TEN_PARENT_SCRIPT
 rev="$(cat "$code/REVISION")"
 [[ "$rev" =~ ^[a-f0-9]{40}$ && "$code" == "$scratch/src/$rev" ]]
 [[ "$(cat "$code/BRANCH")" == experiment/70b-thinking-ten-epoch-dec19 ]]
@@ -29,8 +30,12 @@ exec 9<"$campaign/control/beverin.lock"
 flock -n 9
 [[ ! -e "$study/heads" ]]
 [[ -s "$TARGET_MODEL/config.json" && -d "$SPECULATORS/.git" && -d "$SIDE_DEPS" ]]
-queue="$(squeue --me --noheader --format='%j')"
-if grep -Eiq '(dspark.*70b|opb70b).*([0-9]+ep|ten|on-only)' <<< "$queue"; then
+queue="$(squeue --me --noheader --format='%i|%j|%T')"
+active="$(awk 'tolower($0) ~ /(dspark.*70b|opb70b).*([0-9]+ep|ten|on-only)/' <<< "$queue")"
+if [[ "${2:-}" == after-ok ]]; then
+  [[ $# == 4 && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
+  [[ "$active" == "$3|dspark-70b-$RUN_ID|PENDING" || "$active" == "$3|dspark-70b-$RUN_ID|RUNNING" ]]
+elif [[ -n "$active" ]]; then
   echo 'Another 70B thinking-on allocation is active' >&2
   exit 1
 fi
@@ -45,6 +50,10 @@ if [[ $# == 1 ]]; then
   export DATA_PROVENANCE="$WORK/data-provenance" DSPARK_SUBMIT_TAG="on-ten-${rev:0:20}"
   stop=640
   wall=06:00:00
+elif [[ "$2" == after-ok ]]; then
+  export DSPARK_TEN_PILOT=0 DSPARK_TEN_PREVIOUS="$3" DSPARK_TEN_PARENT_SCRIPT="$4"
+  export DSPARK_SUBMIT_DIR="$study/after-$3" DSPARK_SUBMIT_TAG="on-ten-$3-${rev:0:12}"
+  export DATA_PROVENANCE="$DSPARK_SUBMIT_DIR/data-provenance"
 elif [[ "$2" == validate-final ]]; then
   [[ $# == 4 && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
   grep -Eq "^${3}[|]dspark-70b-${RUN_ID}[|](TIMEOUT|PREEMPTED|NODE_FAIL)[|]" <<< "$history"
@@ -67,7 +76,11 @@ export PYTHONDONTWRITEBYTECODE=1
 DSPARK_TEN_PAYLOAD="$(sha256sum "$code/PAYLOAD.sha256" | cut -d' ' -f1)"
 export DSPARK_TEN_PAYLOAD
 python3 "$scripts/ten_preflight.py" source
-if [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+if [[ -n "${DSPARK_TEN_PARENT_SCRIPT:-}" ]]; then
+  bounds="$(scontrol write batch_script "$DSPARK_TEN_PREVIOUS" - | python3 "$scripts/ten_dependency.py" forecast)"
+  read -r stop wall <<< "$bounds"
+  echo "AFTER_OK $DSPARK_TEN_PREVIOUS stop=$stop wall=$wall"
+elif [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
   python3 "$scripts/ten_preflight.py" validate-final
 elif [[ "$DSPARK_TEN_PILOT" == 0 ]]; then
   BEVERIN_SEGMENT_STEPS="$stop" python3 "$scripts/ten_preflight.py" resume
@@ -105,4 +118,7 @@ export WORKERS=1 PREFETCH=1 NCCL_DEBUG=WARN EXTRACT_MEM=0.62
 export EXTRACT_FLAGS='--api-server-count 1 --renderer-num-workers 1'
 export EXTRACT_START_ATTEMPTS=1 EXTRACT_HEALTH_SECONDS=7200
 export CHAIN=1 TIME="$wall" STOP_MARGIN=2400 SBATCH_EXTRA=--no-requeue
+if [[ -n "${DSPARK_TEN_PARENT_SCRIPT:-}" ]]; then
+  export DEPENDENCY="afterok:$DSPARK_TEN_PREVIOUS"
+fi
 bash "$code/methods/dspark/beverin/submit-train.sh" 2>&1 | tee "$DSPARK_SUBMIT_DIR/submit.log"
