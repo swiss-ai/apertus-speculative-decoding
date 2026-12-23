@@ -214,7 +214,9 @@ def serve_command(arm: str, k: int, port: int) -> list[str]:
 
 
 @contextmanager
-def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[str, str]]:
+def server(
+    out: Path, gpu: dict[str, str], arm: str, k: int, *, extra: tuple[str, ...] = ()
+) -> Iterator[tuple[str, str]]:
     import httpx
 
     out.mkdir(mode=0o700, exist_ok=False)
@@ -222,7 +224,7 @@ def server(out: Path, gpu: dict[str, str], arm: str, k: int) -> Iterator[tuple[s
         listen.bind(("127.0.0.1", 0))
         port = listen.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    argv = serve_command(arm, k, port)
+    argv = [*serve_command(arm, k, port), *extra]
     cache = out.parent / "cache" / out.name
     overrides = {
         "CUDA_VISIBLE_DEVICES": gpu["uuid"],
