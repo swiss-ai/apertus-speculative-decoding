@@ -86,6 +86,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "BEVERIN_SINGLE_EPOCH": "1",
         "BEVERIN_VALIDATION_SCAN": "bad",
         "BEVERIN_STABLE_STEP": "500",
+        "DSPARK_TEN_FINAL_MARKER": "bad",
         "SBATCH_EXTRA": "--hold",
     }
 
@@ -156,6 +157,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     assert (after / "submit.cmd").read_text().endswith(" start " + " ".join(params) + "\n")
     resumed = Path(args[-1])
     assert resumed != script and script.read_text() == batch
+    assert "export DSPARK_TEN_FINAL_MARKER=" not in resumed.read_text()
     subprocess.run(["bash", "-n", str(resumed)], check=True)
     for expected in (
         "#SBATCH --time=24:00:00",
@@ -175,3 +177,29 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "scan_checkpoint.py",
     ):
         assert expected in resumed.read_text()
+
+    # The validation-only form cannot re-run a completed or manually cancelled job.
+    retry = ["validate-final", "5678", "c" * 64]
+    for state in ("COMPLETED", "RUNNING", "CANCELLED", "FAILED"):
+        assert attempt("start", *retry, HISTORY=f"5678|dspark-70b-{run_id}|{state}|0:0") != 0
+    timeout = f"5678|dspark-70b-{run_id}|TIMEOUT|0:0"
+    assert attempt("check", *retry, HISTORY=timeout) == 0
+    assert len(calls.read_text().splitlines()) == 2
+    assert attempt("start", *retry, HISTORY=timeout) == 0
+    assert attempt("start", *retry, HISTORY=timeout) != 0
+    assert len(calls.read_text().splitlines()) == 3
+    argv = json.loads((study / "validate-5678/sbatch-argv.json").read_text())["argv"]
+    subprocess.run(["bash", "-n", argv[-1]], check=True)
+    validation = Path(argv[-1]).read_text()
+    assert validation.index("before-validation-scan.json") < validation.index("train-node.sh")
+    assert "export DSPARK_TEN_FROM=" not in validation
+    for expected in (
+        "#SBATCH --time=10:00:00",
+        "export BEVERIN_ROLLBACK=0",
+        "export MAX_ATTEMPTS=1",
+        "export DSPARK_TEN_PREVIOUS=5678",
+        "export DSPARK_TEN_FINAL_MARKER=" + retry[-1],
+        "export BEVERIN_SEGMENT_STEPS=0",
+        'ten_preflight.py" validate-final',
+    ):
+        assert expected in validation

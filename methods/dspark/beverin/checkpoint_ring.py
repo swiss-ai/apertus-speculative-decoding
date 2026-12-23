@@ -250,7 +250,7 @@ def _marker(trainer, epoch, local_step, directory):
         path = Path(directory) / name
         if path.is_file():
             files[name] = path.stat().st_size
-    return {
+    marker = {
         "finite": True,
         "global_step": int(trainer.global_step),
         "epoch": epoch if isinstance(epoch, int) else None,
@@ -260,6 +260,14 @@ def _marker(trainer, epoch, local_step, directory):
         "job_id": os.environ.get("SLURM_JOB_ID"),
         "files": files,
     }
+    if os.environ.get("DSPARK_TEN_EPOCH") == "1" and not local_step:
+        from epoch_results import CHECKPOINT_FILES, pinned_schedule
+        from pilot_gate import file_hash
+
+        # The last validation can outlive its allocation and prevent the exit scan.
+        if marker["global_step"] == pinned_schedule()["total_updates"]:
+            marker["sha256"] = {n: file_hash(Path(directory) / n) for n in CHECKPOINT_FILES}
+    return marker
 
 
 def _pre_save(trainer, torch):

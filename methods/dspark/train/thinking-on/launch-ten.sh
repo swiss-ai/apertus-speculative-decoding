@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
 # check|start [previous_job saved_step stop_step scan_sha256]
+# check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
 set -euo pipefail
 umask 007
 mode="${1:?check or start}"
-[[ "$mode" == check || "$mode" == start ]] && [[ $# == 1 || $# == 5 ]] || exit 2
+[[ "$mode" == check || "$mode" == start ]] || exit 2
+[[ $# == 1 || $# == 5 || ( $# == 4 && "$2" == validate-final ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
 scripts="$code/methods/dspark/train/thinking-on"
 scratch="/iopsstor/scratch/cscs/$USER/apertus-70b-thinking-dec04"
@@ -18,7 +20,7 @@ export SIDE_DEPS="$scratch/trainer-deps" DATA="$campaign/matched/on-only"
 export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export DSPARK_TEN_EPOCH=1
-unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN
+unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER
 rev="$(cat "$code/REVISION")"
 [[ "$rev" =~ ^[a-f0-9]{40}$ && "$code" == "$scratch/src/$rev" ]]
 [[ "$(cat "$code/BRANCH")" == experiment/70b-thinking-ten-epoch-dec19 ]]
@@ -43,6 +45,14 @@ if [[ $# == 1 ]]; then
   export DATA_PROVENANCE="$WORK/data-provenance" DSPARK_SUBMIT_TAG="on-ten-${rev:0:20}"
   stop=640
   wall=06:00:00
+elif [[ "$2" == validate-final ]]; then
+  [[ $# == 4 && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
+  grep -Eq "^${3}[|]dspark-70b-${RUN_ID}[|](TIMEOUT|PREEMPTED|NODE_FAIL)[|]" <<< "$history"
+  export DSPARK_TEN_PILOT=0 DSPARK_TEN_PREVIOUS="$3" DSPARK_TEN_FINAL_MARKER="$4"
+  export DSPARK_SUBMIT_DIR="$study/validate-$3" DSPARK_SUBMIT_TAG="on-ten-val-$3-${rev:0:12}"
+  export DATA_PROVENANCE="$DSPARK_SUBMIT_DIR/data-provenance"
+  stop=0
+  wall=10:00:00
 else
   [[ "$2" =~ ^[1-9][0-9]*$ && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^(0|[1-9][0-9]*)$ && "$5" =~ ^[a-f0-9]{64}$ ]]
   grep -Fxq "$2|dspark-70b-$RUN_ID|COMPLETED|0:0" <<< "$history"
@@ -57,7 +67,9 @@ export PYTHONDONTWRITEBYTECODE=1
 DSPARK_TEN_PAYLOAD="$(sha256sum "$code/PAYLOAD.sha256" | cut -d' ' -f1)"
 export DSPARK_TEN_PAYLOAD
 python3 "$scripts/ten_preflight.py" source
-if [[ "$DSPARK_TEN_PILOT" == 0 ]]; then
+if [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+  python3 "$scripts/ten_preflight.py" validate-final
+elif [[ "$DSPARK_TEN_PILOT" == 0 ]]; then
   BEVERIN_SEGMENT_STEPS="$stop" python3 "$scripts/ten_preflight.py" resume
 fi
 if [[ "$mode" == check ]]; then echo "READY $RUN_ID $rev"; exit 0; fi
@@ -83,6 +95,9 @@ export NODES=16 SEQ=8192 ANCHORS=512 EPOCHS=10 LR=3e-4 LAYERS='1 20 39 58 77'
 export TRAIN_DATA_RATIO=0.8336774347316372
 export BEVERIN_ALPS=1 BEVERIN_SINGLE_EPOCH=0 BEVERIN_EXPECTED_EPOCH_STEPS=11257
 export BEVERIN_CHECKPOINT_RING=1 BEVERIN_ROLLBACK=1 BEVERIN_POST_SCAN=1
+if [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+  export BEVERIN_ROLLBACK=0 MAX_ATTEMPTS=1
+fi
 export BEVERIN_CHECK_ACTIVATIONS=1 BEVERIN_CAPTURE_BAD_BATCH=1 BEVERIN_EMPTY_CACHE_ON_SAVE=1
 export BEVERIN_SEGMENT_STEPS="$stop" BEVERIN_MILESTONE_INTERVAL=4096 CKPT_FREQ=0.0078125
 export BEVERIN_BLAS_BACKEND=cublas DSPARK_DTENSOR_ALLGATHER=1 DSPARK_CXI_EAGER=1

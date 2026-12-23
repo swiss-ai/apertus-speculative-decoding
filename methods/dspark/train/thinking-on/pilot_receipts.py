@@ -8,6 +8,39 @@ from export_training import audit_consumption
 from pilot_gate import file_hash
 
 
+def verify_pending_scan(ckpt, deployment, packfile):
+    """Require the pre-validation scan and all training receipts before starting the servers."""
+    plan = pinned_schedule()
+    before = read(deployment / "before-validation.json")
+    scan = read(deployment / "before-validation-scan.json")
+    marker = check_state(ckpt, plan["total_updates"], plan)
+    if (
+        marker["job_id"] != os.environ["DSPARK_TEN_PREVIOUS"]
+        or file_hash(ckpt / "verified-finite.json") != os.environ["DSPARK_TEN_FINAL_MARKER"]
+        or scan["scan_job_id"] != deployment.name
+        or scan["checkpoint"] != str(ckpt)
+        or scan["finite"] is not True
+        or scan["verified_finite_marker"] != marker
+        or set(scan["sha256"]) != set(CHECKPOINT_FILES)
+        or marker["sha256"] != scan["sha256"]
+        or set(before) != {"checkpoint", "finite", "sha256", "verified_finite_marker"}
+        or any(scan.get(k) != v for k, v in before.items())
+    ):
+        raise ValueError("unverified final validation input")
+    counts = audit_consumption(deployment.parent, packfile, plan["total_updates"], plan)
+    if (
+        counts["verified_rank_updates"] != plan["total_rank_updates"]
+        or counts["on_examples"] != plan["total_example_presentations"]
+        or counts["on_tokens"] != plan["total_supervised_token_presentations"]
+        or counts["off_examples"]
+        or counts["off_tokens"]
+        or counts["off_sampled_anchors"]
+    ):
+        raise ValueError("incomplete training before validation")
+    with (deployment / "before-validation-receipts.json").open("x") as f:
+        print(json.dumps(counts, indent=2), file=f)
+
+
 def verify_segment(ckpt, deployment, packfile):
     plan = pinned_schedule()
     pilot = os.environ.get("DSPARK_TEN_PILOT") == "1"
@@ -36,6 +69,7 @@ def verify_segment(ckpt, deployment, packfile):
         or scan["verified_finite_marker"] != marker
         or set(scan["sha256"]) != set(CHECKPOINT_FILES)
         or not start < step <= stop
+        or (step == plan["total_updates"] and marker["sha256"] != scan["sha256"])
     ):
         raise ValueError("unverified segment stop")
     counts = audit_consumption(deployment.parent, packfile, step, plan)

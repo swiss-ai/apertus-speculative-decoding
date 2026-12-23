@@ -70,7 +70,7 @@ pass_env() {
            BEVERIN_MILESTONE_INTERVAL BEVERIN_RING_KEEP BEVERIN_DISABLE_INTERRUPT_SAVE \
            DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO \
            DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD \
-           DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN; do
+           DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER; do
     if [ -n "${!v+x}" ]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
   done
 }
@@ -102,6 +102,8 @@ if [[ "\${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
   python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" source
   if [[ "\${DSPARK_TEN_PILOT}" == 1 ]]; then
     [[ ! -e "\${WORK}/runs/\${RUN_ID}" ]]
+  elif [[ -n "\${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+    python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" validate-final
   else
     python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" resume --hash
   fi
@@ -169,6 +171,14 @@ rc=0
 step_options=()
 if [[ "\${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
   step_options+=(--kill-on-bad-exit=1)
+  if [[ -n "\${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+    # A timeout in the last validation can leave a verified save without an exit scan.
+    # shellcheck disable=SC2086
+    srun ${SRUN_NETWORK} --ntasks=1 --environment=${EDF} --export=ALL \\
+      python3 "\${REPO_ROOT}/methods/dspark/beverin/scan_checkpoint.py" \\
+      --checkpoint "\${WORK}/runs/\${RUN_ID}/checkpoints/0" \\
+      --output "\${BEVERIN_DEPLOYMENT}/before-validation-scan.json" --hash
+  fi
 fi
 # shellcheck disable=SC2086
 srun ${SRUN_NETWORK} "\${step_options[@]}" --ntasks-per-node=1 --environment=${EDF} --export=ALL \\

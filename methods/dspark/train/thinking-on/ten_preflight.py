@@ -58,11 +58,32 @@ def verify_source(data):
     }
 
 
+def active_marker(root, previous, step, plan):
+    from checkpoint_layout import list_verified
+    from epoch_results import CHECKPOINT_FILES, check_state
+
+    live = root / "0"
+    marker = check_state(live, step, plan)
+    verified = list_verified(str(root))
+    if (
+        not verified
+        or verified[-1][:2] != (step, str(live))
+        or any(p.name.isdigit() and p != live for p in root.iterdir())
+        or (root / "numerical-failure.json").exists()
+        or marker["job_id"] != previous
+    ):
+        raise ValueError("unexpected active checkpoint")
+    for name in CHECKPOINT_FILES:
+        f = live / name
+        if not f.stat().st_size == marker["files"][name] > 0 or f.is_symlink():
+            raise ValueError("checkpoint size or path changed for " + name)
+    return marker
+
+
 def verify_resume(run, previous, step, stop, scan_hash, *, full):
     """Compare the live checkpoint to the last audit. Hash large files on the batch node."""
     sys.path.insert(0, str(CODE / "methods/dspark/beverin"))
-    from checkpoint_layout import list_verified
-    from epoch_results import CHECKPOINT_FILES, check_state, pinned_schedule
+    from epoch_results import CHECKPOINT_FILES, pinned_schedule
 
     plan = pinned_schedule()
     total, epoch = plan["total_updates"], plan["updates_per_epoch"]
@@ -78,20 +99,14 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
         raise ValueError("previous scan digest changed")
     scan = read(path)
     audit = read(dep / "job-audit.json")
-    marker = check_state(live, step, plan)
-    verified = list_verified(str(root))
+    marker = active_marker(root, previous, step, plan)
     if (
-        not verified
-        or verified[-1][:2] != (step, str(live))
-        or any(p.name.isdigit() and p != live for p in root.iterdir())
-        or (root / "numerical-failure.json").exists()
-        or audit["job_id"] != previous
+        audit["job_id"] != previous
         or audit["run_id"] != run.name
         or audit["status"] != "ok"
         or audit["errors"]
         or audit["return_code"] != 0
         or audit["final_state"] != read(live / "training_state.json")
-        or marker["job_id"] != previous
         or scan["finite"] is not True
         or scan["checkpoint"] != str(live)
         or scan["verified_finite_marker"] != marker
@@ -115,8 +130,6 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
         raise ValueError("incomplete receipts or mismatched scan")
     for name in CHECKPOINT_FILES:
         f = live / name
-        if not f.stat().st_size == marker["files"][name] > 0 or f.is_symlink():
-            raise ValueError("checkpoint size or path changed for " + name)
         if (full or name not in ("model.safetensors", "optimizer_state_dict.pt")) and (
             file_hash(f) != scan["sha256"][name]
         ):
@@ -129,6 +142,34 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
         "learning_rates": marker["learning_rates"],
         "all_files_hashed": full,
     }
+
+
+def verify_pending_final(run, previous, marker_hash):
+    """Accept only an interrupted final pass over a verified, fully trained checkpoint."""
+    sys.path.insert(0, str(CODE / "methods/dspark/beverin"))
+    from epoch_results import CHECKPOINT_FILES, checked_validation, pinned_schedule
+
+    plan = pinned_schedule()
+    root = run / "checkpoints"
+    live = root / "0"
+    last = len(plan["epochs"]) - 1
+    archive = root / "epochs" / f"epoch-{last}"
+    step = plan["total_updates"]
+    marker = active_marker(root, previous, step, plan)
+    if (
+        file_hash(live / "verified-finite.json") != marker_hash
+        or set(marker.get("sha256", {})) != set(CHECKPOINT_FILES)
+        or (archive / "validation.json").exists()
+        or (archive / "val_metrics.json").exists()
+        or (live / "val_metrics.json").exists()
+    ):
+        raise ValueError("no pending validation for this final checkpoint")
+    for name in ("model.safetensors", "training_state.json", "verified-finite.json", "config.json"):
+        if (archive / name).exists() and not (live / name).samefile(archive / name):
+            raise ValueError("different archived checkpoint at the final epoch")
+    for index in range(last):
+        checked_validation(root / "epochs" / f"epoch-{index}", index, plan, check_weights=False)
+    return {"job_id": previous, "step": step, "marker_sha256": marker_hash, "validation_only": True}
 
 
 def boundary_row(data, output):
@@ -196,7 +237,7 @@ def admit(data, folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["source", "resume", "boundary", "admit"])
+    parser.add_argument("mode", choices=["source", "resume", "validate-final", "boundary", "admit"])
     parser.add_argument("--hash", action="store_true")
     parser.add_argument("--row", type=Path)
     args = parser.parse_args()
@@ -213,6 +254,13 @@ if __name__ == "__main__":
             full=args.hash,
         )
         print("DSPARK_TEN_RESUME_OK", json.dumps(result, sort_keys=True))
+    elif args.mode == "validate-final":
+        result = verify_pending_final(
+            Path(os.environ["WORK"]) / "runs" / os.environ["RUN_ID"],
+            os.environ["DSPARK_TEN_PREVIOUS"],
+            os.environ["DSPARK_TEN_FINAL_MARKER"],
+        )
+        print("DSPARK_TEN_PENDING_VALIDATION", json.dumps(result, sort_keys=True))
     elif args.mode == "boundary":
         boundary_row(inputs, args.row)
     else:

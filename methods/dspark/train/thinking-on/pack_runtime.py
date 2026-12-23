@@ -14,6 +14,9 @@ def install(Trainer, schedule=None):
     import speculators.train.dataloader as loaders
     from speculators.train.recovery import BatchRecoveryCoordinator
 
+    final_only = os.environ.get("DSPARK_TEN_EPOCH") == "1" and os.environ.get(
+        "DSPARK_TEN_FINAL_MARKER"
+    )
     source = Path(os.environ["DSPARK_TRAIN_PACKS"])
     with np.load(source, allow_pickle=False) as archive:
         plan = dict(archive)
@@ -40,6 +43,10 @@ def install(Trainer, schedule=None):
         def setup_optimizer(self):
             original_setup(self)
             check_optimizer(self, schedule)
+            if final_only and (
+                not self.resume_from_checkpoint or self.global_step != schedule["total_updates"]
+            ):
+                raise ValueError("validation requires the final checkpoint")
             if os.environ.get("DSPARK_TEN_PILOT") == "1" and self.global_step >= 640:
                 raise ValueError("this allocation already reached its checkpoint limit")
             if os.environ.get("DSPARK_TEN_EPOCH") == "1" and os.environ.get("DSPARK_TEN_FROM"):
@@ -99,6 +106,8 @@ def install(Trainer, schedule=None):
     out = Path(os.environ["BEVERIN_DEPLOYMENT"]) / f"consumed-rank{rank:03d}-pid{os.getpid()}.jsonl"
 
     def train(self, epoch):
+        if final_only:
+            raise ValueError("training disabled during final validation recovery")
         if not isinstance(self.train_loader.batch_sampler, FixedSampler):
             raise ValueError("training loader does not match the pinned sequence-length digest")
         if order is not None and divmod(self.global_step, steps) != (

@@ -2,13 +2,18 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from epoch_order import learning_rate, pinned_schedule
+from pilot_gate import file_hash
+from ten_preflight import verify_pending_final
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
 
+import pilot_receipts  # noqa: E402
 from audit_train import audit  # noqa: E402
+from checkpoint_ring import _marker  # noqa: E402
 from epoch_results import (  # noqa: E402
     METRICS,
     checked_validation,
@@ -92,6 +97,80 @@ def test_validation_is_unique_finite_and_matches_checkpoint(tmp_path, monkeypatc
     output.write_text(json.dumps(dict.fromkeys(METRICS, 0.9)))
     with pytest.raises(ValueError, match="stale"):
         checked_validation(folder, 0, pinned_schedule(), check_weights=False)
+
+
+def test_final_recovery_requires_all_training_and_missing_last_validation(tmp_path, monkeypatch):
+    run = tmp_path / "runs/ten"
+    dep = run / "deployments/102"
+    dep.mkdir(parents=True)
+    root = run / "checkpoints"
+    monkeypatch.setenv("SLURM_JOB_ID", "101")
+    monkeypatch.setenv("DSPARK_TEN_EPOCH", "1")
+    for epoch in range(9):
+        record_validation(save_epoch(root, epoch), epoch)
+    last = save_epoch(root, 9)
+    live = root / "0"
+    path = live / "verified-finite.json"
+    for name in ("optimizer_state_dict.pt", "scheduler_state_dict.pt"):
+        (live / name).write_bytes(b"saved")
+    trainer = SimpleNamespace(
+        global_step=112570, optimizers=[SimpleNamespace(param_groups=[{"lr": 0.0}])] * 2
+    )
+    marker = dict(_marker(trainer, 9, 0, live), world_size=32)
+    assert "sha256" not in _marker(SimpleNamespace(global_step=11257), 0, 0, live)
+    path.write_text(json.dumps(marker))
+    pin = file_hash(path)
+    with pytest.raises(ValueError, match="no pending"):
+        verify_pending_final(run, "101", pin)
+    (last / "val_metrics.json").unlink()
+    (live / "val_metrics.json").write_text('{"loss_epoch":')
+    with pytest.raises(ValueError, match="no pending"):
+        verify_pending_final(run, "101", pin)
+    (live / "val_metrics.json").unlink()
+    with pytest.raises(ValueError, match="active checkpoint"):
+        verify_pending_final(run, "100", pin)
+    with pytest.raises(ValueError, match="no pending"):
+        verify_pending_final(run, "101", "0" * 64)
+    assert verify_pending_final(run, "101", pin)["step"] == 112570
+    monkeypatch.setenv("SLURM_JOB_ID", "102")
+    monkeypatch.setenv("DSPARK_TEN_PREVIOUS", "101")
+    monkeypatch.setenv("DSPARK_TEN_FINAL_MARKER", pin)
+    # A same-size change before the restart would pass a before/after comparison alone.
+    (live / "optimizer_state_dict.pt").write_bytes(b"other")
+    assert audit(tmp_path, "ten", "102", "start") == 0
+    changed = json.loads((dep / "before-validation.json").read_text())
+    scan = dep / "before-validation-scan.json"
+    scan.write_text(json.dumps(dict(changed, scan_job_id="102")))
+    with pytest.raises(ValueError, match="unverified"):
+        pilot_receipts.verify_pending_scan(live, dep, tmp_path / "packs")
+    (live / "optimizer_state_dict.pt").write_bytes(b"saved")
+    assert audit(tmp_path, "ten", "102", "start") == 0
+    before = json.loads((dep / "before-validation.json").read_text())
+    scan.write_text(json.dumps(dict(before, scan_job_id="101")))
+    with pytest.raises(ValueError, match="unverified"):
+        pilot_receipts.verify_pending_scan(live, dep, tmp_path / "packs")
+    scan.write_text(json.dumps(dict(before, scan_job_id="102")))
+    (dep / "before-validation.json").write_text("{}")
+    with pytest.raises(ValueError, match="unverified"):
+        pilot_receipts.verify_pending_scan(live, dep, tmp_path / "packs")
+    (dep / "before-validation.json").write_text(json.dumps(before))
+    totals = dict(
+        verified_rank_updates=3602239,
+        on_examples=13781500,
+        on_tokens=21003176730,
+        off_examples=0,
+        off_tokens=0,
+        off_sampled_anchors=0,
+    )
+    monkeypatch.setattr(pilot_receipts, "audit_consumption", lambda *args: totals)
+    with pytest.raises(ValueError, match="incomplete training"):
+        pilot_receipts.verify_pending_scan(live, dep, tmp_path / "packs")
+    totals["verified_rank_updates"] += 1
+    pilot_receipts.verify_pending_scan(live, dep, tmp_path / "packs")
+    assert json.loads((dep / "before-validation-receipts.json").read_text()) == totals
+    (last / "validation.json").write_text("{}")
+    with pytest.raises(ValueError, match="no pending"):
+        verify_pending_final(run, "101", pin)
 
 
 @pytest.mark.parametrize(
