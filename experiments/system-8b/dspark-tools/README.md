@@ -27,3 +27,40 @@ and the specialist's upper bound is below 10%. Otherwise report inconclusive.
 Prioritize ongoing speculative decoding research. Check Slurm before submitting,
 use reduced job priority and fresh attempt paths. Keep all decoded captures,
 logs, BFCL inputs and tool results on Clariden. No model or Slack publication.
+
+## Private runtime inputs
+
+Use the upstream repositories and hashes in pins.json. Download
+`chat_templates/Apertus_1p5/chat_template.jinja` from swiss-ai/apertus-omni-tokenizer.
+Fetch the two parser files from swiss-ai/vllm under `vllm/reasoning` and
+`vllm/tool_parsers`, and the old pair from the tokenizer repository under
+`parsers/vllm` with the filename prefix `old_`. Place those files under
+`$root/sources` alongside swiss-ai/evals-post-train's `scripts/custom/bfcl.py`,
+`requirements/bfcl-runtime.lock` and the PyPI bfcl-eval 2026.3.23 wheel named
+`bfcl.whl`. Keep the directory private. The runtime copies only the pinned
+DSpark overlays and patches from the sibling December 2 archive. Bind mounts
+replace the parser modules. Only two import paths change for the July image.
+
+Build the offline CPU evaluator on a connected machine. The campaign used
+Astral's stripped aarch64 GNU CPython 3.11.16 build 20260901, archive digest
+`f9308ed57184fae73941c712ed847be420ce36d31ba73ce53f0508a1ee752f68`.
+Extract to `python/`, then from the parent directory run
+
+```bash
+uv pip install --target site --no-deps --python-version 3.11 \
+  --python-platform aarch64-manylinux_2_35 --require-hashes \
+  --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
+  -r sources/bfcl-runtime.lock
+unzip -q sources/bfcl.whl -d site
+cp sources/bfcl.py .
+tar -czf bfcl-arm.tgz python site bfcl.py
+sha256sum bfcl-arm.tgz > bfcl-arm.sha256
+```
+
+Use the same verified bundle on every node. The evaluator invokes the pinned
+driver with the OpenAI SDK and keeps its generation, tool simulation and scoring
+intact. It traces individual HTTP attempts and simulated execution separately.
+Official v3 averages the three group columns of that driver. Relevance and
+irrelevance are evaluated and reported separately from the groups in this version.
+The timing client uses the package's function schema conversion, language hints
+and single-entry AST checker. Ground truths align by position as in the runner.

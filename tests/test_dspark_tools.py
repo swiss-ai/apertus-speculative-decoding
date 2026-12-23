@@ -38,3 +38,13 @@ def test_arms_match_runtime(smoke):
         argv = paired.serve_command(head, k, 123)
         assert argv[argv.index("--tensor-parallel-size") + 1] == "1"
         assert ("--speculative-config" in argv) == bool(k)
+
+
+def test_screen_independence_and_argument_types(smoke):
+    evaluation = importlib.import_module("evaluation")
+    rows = list(evaluation.synthetic(160))
+    ids = {task["id"] for _, task, _ in rows}
+    assert len(ids) == 160 and all(key.startswith("pilot_") for key in ids)
+    assert sum(len(truth) for _, _, truth in rows) == 200
+    assert evaluation.valid_args("{}")
+    assert not any(evaluation.valid_args(val) for val in ("[", "42", "[]", None, "null"))
