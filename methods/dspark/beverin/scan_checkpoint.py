@@ -55,11 +55,11 @@ def main():
     print("FINITENESS_SCAN " + json.dumps({"finite": report["finite"], "output": str(args.output)}))
     if not finite:
         raise SystemExit(1)
-    if os.environ.get("DSPARK_TEN_PILOT") == "1":
+    if os.environ.get("DSPARK_TEN_PILOT") == "1" or os.environ.get("DSPARK_TEN_FROM"):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train/thinking-on"))
-        from pilot_receipts import verify_pilot
+        from pilot_receipts import verify_segment
 
-        verify_pilot(args.checkpoint, args.output.parent, Path(os.environ["DSPARK_TRAIN_PACKS"]))
+        verify_segment(args.checkpoint, args.output.parent, Path(os.environ["DSPARK_TRAIN_PACKS"]))
 
 
 if __name__ == "__main__":

@@ -89,9 +89,12 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "SBATCH_EXTRA": "--hold",
     }
 
-    def attempt(mode="start", **extra):
+    def attempt(mode="start", *args, **extra):
         result = subprocess.run(
-            ["/bin/bash", str(launcher), mode], env={**env, **extra}, capture_output=True, text=True
+            ["/bin/bash", str(launcher), mode, *args],
+            env={**env, **extra},
+            capture_output=True,
+            text=True,
         )
         return result.returncode
 
@@ -132,3 +135,43 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         assert expected in batch
     for key in ("CHECK_ROWS", "MAX_STEPS", "BEVERIN_FAULT_INJECT", "BEVERIN_VALIDATION_SCAN"):
         assert f"export {key}=" not in batch
+
+    # A second allocation must have distinct provenance and a successful predecessor.
+    initial = (sub / "sbatch-argv.json").read_bytes()
+    params = ["1234", "640", "6824", "b" * 64]
+    history = f"1234|dspark-70b-{run_id}|COMPLETED|0:0"
+    assert attempt("start", *params) != 0
+    assert attempt("start", *params, HISTORY=history, REJECT="1") != 0
+    assert attempt("start", *params, HISTORY=history, QUEUE=f"dspark-70b-{run_id}") != 0
+    assert attempt("start", *params[:-1], "invalid", HISTORY=history) != 0
+    assert attempt("check", *params, HISTORY=history) == 0
+    assert len(calls.read_text().splitlines()) == 1
+    assert attempt("start", *params, HISTORY=history) == 0
+    assert attempt("start", *params, HISTORY=history) != 0
+    assert len(calls.read_text().splitlines()) == 2
+    assert (sub / "sbatch-argv.json").read_bytes() == initial
+    after = study / "after-1234"
+    args = json.loads((after / "sbatch-argv.json").read_text())["argv"]
+    assert args[2:-1] == ["--parsable", "--no-requeue"]
+    assert (after / "submit.cmd").read_text().endswith(" start " + " ".join(params) + "\n")
+    resumed = Path(args[-1])
+    assert resumed != script and script.read_text() == batch
+    subprocess.run(["bash", "-n", str(resumed)], check=True)
+    for expected in (
+        "#SBATCH --time=24:00:00",
+        "#SBATCH --nodes=16",
+        "export EPOCHS=10\n",
+        "export LR=3e-4",
+        f"export DATA={data}",
+        f"export RUN_ID={run_id}",
+        f"export DATA_PROVENANCE={after}/data-provenance",
+        "export DSPARK_TEN_PILOT=0",
+        "export DSPARK_TEN_PREVIOUS=1234",
+        "export DSPARK_TEN_FROM=640",
+        "export DSPARK_TEN_SCAN=" + params[-1],
+        "export BEVERIN_SEGMENT_STEPS=6824",
+        "86400 - 2400",
+        'ten_preflight.py" resume --hash',
+        "scan_checkpoint.py",
+    ):
+        assert expected in resumed.read_text()

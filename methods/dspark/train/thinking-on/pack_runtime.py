@@ -42,6 +42,11 @@ def install(Trainer, schedule=None):
             check_optimizer(self, schedule)
             if os.environ.get("DSPARK_TEN_PILOT") == "1" and self.global_step >= 640:
                 raise ValueError("this allocation already reached its checkpoint limit")
+            if os.environ.get("DSPARK_TEN_EPOCH") == "1" and os.environ.get("DSPARK_TEN_FROM"):
+                start = int(os.environ["DSPARK_TEN_FROM"])
+                stop = int(os.environ["BEVERIN_SEGMENT_STEPS"]) or schedule["total_updates"]
+                if not self.resume_from_checkpoint or not start <= self.global_step < stop:
+                    raise ValueError("trainer outside the verified continuation range")
 
         Trainer.setup_optimizer = setup_optimizer
 

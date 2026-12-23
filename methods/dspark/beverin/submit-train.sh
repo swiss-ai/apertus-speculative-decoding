@@ -18,6 +18,9 @@ TIME="${TIME:-24:00:00}"
 CHAIN="${CHAIN:-1}"
 LOG_ROOT="${WORK}/logs"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+if [[ "${DSPARK_TEN_EPOCH:-0}" == 1 && -n "${DSPARK_TEN_PREVIOUS:-}" ]]; then
+  STAMP="after-${DSPARK_TEN_PREVIOUS}-${STAMP}"
+fi
 mkdir -p "${LOG_ROOT}"
 # ALPS is opt-in so historical launches keep the old image and checkpoint cadence.
 SRUN_NETWORK=""
@@ -66,7 +69,8 @@ pass_env() {
            BEVERIN_FAULT_INJECT BEVERIN_FAULT_STEP BEVERIN_FAULT_CORRUPT_WRITE \
            BEVERIN_MILESTONE_INTERVAL BEVERIN_RING_KEEP BEVERIN_DISABLE_INTERRUPT_SAVE \
            DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO \
-           DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD; do
+           DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD \
+           DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN; do
     if [ -n "${!v+x}" ]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
   done
 }
@@ -93,9 +97,14 @@ JOB_T0=\$(date +%s)
 echo "START \$(date -u -Iseconds) job=\${SLURM_JOB_ID} nodes=\${SLURM_JOB_NODELIST} edf=${EDF}"
 cat "\${REPO_ROOT}/REVISION" 2> /dev/null || true
 export WORK=${WORK}
-if [[ "\${DSPARK_TEN_PILOT:-0}" == 1 ]]; then
-  [[ "\${SLURM_JOB_NUM_NODES}" == 16 && ! -e "\${WORK}/runs/\${RUN_ID}" ]]
+if [[ "\${DSPARK_TEN_EPOCH:-0}" == 1 ]]; then
+  [[ "\${SLURM_JOB_NUM_NODES}" == 16 ]]
   python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" source
+  if [[ "\${DSPARK_TEN_PILOT}" == 1 ]]; then
+    [[ ! -e "\${WORK}/runs/\${RUN_ID}" ]]
+  else
+    python3 "\${REPO_ROOT}/methods/dspark/train/thinking-on/ten_preflight.py" resume --hash
+  fi
 fi
 # Scratch cleanup deletes files that look idle. Python imports only stat the
 # .py sources (the cached .pyc is read instead), so the code trees never look

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from pilot_gate import file_hash
@@ -54,6 +55,79 @@ def verify_source(data):
         "trainer": identity,
         "plan_sha256": file_hash(PLAN),
         "revision": (CODE / "REVISION").read_text().strip(),
+    }
+
+
+def verify_resume(run, previous, step, stop, scan_hash, *, full):
+    """Compare the live checkpoint to the last audit. Hash large files on the batch node."""
+    sys.path.insert(0, str(CODE / "methods/dspark/beverin"))
+    from checkpoint_layout import list_verified
+    from epoch_results import CHECKPOINT_FILES, check_state, pinned_schedule
+
+    plan = pinned_schedule()
+    total, epoch = plan["total_updates"], plan["updates_per_epoch"]
+    if not 0 < step < total or not (
+        (step < stop < total and stop % epoch) or (stop == 0 and step >= total - epoch)
+    ):
+        raise ValueError("invalid continuation range or premature stop at validation")
+    root = run / "checkpoints"
+    live = root / "0"
+    dep = run / "deployments" / previous
+    path = dep / "finiteness-scan.json"
+    if file_hash(path) != scan_hash:
+        raise ValueError("previous scan digest changed")
+    scan = read(path)
+    audit = read(dep / "job-audit.json")
+    marker = check_state(live, step, plan)
+    verified = list_verified(str(root))
+    if (
+        not verified
+        or verified[-1][:2] != (step, str(live))
+        or any(p.name.isdigit() and p != live for p in root.iterdir())
+        or (root / "numerical-failure.json").exists()
+        or audit["job_id"] != previous
+        or audit["run_id"] != run.name
+        or audit["status"] != "ok"
+        or audit["errors"]
+        or audit["return_code"] != 0
+        or audit["final_state"] != read(live / "training_state.json")
+        or marker["job_id"] != previous
+        or scan["finite"] is not True
+        or scan["checkpoint"] != str(live)
+        or scan["verified_finite_marker"] != marker
+        or set(scan["sha256"]) != set(CHECKPOINT_FILES)
+    ):
+        raise ValueError("resume does not match the audited checkpoint")
+    # The original pilot predates scan_job_id. Its receipt pins the scan directly.
+    pilot = previous == "818837"
+    receipts = read(dep / ("pilot-receipts.json" if pilot else "segment-receipts.json"))
+    if (
+        (pilot and (step != 640 or not receipts["requested_stop_reached"]))
+        or (not pilot and scan["scan_job_id"] != previous)
+        or receipts["job_id"] != previous
+        or receipts["global_step"] != step
+        or receipts["scan_sha256"] != scan_hash
+        or receipts["verified_rank_updates"] != step * plan["ranks"]
+        or receipts["off_examples"]
+        or receipts["off_tokens"]
+        or receipts["off_sampled_anchors"]
+    ):
+        raise ValueError("incomplete receipts or mismatched scan")
+    for name in CHECKPOINT_FILES:
+        f = live / name
+        if not f.stat().st_size == marker["files"][name] > 0 or f.is_symlink():
+            raise ValueError("checkpoint size or path changed for " + name)
+        if (full or name not in ("model.safetensors", "optimizer_state_dict.pt")) and (
+            file_hash(f) != scan["sha256"][name]
+        ):
+            raise ValueError("checkpoint digest changed for " + name)
+    return {
+        "job_id": previous,
+        "step": step,
+        "stop": stop,
+        "scan_sha256": scan_hash,
+        "learning_rates": marker["learning_rates"],
+        "all_files_hashed": full,
     }
 
 
@@ -122,12 +196,23 @@ def admit(data, folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["source", "boundary", "admit"])
+    parser.add_argument("mode", choices=["source", "resume", "boundary", "admit"])
+    parser.add_argument("--hash", action="store_true")
     parser.add_argument("--row", type=Path)
     args = parser.parse_args()
     inputs = Path(os.environ["DATA"])
     if args.mode == "source":
         print(json.dumps(verify_source(inputs)))
+    elif args.mode == "resume":
+        result = verify_resume(
+            Path(os.environ["WORK"]) / "runs" / os.environ["RUN_ID"],
+            os.environ["DSPARK_TEN_PREVIOUS"],
+            int(os.environ["DSPARK_TEN_FROM"]),
+            int(os.environ["BEVERIN_SEGMENT_STEPS"]),
+            os.environ["DSPARK_TEN_SCAN"],
+            full=args.hash,
+        )
+        print("DSPARK_TEN_RESUME_OK", json.dumps(result, sort_keys=True))
     elif args.mode == "boundary":
         boundary_row(inputs, args.row)
     else:

@@ -71,6 +71,10 @@ Recalculate from the actual verified checkpoint and observed timing before each 
 
 ### Check a restart
 
+Use `launch-ten.sh check PREVIOUS_JOB SAVED_STEP STOP_STEP SCAN_SHA256` on the deployed revision. For the first continuation these arguments are `818837 640 6824 3e6f6ba0e236c5d0f192a88c380455874f86667d17bfc71e63dbcd49ce580e0d`. Supply the SHA-256 of the predecessor's independent scan. Use the actual completed step even if wall time cut a segment short. Stop steps are absolute, with zero reserved for letting the final epoch and its validation finish naturally.
+
+After the check, the same arguments with `start` request one 24-hour allocation. The launcher checks the queue, locks the campaign and reserves a separate submission directory under `after-PREVIOUS_JOB`. It checks the previous audit, active checkpoint, receipt counts and saved learning rates. The batch node checks all five checkpoint digests before starting extraction. At the end, the independent scan and cumulative receipt audit cover the new checkpoint. Inspect the resulting Slurm state, job audit, scan and receipt digest before the next submission.
+
 The [projected allocations](allocation_budget.tsv) include the global step before startup, the zero-based epoch index, the number of local updates to skip in that epoch and the learning rate for the first new update. Check both optimizers against that rate after restoring the scheduler. Compute it from the full training horizon before slicing the sampler. The first row starts fresh. All later rows assume the preceding allocation saved its planned last update.
 
 For example, allocation 4 crosses the first validation boundary and ends at step 15,283. Allocation 5 should start in epoch index 1, skip 4,026 local updates and take update 15,284 at 0.000261888. If the saved step differs, recalculate the remaining budget from that step. An epoch-end checkpoint with `local_step=0` also requires checking the archived validation before starting the next epoch.
