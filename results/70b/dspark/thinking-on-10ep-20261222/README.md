@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Next segment queued behind 819925
+
+Beverin [accepted job 820251](820251/accepted.txt) on December 23, 2026 at 10:14 UTC with [Slurm dependency `afterok:819925`](820251/sbatch-argv.json). At submission 819925 was waiting for priority, with the last verified checkpoint at step 640. The dependency permits only a successful predecessor to release job 820251. If 819925 fails, inspect the failed allocation and the blocked dependency before any recovery.
+
+The [forecast](820251/forecast.txt) assumes 819925 reaches step 6,824. At 13 seconds per update, steps 6,825–11,176 need 15 h 43 min of training. One hour of startup and a 40-minute shutdown margin bring the estimate to 17 h 23 min. The [18-hour request](820251/launch.sbatch) covers 16 nodes and 64 GPUs, at most 1,152 allocated GPU-hours. Stopping 81 updates before the epoch boundary leaves the complete validation pass for a later allocation.
+
+The [launcher](https://github.com/swiss-ai/apertus-speculative-decoding/tree/bb21a20ccbe049383f72f226e14fe41bbc6f812c/methods/dspark/train/thinking-on) pins the predecessor script retrieved from Slurm. The batch node reads the actual step and scan digest from 819925's receipts, checks the audited state and rehashes all five files before extraction. If 819925 saves early, the successor resumes from the first missing update and may itself stop short of 11,176. The [input digests](820251/inputs.sha256), [submission receipt](820251/sbatch-result.json) and [archive manifest](820251/manifest.sha256) identify the expected inputs and the script Slurm accepted.
+
 ## First continuation submitted
 
 Beverin [accepted job 819925](819925/accepted.txt) at 06:50:10 UTC on December 23, 2026. Slurm showed a priority wait at collection time. Its displayed start and end times are estimates. The [request](819925/sbatch-argv.json) covers one 24-hour allocation of 16 nodes and 64 GPUs, up to 1,536 allocated GPU-hours. Slurm requeue is disabled.
