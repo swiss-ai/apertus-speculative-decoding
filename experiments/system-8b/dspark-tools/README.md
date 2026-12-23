@@ -106,3 +106,22 @@ deployment and load on the first 32 prompts precede warm-up. TTFT starts
 at the first content, reasoning or structured call delta visible to the
 client. Time to a correct call uses the completion of the entire request.
 All errors and truncated calls stay in the wall-time denominator.
+
+## Rebuild the comparison
+
+After verifying each export against its SHA256SUMS and unpacking into an
+empty local directory, set `data` to that directory. With the repository
+analysis dependencies installed, run the following using the actual
+successful attempt names in block order.
+
+```bash
+python "$here/report.py" "$data/report.json" "$data/pilot01/selection.json" \
+    "$data/pilot01/current" "$data/eval01/current" "$data"/confirm0{1..8}/current
+MPLBACKEND=Agg python "$here/publish.py" "$data/report.json"
+```
+
+The pilot archive is created before selection. Keep the subsequently frozen
+selection alongside it. Compare that record against the copy from every later
+allocation. The analysis checks the pilot summary hashes, selected lengths,
+measurement revision, checkpoint, deployment and pairing records. The second
+command writes local tables and a chart. Neither command posts results.
