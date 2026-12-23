@@ -48,3 +48,44 @@ def test_screen_independence_and_argument_types(smoke):
     assert sum(len(truth) for _, _, truth in rows) == 200
     assert evaluation.valid_args("{}")
     assert not any(evaluation.valid_args(val) for val in ("[", "42", "[]", None, "null"))
+
+
+def test_counterbalance_and_speculation(smoke):
+    campaign = importlib.import_module("campaign")
+    timing = importlib.import_module("timing")
+    for block in (1, 3, 5, 7):
+        assert campaign.schedule(block) == campaign.schedule(block + 1)[::-1]
+    spec = dict(
+        drafts=10,
+        draft_tokens=30,
+        accepted_tokens=11,
+        acceptance_rate_per_position={"0": 0.7, "1": 0.3, "2": 0.1},
+    )
+    assert timing.counters_ok(spec, 3)
+    assert not timing.counters_ok(spec, 7)
+    assert not timing.counters_ok(spec, 0)
+    assert not timing.counters_ok({**spec, "accepted_tokens": 12}, 3)
+
+
+def test_correct_rate_keeps_failed_and_partial_calls_in_time(smoke):
+    timing = importlib.import_module("timing")
+    rows = [
+        dict(
+            id=str(i),
+            success=i != 2,
+            status=200 if i != 2 else 500,
+            finish="tool_calls",
+            completion_tokens=6,
+            prompt_tokens=20,
+            e2e_ms=30,
+            ttft_ms=5,
+            tpot_ms=5,
+            calls=i + 1,
+        )
+        for i in range(3)
+    ]
+    scores = {r["id"]: dict(correct=True, required=2, malformed=False) for r in rows}
+    stats = timing.summary(rows, scores, dict(seconds=4, counters_ok=True), True)
+    assert stats["correct_calls_s"] == 0.5
+    assert stats["requests_s"] == 0.75
+    assert not stats["reliable"]

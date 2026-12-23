@@ -33,5 +33,4 @@ if [[ "$stage" == smoke ]]; then
     run_container reference "$out/reference" "$here/smoke.py" || status=1
     exit "$status"
 fi
-echo "unknown stage $stage" >&2
-exit 2
+run_container current "$out/current" "$here/campaign.py" "$stage" "$1"

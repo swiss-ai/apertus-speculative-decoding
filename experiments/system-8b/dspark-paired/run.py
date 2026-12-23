@@ -526,13 +526,13 @@ def capture(url: str, deployment_id: str, out: Path, prompts: list, modes: tuple
     return records
 
 
-def correctness(captured: dict, block: int, partition: int) -> dict:
+def correctness(captured: dict, block: int, partition: int, modes_to_check=MODES) -> dict:
     from apertus_bench.correctness import calibrate_gate, compare_captures
 
     plain = captured[("plain", 0)]
     restart = captured[("plain-restart", 0)]
     controls = {}
-    for mode in MODES:
+    for mode in modes_to_check:
         original, relaunched = plain[mode], restart[mode]
         controls[mode] = [
             compare_captures(*original),

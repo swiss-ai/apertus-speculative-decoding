@@ -13,10 +13,35 @@ rev=$(git rev-parse HEAD)
 here="$repo/experiments/system-8b/dspark-tools"
 [[ $root = /* && $attempt =~ ^[[:alnum:]_-]+$ && $minutes =~ ^[0-9]+$ ]]
 [[ $part =~ ^(debug|normal|preemptable|normal,preemptable)$ ]]
-[[ $stage == smoke && -z $(git status --porcelain --untracked-files=no) ]]
+[[ -z $(git status --porcelain --untracked-files=no) ]]
+case "$stage" in
+    smoke) [[ $# == 0 ]] ;;
+    screen|confirm|official)
+        [[ $# == 2 && $1 =~ ^[1-8](,[1-8])*$ && $2 =~ ^[[:alnum:]_-]+$ ]]
+        python3 - "$stage" "$root/$2" <<'CHECK'
+import json
+import sys
+from pathlib import Path
+
+stage, source = sys.argv[1], Path(sys.argv[2])
+if stage == "screen":
+    for variant in ("current", "reference"):
+        if not json.loads((source / variant / "smoke.json").read_text())["passed"]:
+            raise SystemExit("smoke failed")
+else:
+    record = json.loads((source / "selection.json").read_text())
+    if not record["selected"] or not record["projection"]:
+        raise SystemExit("requires frozen selection and estimate")
+CHECK
+        ;;
+    *) exit 2 ;;
+esac
 python3 "$here/runtime.py" "$root"
 out="$root/$attempt"
 mkdir "$out"
+if [[ $stage == official || $stage == confirm ]]; then
+    cp "$root/$2/selection.json" "$out/"
+fi
 squeue -h -u "$USER" -o '%i|%j|%T|%r|%Q|%P' > "$out/queue.txt"
 # Do not queue ahead of active or eligible work, including other campaigns.
 if awk -F'|' '$2 !~ /^tu8-/ && $4 !~ /^(Dependency|DependencyNeverSatisfied|JobHeldUser)$/ {print; busy=1}
