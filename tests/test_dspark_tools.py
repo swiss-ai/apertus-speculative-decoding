@@ -236,7 +236,9 @@ def test_selection_and_runtime_match_every_measurement(smoke, tmp_path, monkeypa
         "selected": {"think-off": {"k": 7}},
         "source_sha256": {"block-1/b1-x/c32/summary.json": "h"},
     }
+    frozen["projection"] = {"timed_seconds": 100.0}
     local = {**frozen, "source_sha256": {"/tmp/block-1/b1-x/c32/summary.json": "h"}}
+    local["projection"] = {"timed_seconds": 100.000000000001}
     monkeypatch.setattr(report, "freeze", lambda _: local)
     pin = {name: report.checkpoint(name) for name in report.RUNTIME["heads"]}
     folders = [tmp_path / name / "current" for name in ("official", "confirm")]
@@ -262,3 +264,27 @@ def test_selection_and_runtime_match_every_measurement(smoke, tmp_path, monkeypa
     (folders[1].parent / "selection.json").write_text("{}")
     with pytest.raises(ValueError, match="different frozen"):
         report.verify_selection(tmp_path, folders, frozen)
+
+
+def test_official_trace_observes_malformed_replies(smoke):
+    import httpx
+
+    ev = importlib.import_module("evaluation")
+    report = importlib.import_module("report")
+    bad = {"function": {"name": "get_temperature"}}
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [{"message": {"tool_calls": [bad]}}],
+            "usage": {"prompt_tokens": False, "completion_tokens": -1},
+        },
+    )
+    details = ev.response_details(response)
+    assert details["malformed"] == 1
+    assert response.json()["choices"][0]["message"]["tool_calls"] == [bad]
+    assert not report.transport_stats([dict(kind="serve", status=200, **details)])[1]
+    for payload in (b"{}", b"invalid", b'{"choices":[]}'):
+        assert (
+            ev.response_details(httpx.Response(200, content=payload))["error"]
+            == "MalformedResponse"
+        )

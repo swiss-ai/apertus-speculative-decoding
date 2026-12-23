@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import statistics
 from collections import Counter
 from pathlib import Path
@@ -38,9 +39,21 @@ def verify_selection(pilot, folders, selection):
 
     def portable(record):
         hashes = {str(Path(*Path(k).parts[-4:])): v for k, v in record["source_sha256"].items()}
-        return json.dumps({**record, "source_sha256": hashes}, sort_keys=True)
+        return json.loads(json.dumps({**record, "source_sha256": hashes}))
 
-    if portable(regenerated) != portable(selection):
+    def matches(a, b):
+        # libm and Python's summation algorithm may vary across the two hosts.
+        if isinstance(a, float):
+            return type(b) in (float, int) and math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-9)
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, dict):
+            return a.keys() == b.keys() and all(matches(v, b[k]) for k, v in a.items())
+        if isinstance(a, list):
+            return len(a) == len(b) and all(matches(x, y) for x, y in zip(a, b, strict=True))
+        return a == b
+
+    if not matches(portable(regenerated), portable(selection)):
         raise ValueError("selection is not reproducible from the two pilot blocks")
     revisions = set()
     for folder in folders:
@@ -98,9 +111,10 @@ def transport_stats(requests):
     serves = [r for r in requests if r["kind"] == "serve"]
     success = [r for r in serves if r["status"] == 200 and "error" not in r]
     complete = all(
-        r.get("completion_tokens") is not None and r.get("prompt_tokens") is not None
+        type(count) is int and count >= 0
         for r in serves
         if r["status"] == 200
+        for count in (r.get("completion_tokens"), r.get("prompt_tokens"))
     )
     return len(success) / len(serves), complete
 

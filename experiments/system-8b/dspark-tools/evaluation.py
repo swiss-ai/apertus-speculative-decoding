@@ -154,6 +154,35 @@ def score(handler, task, task_id, calls):
     )
 
 
+def response_details(response):
+    """Observe a reply without changing how the SDK handles an invalid body."""
+    try:
+        raw = response.json()
+        choice = raw["choices"][0]
+        message = choice["message"]
+        calls = message.get("tool_calls") or []
+        usage = raw.get("usage") or {}
+        if not isinstance(calls, list):
+            return {"error": "MalformedResponse", "malformed": 1}
+        malformed = sum(
+            not isinstance(call, dict)
+            or not isinstance(call.get("function"), dict)
+            or not call["function"].get("name")
+            or not valid_args(call["function"].get("arguments"))
+            for call in calls
+        )
+        return dict(
+            finish=choice.get("finish_reason"),
+            calls=len(calls),
+            malformed=malformed,
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            reasoning=bool(message.get("reasoning")),
+        )
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, RecursionError):
+        return {"error": "MalformedResponse", "malformed": 1}
+
+
 def trace(out):
     """Record SDK attempts, retries and simulator time without changing requests."""
     import httpx2 as httpx
@@ -188,18 +217,7 @@ def trace(out):
             response = send(self, request, *args, **kwargs)
             row["status"] = response.status_code
             if response.is_success:
-                raw = response.json()
-                choice = raw["choices"][0]
-                calls = choice["message"].get("tool_calls") or []
-                usage = raw.get("usage") or {}
-                row.update(
-                    finish=choice.get("finish_reason"),
-                    calls=len(calls),
-                    malformed=sum(not valid_args(c["function"]["arguments"]) for c in calls),
-                    prompt_tokens=usage.get("prompt_tokens"),
-                    completion_tokens=usage.get("completion_tokens"),
-                    reasoning=bool(choice["message"].get("reasoning")),
-                )
+                row.update(response_details(response))
             return response
         except Exception as exc:
             row["error"] = type(exc).__name__
