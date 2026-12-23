@@ -1,10 +1,20 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First segment completed
+
+[Beverin job 818837](818837/finish/accounting.psv) ran from December 22 at 22:55:39 to December 23 at 01:58:34 UTC, using 195.11 allocated GPU-hours. It [saved step 640](818837/finish/final-training-state.json) of 112,570 and exited successfully at the requested stop. That covers 5.69% of epoch one and 0.57% of the ten-epoch run. The first held-out evaluation follows step 11,257.
+
+- The [independent scan](818837/finish/finiteness-scan.json) found finite weights and optimizer state. The [checkpoint marker](818837/finish/verified-finite.json) records both learning rates at 0.000170666667 for update 641. The [job audit](818837/finish/job-audit.json) found one attempt and no errors. The [ledger](818837/finish/rollback-ledger.json) records zero rollbacks.
+- All [20,480 rank updates](818837/finish/pilot-receipts.json) match the planned order with zero replays. They cover 78,330 thinking-on examples, 119,326,202 supervised tokens and 10,485,106 sampled anchors. All thinking-off counts are zero.
+- [Logged training loss](818837/finish/progress.json) averaged 1.123 over the first 100 updates and 0.727 over the last 100. All 640 logged losses and gradient norms were finite. Between the first and last complete receipts, the mean interval was 12.799 seconds including periodic saves. Budgeting 13 seconds per update still allows 6,184 further updates in 24 hours with one hour for startup and 40 minutes for shutdown.
+- Before training, [the full-length replay](818837/finish/boundary-check.log) returned identical token IDs and finite hidden states. The [ten-epoch restart test](818837/finish/runtime-admission.json) used synthetic data. Pack 17,729 is due in production at update 9,304 on rank 27.
+- The [finish manifest](818837/finish/manifest.sha256) covers the archived runtime configuration, trainer and extraction commands, patches, hashes and metrics. The [raw file checksums](818837/finish/runtime.sha256) are relative to the run directory on Beverin. The project store retains the verification script at `provenance/818837-finish/verify-818837.py` under the study directory below.
+
 ## First submission
 
 Beverin [accepted job 818837](818837/accepted.txt) at 15:19:04 UTC on December 22, 2026. The submission snapshot was pending priority. Its start and end times were scheduler estimates. The [one-shot receipt](818837/sbatch-result.json) covers one six-hour allocation of 16 MI300A nodes, four GPUs per node. Slurm requeue is disabled. The launcher submitted no successor.
 
-The [Slurm script](818837/launch.sbatch) matches the script retrieved from Slurm by job ID and the digest in the [submission arguments](818837/sbatch-argv.json). It requests a fresh start with a planned stop at **update 640 of 112,570**. The ten-epoch learning rate peaks at 0.0003 after 1,125 updates. The first stop should save both rates at about 0.000170667. The [plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md) describes the validation and restart criteria.
+The [Slurm script](818837/launch.sbatch) matches the script retrieved from Slurm by job ID and the digest in the [submission arguments](818837/sbatch-argv.json). It requests a fresh start with a planned stop at **update 640 of 112,570**. The ten-epoch learning rate peaks at 0.0003 after 1,125 updates. The [plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md) describes the validation and restart criteria.
 
 The separate [one-epoch baseline](https://github.com/swiss-ai/apertus-speculative-decoding/tree/87f8d2746251485cfcf27a16ffdadfec3b387b1c/results/70b/dspark/thinking-data-20261204/recovery#validation-completed) remains at step 11,257. The mixed arm has its own run directory. This launch reads only the thinking-on partition of [assembly 4148251](../thinking-data-20261204/recovery/4148251-comparison.json).
 
@@ -14,4 +24,4 @@ The separate [one-epoch baseline](https://github.com/swiss-ai/apertus-speculativ
 - The [archive and input digests](818837/inputs.sha256), [dataset manifest](818837/dataset-manifest.json) and [environment](818837/environment.toml) identify the protected inputs. The [submission manifest](818837/manifest.sha256) can be verified with `sha256sum -c manifest.sha256` inside `818837`.
 - Under `/capstor/store/cscs/swissai/infra01/speculative-decoding/dspark-opb-70b-thinking-on-dec04/ten-epoch-dec22` the project store holds the source archive in `provenance` and the new run in `training/runs/opb70b-on-10ep-dec22`. Checkpoints, full logs and per-rank optimizer receipts remain there. Restricted inputs stay on the cluster.
 - Before any production updates, the [in-job checks](../../../../methods/dspark/train/thinking-on/admit-ten.sh) require matching teacher files on every node, the pinned trainer's synthetic restart test and a separate hidden-state request for pack 17,729. The expected returned shape is 8,192 × 6 × 8,192 with finite values and identical token IDs.
-- After the first stop, check the [independent scan](../../../../methods/dspark/beverin/scan_checkpoint.py), [receipt audit](../../../../methods/dspark/train/thinking-on/pilot_receipts.py), saved step and actual learning rates. A full 640-update segment produces 20,480 unique update/rank pairs. The next allocation needs separate approval.
+- For the continuation, check that the trainer loads step 640, skips the first 640 local updates and uses the saved learning rates. Verify update 641 on all 32 ranks.
