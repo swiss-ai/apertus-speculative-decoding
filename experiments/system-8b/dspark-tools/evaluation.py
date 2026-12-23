@@ -174,6 +174,7 @@ def response_details(response):
         return dict(
             finish=choice.get("finish_reason"),
             calls=len(calls),
+            unparsed_marker=not calls and "<|tools_prefix|>" in (message.get("content") or ""),
             malformed=malformed,
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),

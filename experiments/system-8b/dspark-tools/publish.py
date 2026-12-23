@@ -95,7 +95,8 @@ def tables(report):
         header(
             "Official diagnostics",
             "Deployment | HTTP attempts | Transport | HTTP errors | "
-            "Timeouts | Truncated | Malformed | Parser exceptions | Function set | "
+            "Timeouts | Truncated | Malformed | Unparsed markers | "
+            "Parser exceptions | Function set | "
             "Arguments given matching functions | Complete set | Multi-turn serving p50 / p95 | "
             "Tool execution p50 / p95",
         )
@@ -110,6 +111,7 @@ def tables(report):
                 d["timeouts"],
                 d["truncated"],
                 d["malformed"],
+                d["unparsed_marker"],
                 d["resources"]["parser_exceptions"],
                 f"{d['function_accuracy']:.2%}",
                 "—" if arg is None else f"{arg:.2%}",
@@ -125,7 +127,8 @@ def tables(report):
         header(
             "Greedy reliability",
             "Deployment | Transport | HTTP errors | Timeouts | "
-            "Truncated | Malformed | Parser exceptions | Reliable blocks | Greedy passes",
+            "Truncated | Malformed | Unparsed markers | "
+            "Parser exceptions | Reliable blocks | Greedy passes",
         )
         for name, label in zip(NAMES, LABELS, strict=True):
             rows = [b[name] for b in data["blocks"]]
@@ -134,7 +137,13 @@ def tables(report):
                 f"{mean(r['transport'] for r in rows):.3%}",
                 *(
                     sum(r[m] for r in rows)
-                    for m in ("http_errors", "timeouts", "truncated", "malformed")
+                    for m in (
+                        "http_errors",
+                        "timeouts",
+                        "truncated",
+                        "malformed",
+                        "unparsed_marker",
+                    )
                 ),
                 sum(r["resources"]["parser_exceptions"] for r in rows),
                 sum(r["reliable"] for r in rows),

@@ -288,3 +288,16 @@ def test_official_trace_observes_malformed_replies(smoke):
             ev.response_details(httpx.Response(200, content=payload))["error"]
             == "MalformedResponse"
         )
+
+
+def test_tool_marker_disclosed_as_text_is_separate_from_bad_arguments(smoke):
+    import httpx
+
+    ev = importlib.import_module("evaluation")
+    diag = importlib.import_module("smoke_diagnostics")
+    raw = '<|tools_prefix|>[{"get_temperature":{}}]<|tools_suffix|>'
+    assert diag.empty_diagnostics(raw)["expected_payload"]
+    assert not diag.empty_diagnostics(raw[:-24])["valid_list"]
+    message = {"content": raw}
+    row = ev.response_details(httpx.Response(200, json={"choices": [{"message": message}]}))
+    assert row["unparsed_marker"] and not row["calls"] and not row["malformed"]

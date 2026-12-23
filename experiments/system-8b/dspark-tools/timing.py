@@ -207,6 +207,7 @@ async def timing(client, out, k, load, tasks, order):
                 tpot_ms=r.tpot_ms,
                 e2e_ms=r.e2e_ms,
                 calls=len(calls),
+                unparsed_marker=not calls and "<|tools_prefix|>" in (r.final_output or ""),
                 reasoning=bool(r.reasoning_output),
                 output_sha256=hashlib.sha256(
                     json.dumps([r.final_output, calls], sort_keys=True).encode()

@@ -29,6 +29,25 @@ def continued(text):
     return bool(re.search(r"(?<![0-9.-])17(?![0-9])", text or ""))
 
 
+def empty_diagnostics(text):
+    # A failed tool parse can be returned as ordinary text with HTTP 200.
+    body = text or ""
+    prefix = "<|tools_prefix|>"
+    suffix = "<|tools_suffix|>"
+    payload = body.partition(prefix)[2].partition(suffix)[0].strip()
+    try:
+        parsed = json.loads(payload)
+    except ValueError:
+        parsed = None
+    return dict(
+        prefix=prefix in body,
+        suffix=suffix in body,
+        mentions_tool="get_temperature" in body,
+        valid_list=isinstance(parsed, list),
+        expected_payload=parsed == [{"get_temperature": {}}],
+    )
+
+
 def inspect(out):
     def read(name):
         return json.loads((out / (name + "-raw.json")).read_text())
@@ -50,6 +69,11 @@ def inspect(out):
             rows[name] = [continued(message.get("content")), continued(stream.get("final_output"))]
         else:
             rows[name] = [expected(name, source.get("tool_calls")) for source in (message, stream)]
+        if name == "empty":
+            rows["empty_text"] = [
+                empty_diagnostics(message.get("content")),
+                empty_diagnostics(stream.get("final_output")),
+            ]
     rows["replay"] = (out / "replay-raw.json").exists() and continued(
         read("replay").get("final_output")
     )

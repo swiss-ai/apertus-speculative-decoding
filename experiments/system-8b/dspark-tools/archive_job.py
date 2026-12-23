@@ -55,6 +55,7 @@ FIELDS = {
     "finish",
     "calls",
     "malformed",
+    "unparsed_marker",
     "prompt_tokens",
     "completion_tokens",
     "reasoning",

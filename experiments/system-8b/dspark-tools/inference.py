@@ -166,6 +166,7 @@ def pool_shards(rows, stats):
         reliable=all(s["reliable"] for s in stats),
         missing=sum(not r["calls"] for r in rows),
         malformed=sum(r["malformed"] for r in rows),
+        unparsed_marker=sum(r["unparsed_marker"] for r in rows),
         truncated=sum(r["finish"] == "length" for r in rows),
         correct_ms=distribution(r["e2e_ms"] for r in rows if r["credited"]),
         **{

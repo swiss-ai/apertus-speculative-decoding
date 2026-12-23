@@ -135,6 +135,7 @@ def diagnostics(rows, requests):
         http_errors=Counter(str(r["status"]) for r in serves if r["status"] != 200),
         timeouts=sum("timeout" in r.get("error", "").lower() for r in serves),
         malformed=sum(r.get("malformed", 0) for r in serves),
+        unparsed_marker=sum(r.get("unparsed_marker", False) for r in serves),
         empty_call_finishes=sum(
             r.get("finish") == "tool_calls" and not r.get("calls") for r in serves
         ),
