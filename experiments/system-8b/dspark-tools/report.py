@@ -8,7 +8,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from inference import NAMES, accuracy, compare, pool_shards, resources, verdict
+from inference import NAMES, accuracy, compare, pool_shards, request_failures, resources, verdict
 from select_lengths import freeze
 
 from apertus_bench.stats import distribution
@@ -132,8 +132,7 @@ def diagnostics(rows, requests):
         transport=transport,
         complete_usage=complete,
         reliable=transport >= 0.99 and complete,
-        http_errors=Counter(str(r["status"]) for r in serves if r["status"] != 200),
-        timeouts=sum("timeout" in r.get("error", "").lower() for r in serves),
+        **request_failures(serves),
         malformed=sum(r.get("malformed", 0) for r in serves),
         unparsed_marker=sum(r.get("unparsed_marker", False) for r in serves),
         empty_call_finishes=sum(

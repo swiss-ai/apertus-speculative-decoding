@@ -301,3 +301,19 @@ def test_tool_marker_disclosed_as_text_is_separate_from_bad_arguments(smoke):
     message = {"content": raw}
     row = ev.response_details(httpx.Response(200, json={"choices": [{"message": message}]}))
     assert row["unparsed_marker"] and not row["calls"] and not row["malformed"]
+
+
+def test_http_and_network_errors_are_disjoint(smoke):
+    inf = importlib.import_module("inference")
+    rows = [
+        dict(status=200),
+        dict(status=None, error="ReadTimeout"),
+        dict(status=None, error="ConnectError"),
+        dict(status=429),
+        dict(status=504),
+    ]
+    assert inf.request_failures(rows) == {
+        "http_errors": {"429": 1, "504": 1},
+        "timeouts": 1,
+        "other_no_response": 1,
+    }

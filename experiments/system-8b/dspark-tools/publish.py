@@ -95,7 +95,7 @@ def tables(report):
         header(
             "Official diagnostics",
             "Deployment | HTTP attempts | Transport | HTTP errors | "
-            "Timeouts | Truncated | Malformed | Unparsed markers | "
+            "Timeouts | Other no response | Truncated | Malformed | Unparsed markers | "
             "Parser exceptions | Function set | "
             "Arguments given matching functions | Complete set | Multi-turn serving p50 / p95 | "
             "Tool execution p50 / p95",
@@ -109,6 +109,7 @@ def tables(report):
                 f"{d['transport']:.3%}",
                 sum(d["http_errors"].values()),
                 d["timeouts"],
+                d["other_no_response"],
                 d["truncated"],
                 d["malformed"],
                 d["unparsed_marker"],
@@ -126,7 +127,7 @@ def tables(report):
             )
         header(
             "Greedy reliability",
-            "Deployment | Transport | HTTP errors | Timeouts | "
+            "Deployment | Transport | HTTP errors | Timeouts | Other no response | "
             "Truncated | Malformed | Unparsed markers | "
             "Parser exceptions | Reliable blocks | Greedy passes",
         )
@@ -135,11 +136,12 @@ def tables(report):
             row(
                 label,
                 f"{mean(r['transport'] for r in rows):.3%}",
+                sum(sum(r["http_errors"].values()) for r in rows),
                 *(
                     sum(r[m] for r in rows)
                     for m in (
-                        "http_errors",
                         "timeouts",
+                        "other_no_response",
                         "truncated",
                         "malformed",
                         "unparsed_marker",

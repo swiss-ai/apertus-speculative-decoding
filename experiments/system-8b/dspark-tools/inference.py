@@ -2,7 +2,7 @@
 
 import math
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from apertus_bench.stats import distribution
 
@@ -140,6 +140,20 @@ def resources(stats):
     )
 
 
+def request_failures(rows):
+    http = Counter()
+    timeouts = other = 0
+    for row in rows:
+        status = row["status"]
+        if status is not None and 400 <= status < 600:
+            http[str(status)] += 1
+        elif "timeout" in (row.get("error") or "").lower():
+            timeouts += 1
+        elif status is None:
+            other += 1
+    return dict(http_errors=http, timeouts=timeouts, other_no_response=other)
+
+
 def pool_shards(rows, stats):
     if (
         len(stats) != 4
@@ -155,8 +169,7 @@ def pool_shards(rows, stats):
     return dict(
         resources=resources(stats),
         transport=len(ok) / len(rows),
-        http_errors=sum((r["status"] or 0) >= 400 for r in rows),
-        timeouts=sum("timeout" in (r["error"] or "").lower() for r in rows),
+        **request_failures(rows),
         empty_call_finishes=sum(r["finish"] == "tool_calls" and not r["calls"] for r in rows),
         credit=total,
         seconds=duration,
