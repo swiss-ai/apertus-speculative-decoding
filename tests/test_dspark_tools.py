@@ -95,3 +95,12 @@ def test_screen_length_tie_rule(smoke):
     select = importlib.import_module("select_lengths").select
     assert select({3: 95, 7: 100}) == 3
     assert select({3: 94.99, 7: 100}) == 7
+
+
+def test_partitioning_keeps_one_full_pass_per_allocation(smoke):
+    campaign = importlib.import_module("campaign")
+    keys = list(range(2501))
+    parts = campaign.partitions(keys, 1)
+    assert list(map(len, parts)) == [626, 625, 625, 625]
+    assert sorted(sum(parts, [])) == keys
+    assert campaign.partitions(keys, 1) == parts != campaign.partitions(keys, 2)

@@ -18,6 +18,7 @@ case "$stage" in
     smoke) [[ $# == 0 ]] ;;
     screen|confirm|official)
         [[ $# == 2 && $1 =~ ^[1-8](,[1-8])*$ && $2 =~ ^[[:alnum:]_-]+$ ]]
+        if [[ $stage == confirm ]]; then [[ $1 =~ ^[1-8]$ ]]; fi
         python3 - "$stage" "$root/$2" <<'CHECK'
 import json
 import sys

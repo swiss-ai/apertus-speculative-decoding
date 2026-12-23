@@ -77,8 +77,9 @@ here=experiments/system-8b/dspark-tools
 "$here/submit.sh" "$root" pilot01 screen debug 75 1,2 smoke01
 python3 "$here/select_lengths.py" "$root/pilot01/selection.json" "$root"/pilot01/current/block-{1,2}
 "$here/submit.sh" "$root" eval01 official "$partition" "$eval_minutes" 1,2,3,4 pilot01
-"$here/submit.sh" "$root" confirm01 confirm "$partition" "$block_minutes" 1,2,3,4 pilot01
-"$here/submit.sh" "$root" confirm02 confirm "$partition" "$block_minutes" 5,6,7,8 pilot01
+for block in {1..8}; do
+    "$here/submit.sh" "$root" "confirm0$block" confirm "$partition" "$block_minutes" "$block" pilot01
+done
 ```
 
 Inspect the queue, job output, server logs, probes, counters and completion
@@ -96,7 +97,11 @@ once, restore original order, run the full official evaluator and aggregate
 the merged results. Preserve the settings, traces and partial records.
 Only the merged scores count. For the distinct greedy measurements, use
 a 512-token limit and shuffle all 2,501 tasks once per block. Keep request
-order and seeds fixed within each block. Two native-token captures per
+order and seeds fixed within each block. Use eight distinct Slurm allocations.
+Split the shuffled list over four GPUs (625 or 626 tasks each), retaining all
+six deployments per GPU. Pool credits and measured GPU-seconds within each
+allocation, and resample or compare only at the allocation level for speed.
+Rotate and reverse launch order to balance effects of sharing a node. Two native-token captures per
 deployment and load on the first 32 prompts precede warm-up. TTFT starts
 at the first content, reasoning or structured call delta visible to the
 client. Time to a correct call uses the completion of the entire request.

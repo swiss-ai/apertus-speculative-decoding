@@ -63,7 +63,7 @@ def freeze(lanes):
     def project(n, scale):
         return overhead + measured * n / 160 * scale
 
-    block = [project(2501, s) for s in (1, 2)]
+    block = [project(2501 / 4, s) for s in (1, 2)]
     official = [project((3641 + 800 * turns) / 4, s) for turns, s in [(4, 1), (12, 2)]]
     projection = dict(
         screen_seconds=mean(read(lane / "complete.json")["seconds"] for lane in lanes),
@@ -71,7 +71,7 @@ def freeze(lanes):
         timed_seconds=measured,
         confirm_block_seconds=block,
         official_four_lanes_seconds=official,
-        gpu_hours=[(8 * b + 4 * o) / 3600 for b, o in zip(block, official, strict=True)],
+        gpu_hours=[(32 * b + 4 * o) / 3600 for b, o in zip(block, official, strict=True)],
     )
     return dict(selected=selected, projection=projection, source_sha256=sources)
 

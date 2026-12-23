@@ -99,17 +99,31 @@ def prepare(evaluate, out, stage):
     return corpus, read(folder / "tasks.json"), read(folder / "order.json")
 
 
-def run_lane(root, out, stage, block, runtime, evaluate, inputs):
+def partitions(keys, repeat):
+    shuffled = keys.copy()
+    random.Random(repeat + 1134).shuffle(shuffled)
+    return [shuffled[i::4] for i in range(4)]
+
+
+def run_lane(root, out, stage, block, runtime, evaluate, inputs, repeat=None):
     gpu = paired.gpu_for_block(block)
     lane = out / f"block-{block}"
     lane.mkdir()
-    order = schedule(block)
-    loads = (1, 32) if block % 2 else (32, 1)
+    sequence = block if repeat is None else (block + repeat - 2) % 8 + 1
+    order = schedule(sequence)
+    loads = (1, 32) if sequence % 2 else (32, 1)
     write_json(lane / "matrix.json", dict(order=order, loads=loads, gpu=gpu))
     captured = {}
     corpus, tasks, keys = inputs
-    keys = keys.copy()
-    random.Random(block + 1134).shuffle(keys)
+    task_file = out / "corpus/tasks.json"
+    if repeat is not None:
+        keys = partitions(keys, repeat)[block - 1]
+        tasks = {key: tasks[key] for key in keys}
+        task_file = lane / "tasks.json"
+        write_json(task_file, tasks)
+    else:
+        keys = keys.copy()
+        random.Random(block + 1134).shuffle(keys)
     tok = paired.tokenizer()
     started = time.monotonic()
     for arm, k in order:
@@ -123,6 +137,8 @@ def run_lane(root, out, stage, block, runtime, evaluate, inputs):
                 cell = dest / f"c{load}"
                 cell.mkdir()
                 meta = metadata(runtime, gpu, stage, block, arm, k, load, deployment, corpus)
+                if repeat is not None:
+                    meta.update(block=repeat, partition=block)
                 write_json(cell / "metadata.json", meta)
                 print(stage, name, load, "starting", flush=True)
                 if stage == "official":
@@ -160,7 +176,7 @@ def run_lane(root, out, stage, block, runtime, evaluate, inputs):
 
                     repeats, (rows, metrics, warm) = asyncio.run(run())
                     captured[arm, k][str(load)] = repeats
-                    evaluate("score", cell, "--tasks", out / "corpus/tasks.json")
+                    evaluate("score", cell, "--tasks", task_file)
                     stats = summary(rows, read(cell / "scores.json"), metrics, warm)
                     write_jsonl(cell / "outcomes.jsonl", rows)
                     write_json(cell / "summary.json", stats)
@@ -170,7 +186,7 @@ def run_lane(root, out, stage, block, runtime, evaluate, inputs):
                 print(stage, name, load, "complete", flush=True)
         write_json(dest / "elapsed.json", dict(seconds=time.monotonic() - launched))
     if stage != "official":
-        checks = paired.correctness(captured, block, 1, modes_to_check=("1", "32"))
+        checks = paired.correctness(captured, repeat or block, block, modes_to_check=("1", "32"))
         write_json(lane / "correctness.json", checks)
     write_json(lane / "complete.json", dict(seconds=time.monotonic() - started))
 
@@ -205,6 +221,10 @@ def main():
         raise ValueError("invalid or overlapping lanes")
     out = args.out
     runtime = verify(args.root, out, args.variant)
+    repeat = None
+    if args.stage == "confirm":
+        (repeat,) = blocks
+        blocks = [1, 2, 3, 4]
     with tempfile.TemporaryDirectory() as tmp:
         evaluate = unpack(args.root, out, Path(tmp))
         if args.stage == "official":
@@ -213,14 +233,16 @@ def main():
             inputs = prepare(evaluate, out, args.stage)
         with ThreadPoolExecutor(max_workers=len(blocks)) as pool:
             futures = [
-                pool.submit(run_lane, args.root, out, args.stage, b, runtime, evaluate, inputs)
+                pool.submit(
+                    run_lane, args.root, out, args.stage, b, runtime, evaluate, inputs, repeat
+                )
                 for b in blocks
             ]
             for f in futures:
                 f.result()
         if args.stage == "official" and sorted(blocks) == [1, 2, 3, 4]:
             merge_lanes(evaluate, out, [out / f"block-{b}" for b in sorted(blocks)])
-    write_json(out / "complete.json", dict(blocks=blocks, stage=args.stage))
+    write_json(out / "complete.json", dict(blocks=blocks, stage=args.stage, repeat=repeat))
 
 
 if __name__ == "__main__":
