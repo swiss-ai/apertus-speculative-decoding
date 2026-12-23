@@ -89,3 +89,9 @@ def test_correct_rate_keeps_failed_and_partial_calls_in_time(smoke):
     assert stats["correct_calls_s"] == 0.5
     assert stats["requests_s"] == 0.75
     assert not stats["reliable"]
+
+
+def test_screen_length_tie_rule(smoke):
+    select = importlib.import_module("select_lengths").select
+    assert select({3: 95, 7: 100}) == 3
+    assert select({3: 94.99, 7: 100}) == 7
