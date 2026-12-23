@@ -50,3 +50,11 @@ classifies the JSON type of each returned function's arguments. The six
 servers ran in three waves on one four-GH200 node, with the second plain
 launch in its own step. Slurm job 4276000 spent 2 h 47 min in the debug
 queue and ran for 832 seconds, consuming 0.9244 allocated GPU-hours.
+
+To regenerate the summary from the private smoke directory on Clariden, use
+the [aggregation script](../../../experiments/system-8b/dspark-tools/smoke_diagnostics.py)
+from the results branch.
+
+```bash
+python3 experiments/system-8b/dspark-tools/smoke_diagnostics.py "$root/smoke01" --summary > probes.json
+```

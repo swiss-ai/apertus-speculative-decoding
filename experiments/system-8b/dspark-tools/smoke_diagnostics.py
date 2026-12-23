@@ -1,5 +1,6 @@
 """Check #1134 cases on Clariden without exporting decoded outputs."""
 
+import hashlib
 import json
 import re
 import sys
@@ -80,8 +81,53 @@ def inspect(out):
     return rows
 
 
+def argument_types(message):
+    shapes = []
+    for call in message.get("tool_calls") or []:
+        function = call["function"]
+        try:
+            kind = type(json.loads(function.get("arguments"))).__name__
+        except (TypeError, ValueError):
+            kind = "invalid_json"
+        shapes.append(dict(name_ok=function.get("name") == "get_temperature", argument_type=kind))
+    return shapes
+
+
+def summarize(root):
+    evidence = {}
+    for path in sorted(root.glob("*/*/checks.json")):
+        directory = path.parent
+
+        def read(name, directory=directory):
+            return json.loads((directory / name).read_text())
+
+        checks = read("checks.json")
+        forced = {}
+        for key in ("required", "named"):
+            raw = read(key + "-raw.json")
+            message = (raw.get("choices") or [{}])[0].get("message") or {}
+            forced[key] = [argument_types(message), argument_types(read(key + "-stream-raw.json"))]
+        evidence[str(directory.relative_to(root))] = dict(
+            checks_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            passed=checks["passed"],
+            prompt_match=checks["prompt_match"],
+            active_drafts=checks["counters"]["drafts"],
+            accepted=checks["counters"]["accepted_tokens"],
+            teardown=read("teardown.json")["passed"],
+            startup_s=read("ready.json")["startup_seconds"],
+            expected=inspect(directory),
+            forced=forced,
+        )
+    if len(evidence) != 6:
+        raise ValueError("expected five current deployments and one regression control")
+    return evidence
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
+    if sys.argv[2:] == ["--summary"]:
+        print(json.dumps(summarize(folder), indent=2))
+        sys.exit(0)
     for path in folder.glob("*/*/checks.json"):
         dest = path.with_name("diagnostics.json")
         if not dest.exists():

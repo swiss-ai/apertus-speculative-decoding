@@ -317,3 +317,14 @@ def test_http_and_network_errors_are_disjoint(smoke):
         "timeouts": 1,
         "other_no_response": 1,
     }
+
+
+def test_forced_choice_summary_exports_types_only(smoke):
+    diag = importlib.import_module("smoke_diagnostics")
+    calls = [
+        {"function": {"name": "get_temperature", "arguments": arg}}
+        for arg in ('{"city":"Bern"}', "[]", "invalid")
+    ]
+    assert diag.argument_types({"tool_calls": calls}) == [
+        {"name_ok": True, "argument_type": kind} for kind in ("dict", "list", "invalid_json")
+    ]
