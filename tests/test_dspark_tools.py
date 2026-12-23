@@ -176,3 +176,13 @@ def test_invalid_block_counts_and_duplicate_tasks_fail_closed(smoke):
     report = importlib.import_module("report")
     with pytest.raises(ValueError):
         report.analyze([], None, {})
+
+
+def test_schema_order_participates_in_corpus_hash(smoke, tmp_path):
+    import json
+
+    ev = importlib.import_module("evaluation")
+    fields = {"zip_code": {}, "city": {}}
+    ev.dump(tmp_path / "tools.json", fields)
+    assert list(json.loads((tmp_path / "tools.json").read_text())) == list(fields)
+    assert ev.digest(fields) != ev.digest(dict(reversed(fields.items())))

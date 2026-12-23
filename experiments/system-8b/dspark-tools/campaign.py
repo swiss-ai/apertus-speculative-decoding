@@ -25,8 +25,8 @@ BASE = [
     ("plain-restart", 0),
 ]
 CORPUS = {
-    "screen": "fde2ddecdee0189eb8490bb3381442db7eeaca8c6d7a6ea1da2093d38bf464b6",
-    "confirm": "37881e2cce261c6bb31862059f9b3ea2b798654143e10e73ea40faeea74e4376",
+    "screen": "400324828caac4c458b060d13570faa474572db230503e9ee556f46800602a98",
+    "confirm": "f3dd04921d33db15f1989830ac097e7002dcdd8b57412e697c89331902cca89e",
 }
 
 

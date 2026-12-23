@@ -30,11 +30,11 @@ AST = (
 
 def dump(path, value):
     with path.open("x") as stream:
-        json.dump(value, stream, sort_keys=True)
+        json.dump(value, stream)
 
 
 def digest(obj):
-    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(obj).encode()).hexdigest()
 
 
 def synthetic(n):
