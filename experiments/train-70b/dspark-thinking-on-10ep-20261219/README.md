@@ -69,6 +69,12 @@ The [illustrative budget](allocation_budget.tsv) fits **23 allocations including
 
 Recalculate from the actual verified checkpoint and observed timing before each continuation. Keep the full schedule through every stop. If the last part of an epoch and its validation cannot fit, stop at or before that epoch's last regular save (local step 11,176) and validate on the next allocation. The pinned trainer checks for a segment stop before the end-of-epoch save. A segment stop on the final update of an epoch would therefore write an in-progress checkpoint. Allow the tenth epoch to finish naturally.
 
+### Choosing the node count
+
+For each new allocation, compare the estimated time to the same verified update, including queue time, startup, training, any full validation and the closing scan. Compare a pending job at its existing priority with fresh Slurm estimates. The [December 24 comparison](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#node-count-check) favored retaining both 16-node requests.
+
+The [sampler](../../../methods/dspark/train/thinking-on/pack_runtime.py) and [schedule](schedule.json) require 32 ranks and 32 ordered packs per optimizer update. The [current layout](../../../methods/dspark/train/train-node.sh) places two training ranks beside a two-GPU teacher on each node. Consider fewer nodes when they shorten completion time and preserve the training recipe. Before using a denser layout, verify that it can restore both optimizers and rates, replay the full-length input, match the next 32 packs and complete a finite update and save with adequate memory. Check measured throughput and validation time against the allocation limit.
+
 ### Check a restart
 
 Use `launch-ten.sh check PREVIOUS_JOB SAVED_STEP STOP_STEP SCAN_SHA256` on the deployed revision. For the first continuation these arguments are `818837 640 6824 3e6f6ba0e236c5d0f192a88c380455874f86667d17bfc71e63dbcd49ce580e0d`. Supply the SHA-256 of the predecessor's independent scan. Use the actual completed step even if wall time cut a segment short. Stop steps are absolute, with zero reserved for letting the final epoch and its validation finish naturally.

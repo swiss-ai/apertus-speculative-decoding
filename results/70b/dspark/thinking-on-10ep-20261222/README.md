@@ -1,5 +1,23 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Node count check
+
+At 23:42–23:43 UTC on December 24, 2026, the projected start for **819925** was over 19 hours earlier than the earliest new eight-node request. We retained 819925 and its dependent 820251. Both were pending at step 640. These estimates can change.
+
+| Beverin request | Nodes | Wall time | Estimated start, UTC |
+|---|---:|---:|---|
+| 819925, already queued on mi300 | 16 | 24 h | Dec 25 16:38:33 |
+| New mi300 | 16 | 24 h or 6 h | Dec 26 12:36:41 |
+| New mi300 | 10 or 12 | 24 h | Dec 26 12:36:41 |
+| New mi300, default or TPX | 8 | 24 h or 6 h | Dec 26 11:54:11 |
+| New mi200 | 8 | 24 h | Dec 27 03:53:44 |
+
+We used `TZ=UTC squeue -j 819925,820251 -o '%i %T %S %R %E'` for existing jobs. For each new shape we used `TZ=UTC sbatch --test-only -A infra01 -p mi300 -N 8 --ntasks-per-node=1 --gpus-per-node=4 --exclusive --time=24:00:00 --no-requeue --wrap=true` with the corresponding node count and time. The mi200 check requested eight GPUs per node. The TPX checks replaced the GPU count with `--constraint=amdgpu_tpx`. These scheduler queries consumed zero GPU-hours.
+
+Eight nodes with two training ranks each would give 16 packs per update. The [sampler](../../../../methods/dspark/train/thinking-on/pack_runtime.py) rejects that layout because the run requires 32 ranks. We estimated memory for an alternative with one trainer per GPU and two GPUs also running the teacher. Even the lighter of the two possible pairings exceeded 128 GiB on at least one GPU in **2,047 of 2,065** active node samples. The peak estimate was 148.33 GiB. This projection adds separate memory readings from [pilot 818837](818837/finish/progress.json). No eight-node training was run.
+
+The [per-node counts and input hashes](placement-20261224.csv) refer to `logs/gpu-818837-node*.csv` in the run directory. For each complete four-device timestamp, use the used MiB field immediately after the 131,072 MiB capacity. Include samples with at least 65 GiB on each teacher device (0, 1) and 32 GiB on each training device (2, 3) to exclude startup and teardown. For readings `t0,t1,a,b`, compute `min(max(t0+a,t1+b), max(t0+b,t1+a))` for the best pairing and `a+b` for two trainers together. The latter peaked at 111.17 GiB. [Beverin TPX](https://docs.cscs.ch/clusters/beverin/#gpu-partitioning-on-mi300a-nodes) could place two trainers on separate logical GPUs sharing one APU. Memory, communication, numerical behavior and speed in that layout remain untested.
+
 ## Next segment queued behind 819925
 
 Beverin [accepted job 820251](820251/accepted.txt) on December 23, 2026 at 10:14 UTC with [Slurm dependency `afterok:819925`](820251/sbatch-argv.json). At submission 819925 was waiting for priority, with the last verified checkpoint at step 640. The dependency permits only a successful predecessor to release job 820251. If 819925 fails, inspect the failed allocation and the blocked dependency before any recovery.
