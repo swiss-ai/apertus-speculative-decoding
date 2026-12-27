@@ -1,5 +1,20 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Verified through step 11,176
+
+On December 27, 2026, [job 820251](820251/finish/accounting.psv) saved **11,176 of 112,570 updates**. This covers 99.28% of epoch one and 9.93% of the ten-epoch schedule. The first validation on 274,948 held-out rows follows update 11,257. Neither continuation reached that boundary.
+
+| Beverin job | Verified updates | Elapsed | Allocated GPU-hours | Mean seconds per update | Mean logged loss over last 100 updates |
+|---|---:|---:|---:|---:|---:|
+| [819925](819925/finish/progress.json) | 641–6,824 | 22 h 41 min 16 s | [1,452.02](819925/finish/accounting.psv) | 12.63 | 0.40867 |
+| [820251](820251/finish/progress.json) | 6,825–11,176 | 16 h 25 min 49 s | [1,051.54](820251/finish/accounting.psv) | 12.74 | 0.38511 |
+
+The intervals between successive updates include periodic saves. GPU-hours use the full Slurm elapsed time at 64 GPUs per job. The total with the [pilot](818837/finish/accounting.psv) was 2,698.67 GPU-hours. The loss column measures training on different batches. It cannot establish a change in held-out quality.
+
+- The [first scan](819925/finish/finiteness-scan.json) and [second scan](820251/finish/finiteness-scan.json) found finite weights and optimizer state. Both jobs rehashed all five files before resuming. They restored the two rates from their predecessors and reached their planned stops. The [latest marker](820251/finish/verified-finite.json) gives 0.00027294360447 for both rates at update 11,177.
+- The [step 6,824](819925/finish/segment-receipts.json) and [step 11,176](820251/finish/segment-receipts.json) receipts agree with the planned pack order. Through step 11,176, all 357,632 rank updates covered 1,368,246 thinking-on examples, 2,085,365,112 supervised tokens and 183,099,044 sampled anchors, with zero thinking-off examples, replays or [rollbacks](820251/finish/rollback-ledger.json). Rank 27 consumed the full 8,192-token pack 17,729 at update 9,304 in production.
+- Both [819925](819925/finish/job-audit-summary.json) and [820251](820251/finish/job-audit-summary.json) completed in a single attempt. Check each `finish/manifest.sha256` from its own directory. The [819925](819925/finish/runtime.sha256) and [820251](820251/finish/runtime.sha256) runtime checksums cover the raw receipts, the node 0 training log for each job, hostnames, teacher provenance and full audits relative to the run directory on Beverin. The project store retains each verification script at `provenance/JOB-finish/verify-JOB.py` under the study directory.
+
 ## First restart verified
 
 [Job 819925](819925/startup.json) started on 16 MI300A nodes at 17:20:06 UTC on December 25, 2026. The batch node rehashed the five files in the [step 640 scan](818837/finish/finiteness-scan.json). All 16 teacher checksums matched, and the 8,192-token replay returned matching token IDs and finite hidden states. The trainer restored both learning rates at 0.0001706667 and skipped 640 batches on the full 112,570-update schedule.
