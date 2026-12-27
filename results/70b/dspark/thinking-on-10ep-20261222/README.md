@@ -1,5 +1,23 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Epoch 1 validation and start of epoch 2
+
+Beverin job 826444 [completed the first validation](826444/epoch-1/validation/progress.json) at 21:32:07 UTC on December 27, 2026. The pass took **6 h 21 min 37 s**. Rank zero reported progress every 50 batches through batch 2,100, with 42 reports in order. The trainer recorded one set of finite metrics and no optimizer updates during validation.
+
+| Held-out metric | [One-epoch baseline](../thinking-data-20261204/recovery/816014/val_metrics.json) | [Epoch 1 of 10](826444/epoch-1/validation/val_metrics.json) | Change |
+|---|---:|---:|---:|
+| Greedy tokens per block | 4.1564 | 3.9485 | −0.2079 |
+| Expected tokens per block under rejection sampling | 4.0486 | 3.8385 | −0.2101 |
+| Acceptance rate under rejection sampling | 59.56% | 57.20% | −2.36 pp |
+| Greedy token accuracy | 61.22% | 59.01% | −2.21 pp |
+| Loss | 0.44242 | 0.46580 | +0.02338 |
+
+Both block lengths include the verifier’s bonus token. The first epoch finished 5.00% below the baseline on greedy length. Accuracy was lower at each of the eight draft positions. Both runs used the same held-out split, with different training pack orders, peak learning rates and decay horizons. The [baseline](../thinking-data-20261204/recovery/808630/run.yaml) peaked at 0.0006 and reached zero at this step. The [ten-epoch schedule](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/schedule.json) peaked at 0.0003 and retained 0.000272726. Continue to compare checkpoints under this schedule and keep the existing serving head.
+
+All 32 ranks [finished update 11,258](826444/epoch-1/validation/through-11258.json) at 21:32:29 UTC using the first row of the epoch-two permutation. That update consumed 117 thinking-on examples and 189,450 supervised tokens. The linked receipt covers updates 11,177–11,258. Subtract the [first 81 updates](826444/epoch-1/training/training.json) for the first epoch-two update alone.
+
+The [validation record](826444/epoch-1/validation/validation.json) binds the result to the checkpoint and the model hash computed by the trainer. Check the [manifest](826444/epoch-1/validation/manifest.sha256) in its own directory. The progress record gives the size and SHA-256 of the log prefix through the start of epoch two. The verification scripts are in `provenance/826444-epoch-1-validation` under the study directory on Beverin.
+
 ## First epoch checkpoint
 
 [Job 826444](826444/epoch-1/training/training.json) finished update **11,257 of 112,570** at 15:09:19 UTC on December 27, 2026. The trainer verified and [archived the epoch](826444/epoch-1/training/verified-finite.json) at 15:10:30 UTC, then started the first held-out validation. This checkpoint covers 10% of the optimizer schedule. Both rates for update 11,258 are 0.00027272555969.
