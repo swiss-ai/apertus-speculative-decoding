@@ -1,0 +1,1 @@
+bash /iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-thinking-dec04/src/bb21a20ccbe049383f72f226e14fe41bbc6f812c/methods/dspark/train/thinking-on/launch-ten.sh start after-ok 826444 4cdbc66c40523c777ea18c5df826a3bedd6ed8a5e9a053e3c5a53dfdfbc4dbb4

@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First validation and the next two allocations
+
+[Job 826444](826444/accepted.txt) started at 13:57:34 UTC on December 27, 2026, 23 seconds after submission. Its [resume check](826444/resume.json) linked the active state to the [step 11,176 scan](820251/finish/finiteness-scan.json). The batch node logged `DSPARK_TEN_RESUME_OK` with `all_files_hashed=true` and both saved rates in `training/logs/dspark-70b-opb70b-on-10ep-dec22-826444.out`. The [script](826444/launch.sbatch) requests 81 updates to finish training epoch one, a full validation and 4,026 updates in epoch two, through **step 15,283**.
+
+Slurm accepted [job 826445](826445/accepted.txt) with [dependency `afterok:826444`](826445/sbatch-argv.json). Its [forecast](826445/forecast.txt) covers 6,184 more updates through **step 21,467** if 826444 reaches its target. The batch node must match the actual predecessor script to the digest in the [submission command](826445/submit.cmd) and verify the predecessor's checkpoint and scan before continuing. A successful early stop within epoch two changes the first new update. A failed predecessor blocks this job.
+
+Both requests use the [same revision](https://github.com/swiss-ai/apertus-speculative-decoding/tree/bb21a20ccbe049383f72f226e14fe41bbc6f812c/methods/dspark/train/thinking-on) as 820251 and retain 32 ranks on 16 MI300A nodes. Each requests 24 hours at 64 GPUs, up to 1,536 GPU-hours. The [budget](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/allocation_budget.tsv) allows 13 seconds per update, 7 h 30 min for the first validation, one hour per startup and 40 minutes per shutdown. The [826444](826444/manifest.sha256) and [826445](826445/manifest.sha256) manifests include the scripts retrieved from Slurm and the frozen input digests.
+
 ## Verified through step 11,176
 
 On December 27, 2026, [job 820251](820251/finish/accounting.psv) saved **11,176 of 112,570 updates**. This covers 99.28% of epoch one and 9.93% of the ten-epoch schedule. The first validation on 274,948 held-out rows follows update 11,257. Neither continuation reached that boundary.
@@ -79,4 +87,4 @@ The separate [one-epoch baseline](https://github.com/swiss-ai/apertus-speculativ
 - The [archive and input digests](818837/inputs.sha256), [dataset manifest](818837/dataset-manifest.json) and [environment](818837/environment.toml) identify the protected inputs. The [submission manifest](818837/manifest.sha256) can be verified with `sha256sum -c manifest.sha256` inside `818837`.
 - Under `/capstor/store/cscs/swissai/infra01/speculative-decoding/dspark-opb-70b-thinking-on-dec04/ten-epoch-dec22` the project store holds the source archive in `provenance` and the new run in `training/runs/opb70b-on-10ep-dec22`. Checkpoints, full logs and per-rank optimizer receipts remain there. Restricted inputs stay on the cluster.
 - Before any production updates, the [in-job checks](../../../../methods/dspark/train/thinking-on/admit-ten.sh) require matching teacher files on every node, the pinned trainer's synthetic restart test and a separate hidden-state request for pack 17,729. The expected returned shape is 8,192 × 6 × 8,192 with finite values and identical token IDs.
-- For the continuation, check that the trainer loads step 640, skips the first 640 local updates and uses the saved learning rates. Verify update 641 on all 32 ranks.
+- At each continuation, compare the logged skip count, both optimizer rates and all 32 pack IDs at the first new update with the [full schedule](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/schedule.py). After an epoch boundary, match the held-out metrics to the archived weights and verify the next epoch’s permutation.
