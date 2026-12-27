@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First epoch checkpoint
+
+[Job 826444](826444/epoch-1/training/training.json) finished update **11,257 of 112,570** at 15:09:19 UTC on December 27, 2026. The trainer verified and [archived the epoch](826444/epoch-1/training/verified-finite.json) at 15:10:30 UTC, then started the first held-out validation. This checkpoint covers 10% of the optimizer schedule. Both rates for update 11,258 are 0.00027272555969.
+
+The first 81 updates of 826444 consumed 9,904 examples and 14,952,561 supervised tokens. With the [step 11,176 receipts](820251/finish/segment-receipts.json), the first epoch covers all 360,224 scheduled rank updates, 1,378,150 thinking-on examples, 2,100,317,673 supervised tokens and 184,426,143 sampled anchors. There were no thinking-off examples or replayed updates. The mean logged training loss over these last 81 updates was 0.38462.
+
+The [snapshot](826444/epoch-1/training/manifest.sha256) includes the [admission record](826444/epoch-1/training/runtime-admission.json), [full-length replay](826444/epoch-1/training/boundary-check.log), configuration and checkpoint state. The model in `checkpoints/epochs/epoch-0` shared the active file at validation start. To reproduce the receipt hashes, take the first 81 complete lines, including newlines, from each named file in `deployments/826444`. The project store retains `provenance/826444-epoch-1-training/verify_training.py`. The independent checkpoint scan runs at the end of the allocation.
+
 ## First validation and the next two allocations
 
 [Job 826444](826444/accepted.txt) started at 13:57:34 UTC on December 27, 2026, 23 seconds after submission. Its [resume check](826444/resume.json) linked the active state to the [step 11,176 scan](820251/finish/finiteness-scan.json). The batch node logged `DSPARK_TEN_RESUME_OK` with `all_files_hashed=true` and both saved rates in `training/logs/dspark-70b-opb70b-on-10ep-dec22-826444.out`. The [script](826444/launch.sbatch) requests 81 updates to finish training epoch one, a full validation and 4,026 updates in epoch two, through **step 15,283**.
