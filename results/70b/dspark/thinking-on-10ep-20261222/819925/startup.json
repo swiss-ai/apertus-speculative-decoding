@@ -1,0 +1,68 @@
+{
+  "job": "819925",
+  "record_type": "startup_observations",
+  "observed_through_utc": "2026-12-25T18:16:34Z",
+  "submit_utc": "2026-12-23T06:50:10Z",
+  "start_utc": "2026-12-25T17:20:06Z",
+  "allocated_gpus": 64,
+  "nodes": 16,
+  "ranks": 32,
+  "slurm_nodelist": "nid[002418,002422,002454,002490,002504,002506,002508,002510,002514,002518,002680,002682,002698,002768,002988,003030]",
+  "runtime_admission_sha256": "6f8fdf84d5443ca9abb914453fc8e82f71da9a5a529f4f72c185bd756144f05d",
+  "teacher_checkpoint_sha256_file_digest": "4fe50419689e830e724cbb1b2cde25d266f9be4aaaabe1cd251efea05cf61dc4",
+  "teacher_servers_verified": 16,
+  "boundary_pack": 17729,
+  "boundary_input_tokens": 8192,
+  "boundary_ids_match": true,
+  "boundary_finite": true,
+  "resume_preflight": {
+    "all_files_hashed": true,
+    "job_id": "818837",
+    "learning_rates": [
+      0.00017066666666666665,
+      0.00017066666666666665
+    ],
+    "scan_sha256": "3e6f6ba0e236c5d0f192a88c380455874f86667d17bfc71e63dbcd49ce580e0d",
+    "step": 640,
+    "stop": 6824
+  },
+  "trainer": {
+    "epoch_index": 0,
+    "skip_local_steps": 640,
+    "global_step_on_load": 640,
+    "epochs": 10,
+    "steps_per_epoch": 11257,
+    "total_steps": 112570,
+    "warmup_steps": 1125,
+    "next_lr_on_load": 0.00017066666666666665
+  },
+  "first_two_updates": {
+    "first_step": 641,
+    "first_step_utc": "2026-12-25T18:15:06Z",
+    "first_step_pack_order_sha256": "a9651a5945cf2611847a58bdec6142816d1ddd567e14e55275f45497766ebd4f",
+    "second_step": 642,
+    "second_step_utc": "2026-12-25T18:15:21Z",
+    "pack_order_sha256": "14311e926da05e7049b299b6f090484f66eb02c15fedfcadc91c90de8c22c6ed",
+    "rank_updates": 64,
+    "replayed_rank_updates": 0,
+    "on_examples": 252,
+    "on_tokens": 372337,
+    "on_anchors": 32768,
+    "off_examples": 0,
+    "off_tokens": 0,
+    "off_anchors": 0
+  },
+  "later_sample": {
+    "step": 647,
+    "step_utc": "2026-12-25T18:16:24Z",
+    "step_pack_order_sha256": "2f423080001732d9c369be6d8c0a76ad5babed26495c43037793cef0e12bb0c0",
+    "ranks": 32,
+    "latest_checkpoint_at_sample": 640,
+    "logged_loss": 0.706
+  },
+  "successor_at_sample": {
+    "job": "820251",
+    "state": "PENDING",
+    "dependency": "afterok:819925"
+  }
+}

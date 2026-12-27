@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First restart verified
+
+[Job 819925](819925/startup.json) started on 16 MI300A nodes at 17:20:06 UTC on December 25, 2026. The batch node rehashed the five files in the [step 640 scan](818837/finish/finiteness-scan.json). All 16 teacher checksums matched, and the 8,192-token replay returned matching token IDs and finite hidden states. The trainer restored both learning rates at 0.0001706667 and skipped 640 batches on the full 112,570-update schedule.
+
+All 32 ranks finished **update 641** at 18:15:06 UTC, 55 minutes after allocation. Updates 641–642 covered 252 thinking-on examples and 372,337 supervised tokens with zero replays. The snapshot includes the pack order hashes for update 641, the first two updates together and update 647. For each range, hash the [epoch-one pack IDs](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/schedule.py) as little-endian uint32 values in update order, then rank order. At 18:16:34 UTC all ranks had reached 647 and the saved checkpoint was still 640. This startup record establishes the restart only. Use the closing audit and independent checkpoint scan for the final step and handoff.
+
 ## Node count check
 
 At 23:42–23:43 UTC on December 24, 2026, the projected start for **819925** was over 19 hours earlier than the earliest new eight-node request. We retained 819925 and its dependent 820251. Both were pending at step 640. These estimates can change.
