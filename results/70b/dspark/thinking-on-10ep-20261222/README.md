@@ -1,5 +1,20 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Verified through step 15,283
+
+[Job 826444](826444/finish/accounting.psv) finished at 11:46:12 UTC on December 28, 2026. It reached [step 15,283](826444/finish/final-training-state.json) after the first validation and 4,026 updates in epoch two. This covers **35.76% of epoch two** and **13.58% of the full schedule**. Slurm released the dependency on [826445](826445/accepted.txt). At 12:41 UTC it was waiting for priority, with a target of step 21,467.
+
+- The [checkpoint scan](826444/finish/finiteness-scan.json) found finite weights and optimizer state. Both rates for the next update are 0.00026188792678. The [audit](826444/finish/job-audit-summary.json) and [ledger](826444/finish/rollback-ledger.json) show one attempt, no errors and no rollbacks.
+- The [cumulative receipts](826444/finish/segment-receipts.json) verify 489,056 rank updates, 1,870,725 thinking-on example presentations, 2,852,030,748 supervised tokens and 250,385,459 sampled anchors, with no thinking-off examples or replays. In epoch two the 8,192-token pack 17,729 reached rank 12 at step 11,476.
+- The [progress record](826444/finish/progress.json) covers 4,107 updates. The mean interval was 12.66 seconds over 4,105 intervals including periodic saves. The interval from 11,257 to 11,258 includes validation and is reported separately. The job used 1,395.88 GPU-hours in 21 h 48 min 38 s, bringing the four allocations to 4,094.54 GPU-hours.
+- Check the [finish manifest](826444/finish/manifest.sha256) in its own directory and the [runtime hashes](826444/finish/runtime.sha256) in the run directory on Beverin. The project store holds `provenance/826444-finish/verify-826444.py`.
+
+### Node availability on December 28
+
+At 12:41 UTC Slurm estimated a December 29 start at 11:25 UTC for the existing 16-node job. The [same queue checks](README.md#node-count-check) projected 08:56 for a fresh eight-node MI300A request, 12:33 for ten nodes, 12:42 for twelve and 14:18 for sixteen. An eight-node MI200 request projected 11:05. Shortening a new 16-node request to six hours did not improve its estimate.
+
+The eight-node MI300A estimate was 2 h 28 min earlier. To fit the same 6,184 updates in one day with the planned startup and shutdown margins, a smaller layout would still need to sustain 13.00 seconds per update. The verified 16-node run averaged 12.66 seconds. No eight-node layout has passed the memory, 32-rank replay and throughput checks. We kept 826445 in the queue. All start times are estimates.
+
 ## Epoch 1 validation and start of epoch 2
 
 Beverin job 826444 [completed the first validation](826444/epoch-1/validation/progress.json) at 21:32:07 UTC on December 27, 2026. The pass took **6 h 21 min 37 s**. Rank zero reported progress every 50 batches through batch 2,100, with 42 reports in order. The trainer recorded one set of finite metrics and no optimizer updates during validation.
