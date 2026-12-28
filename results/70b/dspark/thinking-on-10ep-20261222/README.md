@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Second validation queued
+
+At 12:51 UTC on December 28, 2026, [Beverin accepted 828188](828188/accepted.txt) with [`afterok:826445`](828188/sbatch-argv.json). Both jobs were pending. Job 826445 was waiting for priority at step 15,283. The two allocations use 16 MI300A nodes each and run in sequence.
+
+- [Job 826445](826445/launch.sbatch) targets step 21,467. [Job 828188](828188/launch.sbatch) requires that exact stop, a successful exit, the checkpoint scan and the [epoch-one validation record](826444/epoch-1/validation/validation.json). Before training, it rechecks the archived weights and all five files for the resume.
+- The [sixth allocation](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/allocation_budget.tsv) covers 1,047 updates to step 22,514, the second held-out pass and 3,060 updates to step 25,574. The [last measured rate](826444/finish/progress.json) and [validation duration](826444/epoch-1/validation/progress.json) imply about 22 h 28 min with one hour for startup and 40 minutes for shutdown. The [request](828188/forecast.txt) allows 24 hours.
+- [Revision d530b3616](https://github.com/swiss-ai/apertus-speculative-decoding/commit/d530b36162946d8042f41e069a897ac2f35b9fa8) adds checks for a validation window. The [trainer revision and patch](828188/source.json), data, 32 ranks, pack order and learning-rate schedule are unchanged. Verify the [submission manifest](828188/manifest.sha256) in its directory and the [source and input hashes](828188/inputs.sha256) on Beverin.
+
 ## Verified through step 15,283
 
 [Job 826444](826444/finish/accounting.psv) finished at 11:46:12 UTC on December 28, 2026. It reached [step 15,283](826444/finish/final-training-state.json) after the first validation and 4,026 updates in epoch two. This covers **35.76% of epoch two** and **13.58% of the full schedule**. Slurm released the dependency on [826445](826445/accepted.txt). At 12:41 UTC it was waiting for priority, with a target of step 21,467.
