@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from epoch_order import learning_rate, pinned_schedule
 from pilot_gate import file_hash
+from ten_dependency import forecast, resolve
 from ten_preflight import verify_pending_final
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
@@ -62,6 +63,55 @@ def save_epoch(root, index):
         os.link(path, current / path.name)
     (folder / "val_metrics.json").write_text(json.dumps(dict.fromkeys(METRICS, index / 10)))
     return folder
+
+
+def test_dependency_across_validation_requires_prior_archive_and_full_stop(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "101")
+    folder = save_epoch(tmp_path / "checkpoints", 0)
+    record_validation(folder, 0)
+    pin = file_hash(folder / "validation.json")
+    dep = tmp_path / "deployments/102"
+    dep.mkdir(parents=True)
+    batch = (
+        f"export RUN_ID={tmp_path.name}\nexport DSPARK_TEN_EPOCH=1\n"
+        "export DSPARK_TEN_PILOT=0\nexport EPOCHS=10\nexport NODES=16\n"
+        "export BEVERIN_SEGMENT_STEPS=21467\n"
+    ).encode()
+    script = dep / "launch.sbatch"
+    script.write_bytes(batch)
+    digest = file_hash(script)
+    assert forecast(batch, digest, tmp_path, validation_hash=pin) == (21467, 25574, "24:00:00")
+    with pytest.raises(ValueError, match="validation timing"):
+        forecast(batch, digest, tmp_path)
+    with pytest.raises(ValueError, match="validation digest"):
+        forecast(batch, digest, tmp_path, validation_hash="0" * 64)
+    for step in (6824, 11176, 108625):
+        script.write_bytes(batch.replace(b"21467", str(step).encode()))
+        with pytest.raises(ValueError):
+            forecast(script.read_bytes(), file_hash(script), tmp_path, validation_hash=pin)
+    script.write_bytes(batch)
+    proof = {"job_id": dep.name, "launch_sha256": digest}
+    (dep / "runtime-admission.json").write_text(json.dumps(proof))
+    (dep / "initial-training-state.json").write_text('{"global_step":15283}')
+    receipt = {
+        "job_id": dep.name,
+        "initial_step": 15283,
+        "global_step": 21467,
+        "requested_stop_reached": True,
+        "scan_sha256": "a" * 64,
+    }
+    path = dep / "segment-receipts.json"
+    path.write_text(json.dumps(receipt))
+    assert resolve(tmp_path, dep.name, digest, 25574, validation_hash=pin) == (21467, "a" * 64)
+    path.write_text(json.dumps(dict(receipt, global_step=21466, requested_stop_reached=False)))
+    with pytest.raises(ValueError, match="predecessor evidence"):
+        resolve(tmp_path, dep.name, digest, 25574, validation_hash=pin)
+    path.write_text(json.dumps(receipt))
+    # Same size, different contents. Only the allocation should hash the weights.
+    (folder / "model.safetensors").write_text("saved-X")
+    assert forecast(batch, digest, tmp_path, validation_hash=pin)[1] == 25574
+    with pytest.raises(ValueError, match="stale"):
+        resolve(tmp_path, dep.name, digest, 25574, validation_hash=pin)
 
 
 def test_ten_archives_required_and_validated(tmp_path, monkeypatch):

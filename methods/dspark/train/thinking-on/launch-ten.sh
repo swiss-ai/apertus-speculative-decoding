@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
 # check|start [previous_job saved_step stop_step scan_sha256]
-# check|start after-ok previous_job script_sha256
+# check|start after-ok previous_job script_sha256 [last_validation_sha256]
 # check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
 set -euo pipefail
@@ -22,6 +22,7 @@ export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-a
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export DSPARK_TEN_EPOCH=1
 unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER DSPARK_TEN_PARENT_SCRIPT
+unset DSPARK_TEN_LAST_VALIDATION
 rev="$(cat "$code/REVISION")"
 [[ "$rev" =~ ^[a-f0-9]{40}$ && "$code" == "$scratch/src/$rev" ]]
 [[ "$(cat "$code/BRANCH")" == experiment/70b-thinking-ten-epoch-dec19 ]]
@@ -33,7 +34,11 @@ flock -n 9
 queue="$(squeue --me --noheader --format='%i|%j|%T')"
 active="$(awk 'tolower($0) ~ /(dspark.*70b|opb70b).*([0-9]+ep|ten|on-only)/' <<< "$queue")"
 if [[ "${2:-}" == after-ok ]]; then
-  [[ $# == 4 && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
+  [[ "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
+  if [[ $# == 5 ]]; then
+    [[ "$5" =~ ^[a-f0-9]{64}$ ]]
+    export DSPARK_TEN_LAST_VALIDATION="$5"
+  fi
   [[ "$active" == "$3|dspark-70b-$RUN_ID|PENDING" || "$active" == "$3|dspark-70b-$RUN_ID|RUNNING" ]]
 elif [[ -n "$active" ]]; then
   echo 'Another 70B thinking-on allocation is active' >&2

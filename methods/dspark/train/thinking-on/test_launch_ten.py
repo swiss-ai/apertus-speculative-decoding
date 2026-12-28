@@ -62,7 +62,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "hostname": "echo beverin-test",
         "squeue": 'echo "$QUEUE"',
         "sacct": 'echo "$HISTORY"',
-        "scontrol": '[[ "$*" == "write batch_script 7890 -" ]] && cat "$PARENT_SCRIPT"',
+        "scontrol": r'[[ "$*" =~ ^write\ batch_script\ (7890|7891)\ -$ ]] && cat "$PARENT_SCRIPT"',
         "sbatch": 'echo "$*" >> "$CALLS"; echo 1234',
     }.items():
         script = tools / tool
@@ -93,6 +93,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "BEVERIN_STABLE_STEP": "500",
         "DSPARK_TEN_FINAL_MARKER": "bad",
         "DSPARK_TEN_PARENT_SCRIPT": "bad",
+        "DSPARK_TEN_LAST_VALIDATION": "bad",
         "DEPENDENCY": "afterany:999",
         "SBATCH_EXTRA": "--hold",
     }
@@ -238,3 +239,32 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         'ten_preflight.py" resume --hash'
     )
     assert linked.index('ten_preflight.py" resume --hash') < linked.index('train-node.sh"')
+    assert "export DSPARK_TEN_LAST_VALIDATION=" not in linked
+
+    # The real archive checks are exercised by test_epoch_results. Check the Slurm argument path.
+    (code / SCRIPTS / "epoch_results.py").write_text(
+        "def checked_validation(folder, epoch, plan, *, check_weights):\n"
+        "    assert epoch == 0 and not check_weights\n"
+    )
+    folder = run / "checkpoints/epochs/epoch-0"
+    folder.mkdir(parents=True)
+    (folder / "validation.json").write_bytes(b"{}")
+    validation_pin = hashlib.sha256(b"{}").hexdigest()
+    parent = tmp_path / "parent.sbatch"
+    parent.write_text(linked.replace("BEVERIN_SEGMENT_STEPS=11176", "BEVERIN_SEGMENT_STEPS=21467"))
+    env["PARENT_SCRIPT"] = str(parent)
+    params = ["after-ok", "7891", hashlib.sha256(parent.read_bytes()).hexdigest()]
+    active = active.replace("7890", "7891")
+    assert attempt("start", *params, QUEUE=active) != 0
+    assert attempt("start", *params, "0" * 64, QUEUE=active) != 0
+    assert attempt("check", *params, validation_pin, QUEUE=active) == 0
+    assert len(calls.read_text().splitlines()) == 4
+    assert attempt("start", *params, validation_pin, QUEUE=active) == 0
+    assert len(calls.read_text().splitlines()) == 5
+    argv = json.loads((study / "after-7891/sbatch-argv.json").read_text())["argv"]
+    assert argv[2:-1] == ["--parsable", "--dependency=afterok:7891", "--no-requeue"]
+    crossing = Path(argv[-1]).read_text()
+    assert "export DSPARK_TEN_LAST_VALIDATION=" + validation_pin in crossing
+    assert "export BEVERIN_SEGMENT_STEPS=25574" in crossing
+    assert "#SBATCH --time=24:00:00" in crossing and "86400 - 2400" in crossing
+    subprocess.run(["bash", "-n", argv[-1]], check=True)
