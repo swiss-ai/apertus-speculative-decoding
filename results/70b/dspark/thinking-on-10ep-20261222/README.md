@@ -96,6 +96,21 @@ Eight nodes with two training ranks each would give 16 packs per update. The [sa
 
 The [per-node counts and input hashes](placement-20261224.csv) refer to `logs/gpu-818837-node*.csv` in the run directory. For each complete four-device timestamp, use the used MiB field immediately after the 131,072 MiB capacity. Include samples with at least 65 GiB on each teacher device (0, 1) and 32 GiB on each training device (2, 3) to exclude startup and teardown. For readings `t0,t1,a,b`, compute `min(max(t0+a,t1+b), max(t0+b,t1+a))` for the best pairing and `a+b` for two trainers together. The latter peaked at 111.17 GiB. [Beverin TPX](https://docs.cscs.ch/clusters/beverin/#gpu-partitioning-on-mi300a-nodes) could place two trainers on separate logical GPUs sharing one APU. Memory, communication, numerical behavior and speed in that layout remain untested.
 
+### Memory observations from three continuations
+
+Using [the same pairing calculation](README.md#node-count-check) on [48 logs from the next three jobs](placement-20261228.csv), the lighter pairing still exceeded 128 GiB on at least one device in **45,901 of 45,922 training samples**. The peak projection was 150.72 GiB. The estimate adds memory used on separate devices. No eight-node training was attempted. Pairing two trainers instead peaked at 109.61 GiB in these jobs. That leaves the shared device's compute throughput, host memory pressure and numerical behavior unverified.
+
+| Job | Phase | Active node samples | Best pairing above 128 GiB | Peak GiB |
+|---|---|---:|---:|---:|
+| [819925](819925/finish/progress.json) | Training | 19,293 | 19,280 | 150.72 |
+| [820251](820251/finish/progress.json) | Training | 13,731 | 13,727 | 149.23 |
+| [826444](826444/finish/progress.json) | Training | 12,898 | 12,894 | 147.81 |
+| [826444](826444/epoch-1/validation/progress.json) | Validation | 6,063 | 3,150 | 133.18 |
+
+For each node, apply the pilot's four-device activity thresholds between the first and last new updates in its job's progress record, inclusive. Separate the [validation interval](826444/epoch-1/validation/progress.json) using its UTC start and completion times, also inclusive. One sample represents one node at one timestamp, roughly every minute. The CSV includes the SHA-256 of each source in the run's `logs/` directory.
+
+At 13:04 UTC on December 28 the scheduler no longer showed a start estimate for 826445. Fresh 24-hour MI300A requests for 8, 10, 12 or 16 nodes all projected 16:12 UTC on December 29. The eight-node TPX estimate was the same. The six-hour 16-node estimate was 16:24 UTC. The eight-node MI200 estimate was 11:05 UTC on a different, unverified GPU layout. We retained the two existing MI300A jobs.
+
 ## Next segment queued behind 819925
 
 Beverin [accepted job 820251](820251/accepted.txt) on December 23, 2026 at 10:14 UTC with [Slurm dependency `afterok:819925`](820251/sbatch-argv.json). At submission 819925 was waiting for priority, with the last verified checkpoint at step 640. The dependency permits only a successful predecessor to release job 820251. If 819925 fails, inspect the failed allocation and the blocked dependency before any recovery.
