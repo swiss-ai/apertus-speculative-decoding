@@ -371,8 +371,8 @@ def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, mo
     log = logs / "dspark-70b-run-103.out"
     log.write_text("ValueError: predecessor evidence does not match the dependency\n")
 
-    def check(step=21380, stop=25400, full=True):
-        verify_refusal(run, "102", step, stop, "103", full=full)
+    def check(step=21380, stop=25400, full=True, pending_script=None):
+        verify_refusal(run, "102", step, stop, "103", full=full, pending_script=pending_script)
 
     check()
     check(full=False)
@@ -399,10 +399,27 @@ def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, mo
     rejected.mkdir()
     with pytest.raises(ValueError):
         check()
+    pin = args["script_sha256"]
+    with pytest.raises(ValueError):
+        check(pending_script=pin)
     rejected.rmdir()
+    log.unlink()
+    check(pending_script=pin, full=False)
+    for row in (b"103|PENDING|0|0", b"103|CANCELLED|16|0", b"104|CANCELLED|0|0"):
+        monkeypatch.setattr("subprocess.check_output", lambda cmd, row=row: row)
+        with pytest.raises(ValueError, match="never started"):
+            check(pending_script=pin)
+    monkeypatch.setattr("subprocess.check_output", lambda cmd: b"103|CANCELLED by 1001|0|0\n")
+    check(pending_script=pin)
+    with pytest.raises(ValueError, match="pending validation script"):
+        check(pending_script="0" * 64)
+    with pytest.raises(ValueError, match="early predecessor stop"):
+        check(stop=25574, pending_script=pin)
     log.write_text("unrelated failure")
     with pytest.raises(ValueError):
         check()
+    with pytest.raises(ValueError):
+        check(pending_script=pin)
     log.write_text("ValueError: predecessor evidence does not match the dependency\n")
     (sub / "sbatch-result.json").write_text(json.dumps(dict(result, stdout="104\n")))
     with pytest.raises(ValueError):

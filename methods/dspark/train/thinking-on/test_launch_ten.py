@@ -95,6 +95,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "DSPARK_TEN_PARENT_SCRIPT": "bad",
         "DSPARK_TEN_LAST_VALIDATION": "bad",
         "DSPARK_TEN_REFUSED": "bad",
+        "DSPARK_TEN_PENDING_SCRIPT": "bad",
         "DEPENDENCY": "afterany:999",
         "SBATCH_EXTRA": "--hold",
     }
@@ -296,4 +297,31 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     assert "export BEVERIN_SEGMENT_STEPS=25400" in retry_script
     assert f"export DATA_PROVENANCE={dst}/data-provenance" in retry_script
     assert "export DSPARK_TEN_PARENT_SCRIPT=" not in retry_script
+    assert "export DSPARK_TEN_PENDING_SCRIPT=" not in retry_script
+    assert original.read_text() == crossing
+
+    # A pending validation can only have one serial successor, pinned to Slurm's copy.
+    env["PARENT_SCRIPT"] = str(original)
+    pin = hashlib.sha256(original.read_bytes()).hexdigest()
+    waiting = ["8000", "21460", "25400", "d" * 64, "7891", pin]
+    ok = parent_ok.replace("7891", "8000")
+    assert attempt("check", *waiting, HISTORY=ok) != 0
+    assert attempt("check", *waiting, HISTORY=ok, QUEUE=active.replace("7891", "7000")) != 0
+    assert attempt("check", *waiting, HISTORY=ok, QUEUE=active.replace("PENDING", "RUNNING")) != 0
+    assert attempt("check", *waiting, HISTORY=ok, QUEUE=active + "\n" + active) != 0
+    assert attempt("check", *waiting[:-1], "0" * 64, HISTORY=ok, QUEUE=active) != 0
+    assert attempt("check", *waiting, QUEUE=active) != 0
+    assert attempt("check", *waiting, HISTORY=ok, QUEUE=active) == 0
+    assert len(calls.read_text().splitlines()) == 6
+    assert attempt("start", *waiting, HISTORY=ok, QUEUE=active) == 0
+    assert attempt("start", *waiting, HISTORY=ok, QUEUE=active) != 0
+    assert len(calls.read_text().splitlines()) == 7
+    dst = study / "after-8000-retry-7891"
+    argv = json.loads((dst / "sbatch-argv.json").read_text())["argv"]
+    assert argv[2:-1] == ["--parsable", "--dependency=afterany:7891", "--no-requeue"]
+    script = Path(argv[-1]).read_text()
+    assert "export DSPARK_TEN_REFUSED=7891" in script
+    assert "export DSPARK_TEN_PENDING_SCRIPT=" + pin in script
+    assert "export DSPARK_TEN_FROM=21460" in script
+    assert script.index('ten_preflight.py" resume --hash') < script.index("train-node.sh")
     assert original.read_text() == crossing

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
-# check|start [previous_job saved_step stop_step scan_sha256 [refused_validation_job]]
+# check|start [previous_job saved_step stop_step scan_sha256 [validation_job [pending_script_sha256]]]
 # check|start after-ok previous_job script_sha256 [last_validation_sha256]
 # check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
@@ -9,7 +9,7 @@ umask 007
 mode="${1:?check or start}"
 [[ "$mode" == check || "$mode" == start ]] || exit 2
 [[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ||
-   ( $# == 6 && "$2" =~ ^[1-9][0-9]*$ && "$6" =~ ^[1-9][0-9]*$ ) ]] || exit 2
+   ( ( $# == 6 || $# == 7 ) && "$2" =~ ^[1-9][0-9]*$ && "$6" =~ ^[1-9][0-9]*$ ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
 scripts="$code/methods/dspark/train/thinking-on"
 scratch="/iopsstor/scratch/cscs/$USER/apertus-70b-thinking-dec04"
@@ -23,7 +23,7 @@ export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-a
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export DSPARK_TEN_EPOCH=1
 unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER DSPARK_TEN_PARENT_SCRIPT
-unset DSPARK_TEN_LAST_VALIDATION DSPARK_TEN_REFUSED
+unset DSPARK_TEN_LAST_VALIDATION DSPARK_TEN_REFUSED DSPARK_TEN_PENDING_SCRIPT
 rev="$(cat "$code/REVISION")"
 [[ "$rev" =~ ^[a-f0-9]{40}$ && "$code" == "$scratch/src/$rev" ]]
 [[ "$(cat "$code/BRANCH")" == experiment/70b-thinking-ten-epoch-dec19 ]]
@@ -41,6 +41,11 @@ if [[ "${2:-}" == after-ok ]]; then
     export DSPARK_TEN_LAST_VALIDATION="$5"
   fi
   [[ "$active" == "$3|dspark-70b-$RUN_ID|PENDING" || "$active" == "$3|dspark-70b-$RUN_ID|RUNNING" ]]
+elif [[ $# == 7 ]]; then
+  [[ "$active" == "$6|dspark-70b-$RUN_ID|PENDING" && "$7" =~ ^[a-f0-9]{64}$ ]]
+  pin="$(scontrol write batch_script "$6" - | sha256sum | cut -d' ' -f1)"
+  [[ "$pin" == "$7" ]]
+  export DSPARK_TEN_PENDING_SCRIPT="$pin"
 elif [[ -n "$active" ]]; then
   echo 'Another 70B thinking-on allocation is active' >&2
   exit 1
@@ -73,8 +78,10 @@ else
   grep -Fxq "$2|dspark-70b-$RUN_ID|COMPLETED|0:0" <<< "$history"
   export DSPARK_TEN_PILOT=0 DSPARK_TEN_PREVIOUS="$2" DSPARK_TEN_FROM="$3" DSPARK_TEN_SCAN="$5"
   export DSPARK_SUBMIT_DIR="$study/after-$2" DSPARK_SUBMIT_TAG="on-ten-$2-${rev:0:12}"
-  if [[ $# == 6 ]]; then
-    grep -Fxq "$6|dspark-70b-$RUN_ID|FAILED|1:0" <<< "$history"
+  if [[ $# -ge 6 ]]; then
+    if [[ $# == 6 ]]; then
+      grep -Fxq "$6|dspark-70b-$RUN_ID|FAILED|1:0" <<< "$history"
+    fi
     export DSPARK_TEN_REFUSED="$6"
     export DSPARK_SUBMIT_DIR="$study/after-$2-retry-$6" DSPARK_SUBMIT_TAG="on-ten-retry-$6-${rev:0:12}"
   fi
@@ -131,5 +138,7 @@ export EXTRACT_START_ATTEMPTS=1 EXTRACT_HEALTH_SECONDS=7200
 export CHAIN=1 TIME="$wall" STOP_MARGIN=2400 SBATCH_EXTRA=--no-requeue
 if [[ -n "${DSPARK_TEN_PARENT_SCRIPT:-}" ]]; then
   export DEPENDENCY="afterok:$DSPARK_TEN_PREVIOUS"
+elif [[ -n "${DSPARK_TEN_PENDING_SCRIPT:-}" ]]; then
+  export DEPENDENCY="afterany:$DSPARK_TEN_REFUSED"
 fi
 bash "$code/methods/dspark/beverin/submit-train.sh" 2>&1 | tee "$DSPARK_SUBMIT_DIR/submit.log"

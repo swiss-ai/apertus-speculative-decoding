@@ -144,8 +144,8 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
     }
 
 
-def verify_refusal(run, previous, step, stop, refused, *, full):
-    """Keep the original submission intact and require a pre-training refusal."""
+def verify_refusal(run, previous, step, stop, refused, *, full, pending_script=None):
+    """Require a validation job that cannot train from this audited early stop."""
     from ten_dependency import batch_exports, checked_predecessor, forecast, pinned_schedule
 
     submission = run.parents[2] / f"after-{previous}"
@@ -159,10 +159,25 @@ def verify_refusal(run, previous, step, stop, refused, *, full):
         or result["tag"] != args["tag"]
         or f"--dependency=afterok:{previous}" not in args["argv"]
         or (run / "deployments" / refused).exists()
-        or "ValueError: predecessor evidence does not match the dependency"
-        not in log.read_text().splitlines()
     ):
         raise ValueError("missing evidence of a refused validation job")
+    if pending_script is not None and pending_script != args["script_sha256"]:
+        raise ValueError("pending validation script differs from the submission")
+    if pending_script is None or log.exists():
+        refusal = "ValueError: predecessor evidence does not match the dependency"
+        if refusal not in log.read_text().splitlines():
+            raise ValueError("validation job did not refuse its predecessor")
+    elif full:
+        # A job cancelled before allocation has no batch log. Require Slurm
+        # evidence that it never received any nodes before accepting that case.
+        history = subprocess.check_output(
+            ["sacct", "-nPX", "-j", refused, "-o", "JobID,State%60,AllocNodes,ElapsedRaw"]
+        )
+        job, state, nodes, elapsed = history.decode().strip().split("|")
+        if job != refused or state.split()[0] != "CANCELLED" or nodes != "0" or elapsed != "0":
+            raise ValueError("missing proof that the pending validation never started")
+    # The pending form uses Slurm afterany. Neither path can proceed if that
+    # job created a deployment or the original checkpoint has advanced.
     exports = batch_exports(script.read_bytes(), args["script_sha256"])
     dep = run / "deployments" / previous
     target, planned, _ = forecast(
@@ -304,6 +319,7 @@ if __name__ == "__main__":
                 result["stop"],
                 os.environ["DSPARK_TEN_REFUSED"],
                 full=args.hash,
+                pending_script=os.environ.get("DSPARK_TEN_PENDING_SCRIPT"),
             )
         print("DSPARK_TEN_RESUME_OK", json.dumps(result, sort_keys=True))
     elif args.mode == "validate-final":
