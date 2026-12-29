@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
 # check|start [previous_job saved_step stop_step scan_sha256 [validation_job [pending_script_sha256]]]
+# check-quota|start-quota previous_job saved_step stop_step scan_sha256 validation_job [pending_script_sha256]
 # check|start after-ok previous_job script_sha256 [last_validation_sha256]
 # check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
 set -euo pipefail
 umask 007
 mode="${1:?check or start}"
-[[ "$mode" == check || "$mode" == start ]] || exit 2
+[[ "$mode" == check || "$mode" == start || "$mode" == check-quota || "$mode" == start-quota ]] || exit 2
 [[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ||
    ( ( $# == 6 || $# == 7 ) && "$2" =~ ^[1-9][0-9]*$ && "$6" =~ ^[1-9][0-9]*$ ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -34,6 +35,39 @@ flock -n 9
 [[ -s "$TARGET_MODEL/config.json" && -d "$SPECULATORS/.git" && -d "$SIDE_DEPS" ]]
 queue="$(squeue --me --noheader --format='%i|%j|%T')"
 active="$(awk 'tolower($0) ~ /(dspark.*70b|opb70b).*([0-9]+ep|ten|on-only)/' <<< "$queue")"
+# Only reopen the exact December 29 client-side rejection. These hashes bind
+# the command, invocation, and quota error with empty stdout and no job ID.
+cancelled=0
+if [[ "$mode" == *-quota ]]; then
+  [[ $# == 6 || $# == 7 ]]
+  rejected="$study/after-826445-retry-828188"
+  (cd "$rejected" && sha256sum --quiet -c - <<'RECEIPTS'
+12c1ec929a0e47d12c6263b5c828c657b22f5d17109a2fec0001cc49233aa1e4  submit.cmd
+53319e4819da9bf784583a7d68d6e6f698c96960fbeb4dc0cd6d023536afc1e6  sbatch-argv.json
+c387cac487bbe9fd8a55d55db70ab97da31b14e2fe7705c3548f9d486195930f  sbatch-result.json
+RECEIPTS
+  )
+  read -r _ _ _ previous saved end scan refused pin < "$rejected/submit.cmd"
+  [[ "$2 $3 $4 $5 $6 ${7-$pin}" == "$previous $saved $end $scan $refused $pin" ]]
+  # Include jobs that have already left the queue since the predecessor ended.
+  recent="$(sacct -u "$USER" -nPX -S 2026-12-29T19:10:00 --name="dspark-70b-$RUN_ID" \
+    -o JobID,State%60,AllocNodes,ElapsedRaw)"
+  if [[ "$recent" == "$refused|PENDING|0|0" ]]; then
+    [[ $# == 7 ]]
+  elif [[ "$recent" =~ ^828188\|CANCELLED(\ by\ [0-9]+)?\|0\|0$ ]]; then
+    [[ $# == 7 && -z "$active" && ! -e "$WORK/logs/dspark-70b-$RUN_ID-$refused.out" ]]
+    cancelled=1
+  else
+    [[ $# == 6 && "$recent" =~ ^828188\|FAILED\|[0-9]+\|[0-9]+$ ]]
+  fi
+  lfs quota -p 8954 /capstor/scratch/cscs | awk '
+    NF >= 8 && $(NF-3) ~ /^[0-9]+$/ && $(NF-2) ~ /^[0-9]+$/ {
+      count++
+      ok = $(NF-3) + 0 < $(NF-2) + 0
+    }
+    END { if (count != 1 || !ok) { print "Capstor scratch file quota unavailable or exceeded"; exit 1 } }
+  '
+fi
 if [[ "${2:-}" == after-ok ]]; then
   [[ "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[a-f0-9]{64}$ ]]
   if [[ $# == 5 ]]; then
@@ -41,6 +75,8 @@ if [[ "${2:-}" == after-ok ]]; then
     export DSPARK_TEN_LAST_VALIDATION="$5"
   fi
   [[ "$active" == "$3|dspark-70b-$RUN_ID|PENDING" || "$active" == "$3|dspark-70b-$RUN_ID|RUNNING" ]]
+elif [[ "$cancelled" == 1 ]]; then
+  export DSPARK_TEN_PENDING_SCRIPT="$7"
 elif [[ $# == 7 ]]; then
   [[ "$active" == "$6|dspark-70b-$RUN_ID|PENDING" && "$7" =~ ^[a-f0-9]{64}$ ]]
   pin="$(scontrol write batch_script "$6" - | sha256sum | cut -d' ' -f1)"
@@ -84,6 +120,9 @@ else
     fi
     export DSPARK_TEN_REFUSED="$6"
     export DSPARK_SUBMIT_DIR="$study/after-$2-retry-$6" DSPARK_SUBMIT_TAG="on-ten-retry-$6-${rev:0:12}"
+    if [[ "$mode" == *-quota ]]; then
+      export DSPARK_SUBMIT_DIR="$DSPARK_SUBMIT_DIR-after-quota"
+    fi
   fi
   export DATA_PROVENANCE="$DSPARK_SUBMIT_DIR/data-provenance"
   stop="$4"
@@ -103,7 +142,7 @@ elif [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
 elif [[ "$DSPARK_TEN_PILOT" == 0 ]]; then
   BEVERIN_SEGMENT_STEPS="$stop" python3 "$scripts/ten_preflight.py" resume
 fi
-if [[ "$mode" == check ]]; then echo "READY $RUN_ID $rev"; exit 0; fi
+if [[ "$mode" == check || "$mode" == check-quota ]]; then echo "READY $RUN_ID $rev"; exit 0; fi
 # mkdir and the scheduler-bin receipt are both one-shot, including after SSH disconnects.
 mkdir "$DSPARK_SUBMIT_DIR"
 DSPARK_REAL_SBATCH="$(command -v sbatch)"
@@ -138,7 +177,7 @@ export EXTRACT_START_ATTEMPTS=1 EXTRACT_HEALTH_SECONDS=7200
 export CHAIN=1 TIME="$wall" STOP_MARGIN=2400 SBATCH_EXTRA=--no-requeue
 if [[ -n "${DSPARK_TEN_PARENT_SCRIPT:-}" ]]; then
   export DEPENDENCY="afterok:$DSPARK_TEN_PREVIOUS"
-elif [[ -n "${DSPARK_TEN_PENDING_SCRIPT:-}" ]]; then
+elif [[ -n "${DSPARK_TEN_PENDING_SCRIPT:-}" && "$cancelled" == 0 ]]; then
   export DEPENDENCY="afterany:$DSPARK_TEN_REFUSED"
 fi
 bash "$code/methods/dspark/beverin/submit-train.sh" 2>&1 | tee "$DSPARK_SUBMIT_DIR/submit.log"

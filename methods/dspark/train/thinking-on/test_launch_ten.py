@@ -6,13 +6,15 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS = Path("methods/dspark/train/thinking-on")
 BEVERIN = Path("methods/dspark/beverin")
 PLAN = Path("experiments/train-70b/dspark-thinking-on-10ep-20261219")
 
 
-def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
+def fake_launcher(tmp_path):
     rev = "a" * 40
     scratch = tmp_path / "scratch"
     code = scratch / "src" / rev
@@ -20,7 +22,6 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     store = tmp_path / "store"
     campaign = store / "speculative-decoding/dspark-opb-70b-thinking-on-dec04"
     study = campaign / "ten-epoch-dec22"
-    sub = study / "submission"
     target = store / "hf_models/models/swiss-ai/Apertus-v1.5-70B/config.json"
     data = campaign / "matched/on-only"
     spec = "trainer-7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00"
@@ -61,8 +62,10 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     for tool, command in {
         "hostname": "echo beverin-test",
         "squeue": 'echo "$QUEUE"',
-        "sacct": 'echo "$HISTORY"',
-        "scontrol": r'[[ "$*" =~ ^write\ batch_script\ (7890|7891)\ -$ ]] && cat "$PARENT_SCRIPT"',
+        "sacct": 'if [[ "$*" == *--name=* ]]; then echo "$RECENT"; else echo "$HISTORY"; fi',
+        "lfs": '[[ "$*" == "quota -p 8954 /capstor/scratch/cscs" ]] && echo "$QUOTA"',
+        "scontrol": r'[[ "$*" =~ ^write\ batch_script\ (7890|7891|828188)\ -$ ]] && '
+        'cat "$PARENT_SCRIPT"',
         "sbatch": 'echo "$*" >> "$CALLS"; echo 1234',
     }.items():
         script = tools / tool
@@ -109,6 +112,12 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         )
         return result.returncode
 
+    return attempt, env, calls, study, code, data, run_id
+
+
+def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
+    attempt, env, calls, study, code, data, run_id = fake_launcher(tmp_path)
+    sub = study / "submission"
     assert attempt("check") == 0
     assert attempt("resume") != 0
     assert attempt(QUEUE=f"dspark-70b-{run_id}") != 0
@@ -325,3 +334,66 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     assert "export DSPARK_TEN_FROM=21460" in script
     assert script.index('ten_preflight.py" resume --hash') < script.index("train-node.sh")
     assert original.read_text() == crossing
+
+
+@pytest.mark.parametrize("state", ("PENDING|0|0", "FAILED|16|6", "CANCELLED by 999|0|0"))
+def test_reopen_only_the_verified_quota_rejection(tmp_path, state):
+    attempt, env, calls, study, _, _, run = fake_launcher(tmp_path)
+    results = ROOT / "results/70b/dspark/thinking-on-10ep-20261222"
+    original = results / "rejected-20261229T192034Z"
+    rejected = study / "after-826445-retry-828188"
+    rejected.mkdir()
+    files = ("submit.cmd", "sbatch-argv.json", "sbatch-result.json")
+    for name in files:
+        shutil.copyfile(original / name, rejected / name)
+    history = f"826445|dspark-70b-{run}|COMPLETED|0:0"
+    args = (original / "submit.cmd").read_text().split()[3:]
+    pending = state.startswith("PENDING")
+    if state.startswith("FAILED"):
+        history += f"\n828188|dspark-70b-{run}|FAILED|1:0"
+        args.pop()
+    quota = (original / "quota.txt").read_text()
+    current = "828188|" + state
+    env.update(
+        HISTORY=history,
+        RECENT=current,
+        QUEUE=f"828188|dspark-70b-{run}|PENDING" if pending else "",
+        PARENT_SCRIPT=str(results / "828188/launch.sbatch"),
+        QUOTA=quota.replace("1324182*", "999999"),
+    )
+    assert attempt("start", *args) != 0
+    assert attempt("start-quota", *args, RECENT=current + "\n828500|FAILED|16|60") != 0
+    assert attempt("start-quota", *args, RECENT="828188|CANCELLED|16|0") != 0
+    assert attempt("start-quota", *args, RECENT="828188|CANCELLED|0|1") != 0
+    assert attempt("start-quota", *args, QUEUE=f"828500|dspark-70b-{run}|PENDING") != 0
+    assert attempt("start-quota", args[0], "21461", *args[2:]) != 0
+    for bad in ("", quota, quota.replace("1324182*", "1000000")):
+        assert attempt("start-quota", *args, QUOTA=bad) != 0
+    for name in files:
+        (rejected / name).write_text("{}")
+        assert attempt("start-quota", *args) != 0
+        shutil.copyfile(original / name, rejected / name)
+    if state.startswith("CANCELLED"):
+        assert attempt("start-quota", *args[:-1], "") != 0
+        log = study / f"training/logs/dspark-70b-{run}-828188.out"
+        log.parent.mkdir(parents=True)
+        log.touch()
+        assert attempt("start-quota", *args) != 0
+        log.unlink()
+    assert attempt("check-quota", *args) == 0
+    assert not calls.exists()
+    assert attempt("start-quota", *args) == 0
+    assert attempt("start-quota", *args) != 0
+    assert len(calls.read_text().splitlines()) == 1
+    dst = study / (rejected.name + "-after-quota")
+    argv = json.loads((dst / "sbatch-argv.json").read_text())["argv"]
+    deps = ["--dependency=afterany:828188"] if pending else []
+    assert argv[2:-1] == ["--parsable", *deps, "--no-requeue"]
+    batch = Path(argv[-1]).read_text()
+    assert ("export DSPARK_TEN_PENDING_SCRIPT=" in batch) == (len(args) == 6)
+    assert "export DSPARK_TEN_REFUSED=828188" in batch
+    assert "export DSPARK_TEN_FROM=21460" in batch
+    assert "export BEVERIN_SEGMENT_STEPS=25400" in batch
+    assert f"export DATA_PROVENANCE={dst}/data-provenance" in batch
+    for name in files:
+        assert (rejected / name).read_bytes() == (original / name).read_bytes()
