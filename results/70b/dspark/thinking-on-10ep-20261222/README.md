@@ -1,5 +1,15 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Verified through step 21,460
+
+[Beverin job 826445](826445/finish/accounting.psv) finished successfully at 19:09:49 UTC on December 29, 2026. The trainer reached its time limit for updates and [saved step 21,460](826445/finish/final-training-state.json), seven updates before its target. This is **90.64% of epoch two** and **19.06% of the ten-epoch schedule**. The [scheduled job 828188](828188/launch.sbatch) requires step 21,467, so that job cannot resume this checkpoint. The first missing update is 21,461.
+
+- The [independent scan](826445/finish/finiteness-scan.json) found finite model and optimizer state. Both learning rates are 0.000245259993719 for the next update. The [job audit](826445/finish/job-audit-summary.json) and [rollback ledger](826445/finish/rollback-ledger.json) confirm one attempt, no errors and no rollbacks.
+- The [cumulative receipts](826445/finish/segment-receipts.json) cover 686,720 rank updates, 2,627,235 example presentations, 4,003,706,591 supervised tokens and 351,583,846 anchors. All examples were thinking-on. No updates were replayed.
+- The [progress record](826445/finish/progress.json) covers 6,177 new updates and 71 verified saves. The mean interval including periodic saves was 13.11 seconds. The job used 1,500.66 GPU-hours in 23 h 26 min 52 s. The first five allocations used 5,595.20 GPU-hours in total.
+- A revised stop at step 25,400 would leave 1,054 updates to finish epoch two and 2,886 updates in epoch three. At 13.4 seconds per update, 7 h 30 min for validation and 100 minutes for startup and shutdown, the 3,940 updates and validation would take 23 h 49 min 56 s.
+- Verify the [finish manifest](826445/finish/manifest.sha256) in its directory and [runtime hashes](826445/finish/runtime.sha256) in the run directory on Beverin. The project store holds `provenance/826445-finish/verify-826445.py`.
+
 ## Second validation queued
 
 At 12:51 UTC on December 28, 2026, [Beverin accepted 828188](828188/accepted.txt) with [`afterok:826445`](828188/sbatch-argv.json). Both jobs were pending. Job 826445 was waiting for priority at step 15,283. The two allocations use 16 MI300A nodes each and run in sequence.
