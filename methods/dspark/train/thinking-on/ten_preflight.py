@@ -144,6 +144,48 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
     }
 
 
+def verify_refusal(run, previous, step, stop, refused, *, full):
+    """Keep the original submission intact and require a pre-training refusal."""
+    from ten_dependency import batch_exports, checked_predecessor, forecast, pinned_schedule
+
+    submission = run.parents[2] / f"after-{previous}"
+    result = read(submission / "sbatch-result.json")
+    args = read(submission / "sbatch-argv.json")
+    log = run.parents[1] / "logs" / f"dspark-70b-{run.name}-{refused}.out"
+    script = Path(args["argv"][-1])
+    if (
+        result["returncode"] != 0
+        or result["stdout"].strip() != refused
+        or result["tag"] != args["tag"]
+        or f"--dependency=afterok:{previous}" not in args["argv"]
+        or (run / "deployments" / refused).exists()
+        or "ValueError: predecessor evidence does not match the dependency"
+        not in log.read_text().splitlines()
+    ):
+        raise ValueError("missing evidence of a refused validation job")
+    exports = batch_exports(script.read_bytes(), args["script_sha256"])
+    dep = run / "deployments" / previous
+    target, planned, _ = forecast(
+        (dep / "launch.sbatch").read_bytes(),
+        exports["DSPARK_TEN_PARENT_SCRIPT"],
+        run,
+        validation_hash=exports["DSPARK_TEN_LAST_VALIDATION"],
+        check_weights=full,
+    )
+    epoch = pinned_schedule()["updates_per_epoch"]
+    saved, _ = checked_predecessor(dep, exports["DSPARK_TEN_PARENT_SCRIPT"], target)
+    if (
+        exports["RUN_ID"] != run.name
+        or exports["DSPARK_TEN_PREVIOUS"] != previous
+        or int(exports["BEVERIN_SEGMENT_STEPS"]) != planned
+        or saved != step
+        or stop // epoch != planned // epoch
+        or not step < target < stop
+        or stop - step > planned - target
+    ):
+        raise ValueError("expected an early predecessor stop and a new validation window")
+
+
 def verify_pending_final(run, previous, marker_hash):
     """Accept only an interrupted final pass over a verified, fully trained checkpoint."""
     sys.path.insert(0, str(CODE / "methods/dspark/beverin"))
@@ -245,14 +287,24 @@ if __name__ == "__main__":
     if args.mode == "source":
         print(json.dumps(verify_source(inputs)))
     elif args.mode == "resume":
+        run = Path(os.environ["WORK"]) / "runs" / os.environ["RUN_ID"]
         result = verify_resume(
-            Path(os.environ["WORK"]) / "runs" / os.environ["RUN_ID"],
+            run,
             os.environ["DSPARK_TEN_PREVIOUS"],
             int(os.environ["DSPARK_TEN_FROM"]),
             int(os.environ["BEVERIN_SEGMENT_STEPS"]),
             os.environ["DSPARK_TEN_SCAN"],
             full=args.hash,
         )
+        if "DSPARK_TEN_REFUSED" in os.environ:
+            verify_refusal(
+                run,
+                result["job_id"],
+                result["step"],
+                result["stop"],
+                os.environ["DSPARK_TEN_REFUSED"],
+                full=args.hash,
+            )
         print("DSPARK_TEN_RESUME_OK", json.dumps(result, sort_keys=True))
     elif args.mode == "validate-final":
         result = verify_pending_final(

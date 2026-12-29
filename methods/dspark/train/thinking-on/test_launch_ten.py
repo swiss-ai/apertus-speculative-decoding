@@ -94,6 +94,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
         "DSPARK_TEN_FINAL_MARKER": "bad",
         "DSPARK_TEN_PARENT_SCRIPT": "bad",
         "DSPARK_TEN_LAST_VALIDATION": "bad",
+        "DSPARK_TEN_REFUSED": "bad",
         "DEPENDENCY": "afterany:999",
         "SBATCH_EXTRA": "--hold",
     }
@@ -231,6 +232,7 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     assert argv[2:-1] == ["--parsable", "--dependency=afterok:7890", "--no-requeue"]
     subprocess.run(["bash", "-n", argv[-1]], check=True)
     linked = Path(argv[-1]).read_text()
+    assert "export DSPARK_TEN_REFUSED=" not in linked
     assert "export DSPARK_TEN_PARENT_SCRIPT=" + digest in linked
     assert "export DSPARK_TEN_PREVIOUS=7890" in linked
     assert "#SBATCH --time=18:00:00" in linked
@@ -263,8 +265,35 @@ def test_start_exactly_one_fresh_scheduled_segment(tmp_path):
     assert len(calls.read_text().splitlines()) == 5
     argv = json.loads((study / "after-7891/sbatch-argv.json").read_text())["argv"]
     assert argv[2:-1] == ["--parsable", "--dependency=afterok:7891", "--no-requeue"]
+    original = Path(argv[-1])
     crossing = Path(argv[-1]).read_text()
     assert "export DSPARK_TEN_LAST_VALIDATION=" + validation_pin in crossing
     assert "export BEVERIN_SEGMENT_STEPS=25574" in crossing
     assert "#SBATCH --time=24:00:00" in crossing and "86400 - 2400" in crossing
     subprocess.run(["bash", "-n", argv[-1]], check=True)
+
+    # Only an identified failure before training can use a new submission directory.
+    retry = ["7891", "21380", "25400", "b" * 64, "1234"]
+    parent_ok = f"7891|dspark-70b-{run_id}|COMPLETED|0:0"
+    failure = parent_ok + f"\n1234|dspark-70b-{run_id}|FAILED|1:0"
+    assert attempt("check", *retry, HISTORY=parent_ok) != 0
+    assert attempt("check", *retry, HISTORY=failure.replace("FAILED", "CANCELLED")) != 0
+    assert attempt("check", *retry, HISTORY=failure, QUEUE=active) != 0
+    assert attempt("start", *retry, HISTORY=failure, REJECT="1") != 0
+    initial = (study / "after-7891/sbatch-result.json").read_bytes()
+    assert attempt("check", *retry, HISTORY=failure) == 0
+    assert len(calls.read_text().splitlines()) == 5
+    assert attempt("start", *retry, HISTORY=failure) == 0
+    assert attempt("start", *retry, HISTORY=failure) != 0
+    assert len(calls.read_text().splitlines()) == 6
+    assert (study / "after-7891/sbatch-result.json").read_bytes() == initial
+    dst = study / "after-7891-retry-1234"
+    argv = json.loads((dst / "sbatch-argv.json").read_text())["argv"]
+    assert argv[2:-1] == ["--parsable", "--no-requeue"]
+    retry_script = Path(argv[-1]).read_text()
+    assert "export DSPARK_TEN_REFUSED=1234" in retry_script
+    assert "export DSPARK_TEN_FROM=21380" in retry_script
+    assert "export BEVERIN_SEGMENT_STEPS=25400" in retry_script
+    assert f"export DATA_PROVENANCE={dst}/data-provenance" in retry_script
+    assert "export DSPARK_TEN_PARENT_SCRIPT=" not in retry_script
+    assert original.read_text() == crossing

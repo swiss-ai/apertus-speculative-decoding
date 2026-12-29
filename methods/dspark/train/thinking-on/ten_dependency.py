@@ -10,16 +10,20 @@ from pathlib import Path
 from epoch_order import SCHEDULE, pinned_schedule
 
 
-def forecast(script, script_hash, run, *, validation_hash=None, check_weights=False):
-    """A window containing validation also needs the reviewed prior epoch record."""
-    run = Path(run)
+def batch_exports(script, script_hash):
     if hashlib.sha256(script).hexdigest() != script_hash:
-        raise ValueError("predecessor batch script differs from the pinned revision")
-    exports = dict(
+        raise ValueError("batch script differs from the pinned revision")
+    return dict(
         line[7:].split("=", 1)
         for line in script.decode().splitlines()
         if line.startswith("export ") and "=" in line
     )
+
+
+def forecast(script, script_hash, run, *, validation_hash=None, check_weights=False):
+    """A window containing validation also needs the reviewed prior epoch record."""
+    run = Path(run)
+    exports = batch_exports(script, script_hash)
     if (
         exports["RUN_ID"] != run.name
         or exports["DSPARK_TEN_EPOCH"] != "1"
@@ -70,22 +74,28 @@ def resolve(run, job, script_hash, stop, *, validation_hash=None):
         validation_hash=validation_hash,
         check_weights=True,
     )
+    step, digest = checked_predecessor(dep, script_hash, target)
+    # Starting earlier would consume time reserved for the full validation.
+    if stop != expected_stop or (validation_hash is not None and step != target):
+        raise ValueError("predecessor evidence does not match the dependency")
+    return step, digest
+
+
+def checked_predecessor(dep, script_hash, target):
+    job = dep.name
     proof = json.loads((dep / "runtime-admission.json").read_text())
     receipt = json.loads((dep / "segment-receipts.json").read_text())
     initial = json.loads((dep / "initial-training-state.json").read_text())
     step = receipt["global_step"]
     epoch = pinned_schedule()["updates_per_epoch"]
     if (
-        stop != expected_stop
-        or proof["job_id"] != job
+        proof["job_id"] != job
         or proof["launch_sha256"] != script_hash
         or receipt["job_id"] != job
         or initial["global_step"] != receipt["initial_step"]
         or not initial["global_step"] < step <= target
         or step // epoch != target // epoch
         or receipt["requested_stop_reached"] != (step == target)
-        # Starting earlier would consume time reserved for the full validation.
-        or (validation_hash is not None and step != target)
     ):
         raise ValueError("predecessor evidence does not match the dependency")
     # ten_preflight.py resume --hash verifies the audit, scan, rates, ranks and checkpoint bytes.

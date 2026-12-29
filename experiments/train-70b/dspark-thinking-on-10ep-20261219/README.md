@@ -93,6 +93,16 @@ For example, allocation 4 crosses the first validation boundary and ends at step
 
 Keep each epoch's weights and validation together in `checkpoints/epochs/epoch-N/`. The [checkpoint code](../../../methods/dspark/beverin/multi_epoch.py) points `checkpoint_best` at the rotating directory `0`. A later save can replace its contents. Use the archived metrics and hashes to identify an epoch for evaluation.
 
+### Recover a refused validation window
+
+A clean early save can leave the queued validation job with a shorter window than the one reviewed. If that job rejects the predecessor during its initial checks, inspect both jobs before retrying. Preserve the original submission, Slurm output and checkpoint audit.
+
+Use `launch-ten.sh check PREVIOUS_JOB SAVED_STEP REVISED_STOP SCAN_SHA256 REFUSED_JOB` only after the validation job has failed before creating a deployment. The job that wrote the checkpoint must have completed successfully. The launcher checks that no allocation for this run is active. It verifies the original submission, the reason for refusal, the preceding validation and the same predecessor evidence used by the scheduled job. The batch node rechecks the archived weights and all five checkpoint files.
+
+Recalculate the 24-hour budget from the actual saved step. Include startup, the full validation, checkpoint overhead and the closing scan. Select a stop after that validation, within the same following epoch. The revised window can contain at most the original number of updates. For example, after a save at 21,380, a stop at 25,400 uses 4,020 updates. At 13.2 seconds per update, with 7 h 30 min for validation and 100 minutes for startup and shutdown, that would use 23 h 54 min.
+
+The same arguments with `start` request one continuation. Its records go in `after-PREVIOUS_JOB-retry-REFUSED_JOB`. The launcher rejects repeat submissions to this directory. A revised stop can differ from the illustrative allocation table. Recalculate the next continuation from its verified checkpoint.
+
 ### Validation checks before launch
 
 The [original watchdog](https://github.com/swiss-ai/apertus-speculative-decoding/blob/9e4c133a5ee80953fb701405098aa63ae6db26b0/methods/dspark/train/train-node.sh#L124-L153) can interrupt a healthy pass after four hours because it sees only the start and finish of validation. [Job 816014](https://github.com/swiss-ai/apertus-speculative-decoding/blob/87f8d2746251485cfcf27a16ffdadfec3b387b1c/results/70b/dspark/thinking-data-20261204/recovery/816014/allocation-summary.json) completed one pass with [synchronized progress reporting](https://github.com/swiss-ai/apertus-speculative-decoding/blob/63a042b8aec786ad30023c0839c4ae05b47745df/methods/dspark/beverin/multi_epoch.py#L144-L158). It logged 42 events through batch 2,100. The launch revision includes this change and the watchdog regression tests. Confirm a progress event from rank zero after each 50 batches, a timeout if progress actually stops, retention of the verified epoch-end state on interruption, and exactly one finite result per epoch. Test a torn or non-finite metrics file and reject a changed completion record.

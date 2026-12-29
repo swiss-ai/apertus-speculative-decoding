@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
-# check|start [previous_job saved_step stop_step scan_sha256]
+# check|start [previous_job saved_step stop_step scan_sha256 [refused_validation_job]]
 # check|start after-ok previous_job script_sha256 [last_validation_sha256]
 # check|start validate-final interrupted_job verified_finite_sha256
 # The stop is absolute. Use 0 in the final epoch to let validation finish naturally.
@@ -8,7 +8,8 @@ set -euo pipefail
 umask 007
 mode="${1:?check or start}"
 [[ "$mode" == check || "$mode" == start ]] || exit 2
-[[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ]] || exit 2
+[[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ||
+   ( $# == 6 && "$2" =~ ^[1-9][0-9]*$ && "$6" =~ ^[1-9][0-9]*$ ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
 scripts="$code/methods/dspark/train/thinking-on"
 scratch="/iopsstor/scratch/cscs/$USER/apertus-70b-thinking-dec04"
@@ -22,7 +23,7 @@ export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-a
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export DSPARK_TEN_EPOCH=1
 unset DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER DSPARK_TEN_PARENT_SCRIPT
-unset DSPARK_TEN_LAST_VALIDATION
+unset DSPARK_TEN_LAST_VALIDATION DSPARK_TEN_REFUSED
 rev="$(cat "$code/REVISION")"
 [[ "$rev" =~ ^[a-f0-9]{40}$ && "$code" == "$scratch/src/$rev" ]]
 [[ "$(cat "$code/BRANCH")" == experiment/70b-thinking-ten-epoch-dec19 ]]
@@ -72,6 +73,11 @@ else
   grep -Fxq "$2|dspark-70b-$RUN_ID|COMPLETED|0:0" <<< "$history"
   export DSPARK_TEN_PILOT=0 DSPARK_TEN_PREVIOUS="$2" DSPARK_TEN_FROM="$3" DSPARK_TEN_SCAN="$5"
   export DSPARK_SUBMIT_DIR="$study/after-$2" DSPARK_SUBMIT_TAG="on-ten-$2-${rev:0:12}"
+  if [[ $# == 6 ]]; then
+    grep -Fxq "$6|dspark-70b-$RUN_ID|FAILED|1:0" <<< "$history"
+    export DSPARK_TEN_REFUSED="$6"
+    export DSPARK_SUBMIT_DIR="$study/after-$2-retry-$6" DSPARK_SUBMIT_TAG="on-ten-retry-$6-${rev:0:12}"
+  fi
   export DATA_PROVENANCE="$DSPARK_SUBMIT_DIR/data-provenance"
   stop="$4"
   wall=24:00:00

@@ -8,7 +8,7 @@ import pytest
 from epoch_order import learning_rate, pinned_schedule
 from pilot_gate import file_hash
 from ten_dependency import forecast, resolve
-from ten_preflight import verify_pending_final
+from ten_preflight import verify_pending_final, verify_refusal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
 
@@ -319,3 +319,99 @@ def test_final_validation_only(tmp_path, monkeypatch, issue):
     if issue is None:
         with pytest.raises(ValueError, match="already"):
             audit(tmp_path, "ten", "102", "start")
+
+
+def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "101")
+    run = tmp_path / "training/runs/run"
+    folder = save_epoch(run / "checkpoints", 0)
+    record_validation(folder, 0)
+    parent = run / "deployments/102"
+    parent.mkdir(parents=True)
+    batch = (
+        "export RUN_ID=run\nexport DSPARK_TEN_EPOCH=1\n"
+        "export DSPARK_TEN_PILOT=0\nexport EPOCHS=10\nexport NODES=16\n"
+    )
+    script = parent / "launch.sbatch"
+    script.write_text(batch + "export BEVERIN_SEGMENT_STEPS=21467\n")
+    proof = {"job_id": "102", "launch_sha256": file_hash(script)}
+    admission = parent / "runtime-admission.json"
+    admission.write_text(json.dumps(proof))
+    initial = parent / "initial-training-state.json"
+    initial.write_text('{"global_step":15283}')
+    receipt = {
+        "job_id": "102",
+        "initial_step": 15283,
+        "global_step": 21380,
+        "requested_stop_reached": False,
+        "scan_sha256": "a" * 64,
+    }
+    (parent / "segment-receipts.json").write_text(json.dumps(receipt))
+    sub = tmp_path / "after-102"
+    sub.mkdir()
+    submitted = sub / "original.sbatch"
+    submitted.write_text(
+        batch
+        + "export BEVERIN_SEGMENT_STEPS=25574\nexport DSPARK_TEN_PREVIOUS=102\n"
+        + f"export DSPARK_TEN_PARENT_SCRIPT={file_hash(script)}\n"
+        + "export DSPARK_TEN_LAST_VALIDATION="
+        + file_hash(folder / "validation.json")
+        + "\n"
+    )
+    args = {
+        "argv": ["sbatch", "--dependency=afterok:102", str(submitted)],
+        "tag": "one",
+        "script_sha256": file_hash(submitted),
+    }
+    (sub / "sbatch-argv.json").write_text(json.dumps(args))
+    result = {"tag": "one", "returncode": 0, "stdout": "103\n"}
+    (sub / "sbatch-result.json").write_text(json.dumps(result))
+    logs = tmp_path / "training/logs"
+    logs.mkdir()
+    log = logs / "dspark-70b-run-103.out"
+    log.write_text("ValueError: predecessor evidence does not match the dependency\n")
+
+    def check(step=21380, stop=25400, full=True):
+        verify_refusal(run, "102", step, stop, "103", full=full)
+
+    check()
+    check(full=False)
+    check(stop=25487)
+    for step, stop in [
+        (21467, 25400),
+        (21379, 25400),
+        (21380, 22000),
+        (21380, 25488),
+        (21380, 25574),
+    ]:
+        with pytest.raises(ValueError):
+            check(step, stop)
+    for bad in (dict(proof, job_id="999"), dict(proof, launch_sha256="a" * 64)):
+        admission.write_text(json.dumps(bad))
+        with pytest.raises(ValueError, match="predecessor evidence"):
+            check()
+    admission.write_text(json.dumps(proof))
+    initial.write_text('{"global_step":15282}')
+    with pytest.raises(ValueError, match="predecessor evidence"):
+        check()
+    initial.write_text('{"global_step":15283}')
+    rejected = run / "deployments/103"
+    rejected.mkdir()
+    with pytest.raises(ValueError):
+        check()
+    rejected.rmdir()
+    log.write_text("unrelated failure")
+    with pytest.raises(ValueError):
+        check()
+    log.write_text("ValueError: predecessor evidence does not match the dependency\n")
+    (sub / "sbatch-result.json").write_text(json.dumps(dict(result, stdout="104\n")))
+    with pytest.raises(ValueError):
+        check()
+    (sub / "sbatch-result.json").write_text(json.dumps(result))
+    (folder / "model.safetensors").write_text("saved-X")
+    check(full=False)
+    with pytest.raises(ValueError, match="stale"):
+        check()
+    submitted.write_text("wrong script")
+    with pytest.raises(ValueError, match="batch script"):
+        check()

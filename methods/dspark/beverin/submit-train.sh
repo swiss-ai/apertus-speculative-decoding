@@ -20,6 +20,9 @@ LOG_ROOT="${WORK}/logs"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 if [[ "${DSPARK_TEN_EPOCH:-0}" == 1 && -n "${DSPARK_TEN_PREVIOUS:-}" ]]; then
   STAMP="after-${DSPARK_TEN_PREVIOUS}-${STAMP}"
+  if [[ -n "${DSPARK_TEN_REFUSED:-}" ]]; then
+    STAMP="retry-${DSPARK_TEN_REFUSED}-${STAMP}"
+  fi
 fi
 mkdir -p "${LOG_ROOT}"
 # ALPS is opt-in so historical launches keep the old image and checkpoint cadence.
@@ -71,7 +74,7 @@ pass_env() {
            DSPARK_CXI_EAGER TARGET_MODEL DSPARK_TRAIN_PACKS TRAIN_DATA_RATIO \
            DSPARK_TEN_EPOCH DSPARK_TEN_PILOT DSPARK_TEN_PAYLOAD \
            DSPARK_TEN_PREVIOUS DSPARK_TEN_FROM DSPARK_TEN_SCAN DSPARK_TEN_FINAL_MARKER \
-           DSPARK_TEN_PARENT_SCRIPT DSPARK_TEN_LAST_VALIDATION; do
+           DSPARK_TEN_PARENT_SCRIPT DSPARK_TEN_LAST_VALIDATION DSPARK_TEN_REFUSED; do
     if [ -n "${!v+x}" ]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
   done
 }
