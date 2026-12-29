@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Continuation submission blocked by scratch quota
+
+At 19:20 UTC on December 29, 2026, the [resume checks](rejected-20261229T192034Z/resume.json) passed for step 21,460. The [request](rejected-20261229T192034Z/sbatch-argv.json) for a revised 24-hour window through 25,400 specified `afterany:828188`. The [batch script](rejected-20261229T192034Z/launch.sbatch) would have checked the old job's outcome and the checkpoint again before training.
+
+CSCS [rejected the submission](rejected-20261229T192034Z/sbatch-result.json) because the Slurm client enforced the personal Capstor scratch file quota. The [quota snapshot](rejected-20261229T192034Z/quota.txt) showed 1,324,182 files against a soft quota of 1,000,000. The command returned 1 with no job ID. The [queue](rejected-20261229T192034Z/queue.psv) and [accounting](rejected-20261229T192034Z/accounting.psv) snapshots showed only the existing 828188 for this run. The rejected submission consumed no GPU time. Training remained at the [verified step 21,460](826445/finish/final-training-state.json).
+
+The [manifest](rejected-20261229T192034Z/manifest.sha256) covers the rejected launch and the evidence collected at 19:21 UTC. The project store retains the original submission directory and a copy in `provenance/rejected-20261229T192034Z`. Check the quota, active jobs, submission records and latest audited step before any new request.
+
 ## Verified through step 21,460
 
 [Beverin job 826445](826445/finish/accounting.psv) finished successfully at 19:09:49 UTC on December 29, 2026. The trainer reached its time limit for updates and [saved step 21,460](826445/finish/final-training-state.json), seven updates before its target. This is **90.64% of epoch two** and **19.06% of the ten-epoch schedule**. The [scheduled job 828188](828188/launch.sbatch) requires step 21,467, so that job cannot resume this checkpoint. The first missing update is 21,461.
