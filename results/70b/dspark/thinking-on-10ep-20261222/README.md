@@ -129,6 +129,18 @@ For each node, apply the pilot's four-device activity thresholds between the fir
 
 At 13:04 UTC on December 28 the scheduler no longer showed a start estimate for 826445. Fresh 24-hour MI300A requests for 8, 10, 12 or 16 nodes all projected 16:12 UTC on December 29. The eight-node TPX estimate was the same. The six-hour 16-node estimate was 16:24 UTC. The eight-node MI200 estimate was 11:05 UTC on a different, unverified GPU layout. We retained the two existing MI300A jobs.
 
+### Eight-node memory estimate through step 21,460
+
+We kept 16 nodes for the [proposed continuation](rejected-20261229T192034Z/launch.sbatch). The [scratch quota rejection](rejected-20261229T192034Z/sbatch-result.json) concerns the file count in personal scratch space. Reducing the node count would leave that problem in place.
+
+With the current [two training ranks per node](../../../../methods/dspark/train/train-node.sh), 16 nodes give the required 32 ranks. An eight-node layout would need four ranks on each node alongside the teacher. The [memory estimates for four continuations](placement-20261229.csv) cover 65,985 training samples and 6,063 validation samples. They add readings from separate devices in 16-node runs. No eight-node allocation was used.
+
+- Sharing two teacher devices with two additional trainers exceeded 128 GiB on at least one device in 65,953 training samples, even with the better pairing. [Job 826445](826445/finish/progress.json) accounted for 20,052 of the exceedances in 20,063 samples.
+- Pairing two trainers on each of the other two devices gave a peak sum of 109.61 GiB per pair. Subtracting the memory for an additional pair from the same node's available memory left at least 33.39 GiB in the matched samples. The estimate excludes extra CPU workers, additional hidden states and any peaks between readings.
+- [Beverin TPX](https://docs.cscs.ch/clusters/beverin/#gpu-partitioning-on-mi300a-nodes) exposes three logical GPUs per APU with shared memory. Each has two accelerator dies, compared with six for a default GPU. This estimate cannot establish numerical equivalence or throughput. The [replay and timing checks](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#choosing-the-node-count) still apply.
+
+Use the same active samples and phases as above. Match each `training/runs/opb70b-on-10ep-dec22/logs/gpu-JOB-nodeN.csv` timestamp to the nearest `training/logs/mem-JOB-nodeN.log` reading from that node within five seconds, preferring the earlier timestamp on a tie. Require the same phase and update interval. All samples matched. For trainer readings `a,b` in MiB, the projected remaining memory in MiB is `1024 × avail_gb − a − b`. The CSV records each input digest, counts and extrema by job, phase and node.
+
 ## Next segment queued behind 819925
 
 Beverin [accepted job 820251](820251/accepted.txt) on December 23, 2026 at 10:14 UTC with [Slurm dependency `afterok:819925`](820251/sbatch-argv.json). At submission 819925 was waiting for priority, with the last verified checkpoint at step 640. The dependency permits only a successful predecessor to release job 820251. If 819925 fails, inspect the failed allocation and the blocked dependency before any recovery.
