@@ -146,7 +146,13 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
 
 def verify_refusal(run, previous, step, stop, refused, *, full, pending_script=None):
     """Require a validation job that cannot train from this audited early stop."""
-    from ten_dependency import batch_exports, checked_predecessor, forecast, pinned_schedule
+    from ten_dependency import (
+        batch_exports,
+        checked_predecessor,
+        covers_validation_start,
+        forecast,
+        pinned_schedule,
+    )
 
     submission = run.parents[2] / f"after-{previous}"
     result = read(submission / "sbatch-result.json")
@@ -196,6 +202,7 @@ def verify_refusal(run, previous, step, stop, refused, *, full, pending_script=N
         or saved != step
         or stop // epoch != planned // epoch
         or not step < target < stop
+        or covers_validation_start(target, step)
         or stop - step > planned - target
     ):
         raise ValueError("expected an early predecessor stop and a new validation window")

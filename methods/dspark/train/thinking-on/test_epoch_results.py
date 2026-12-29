@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import sys
@@ -5,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from epoch_order import learning_rate, pinned_schedule
+from epoch_order import SCHEDULE, learning_rate, pinned_schedule
 from pilot_gate import file_hash
 from ten_dependency import forecast, resolve
 from ten_preflight import verify_pending_final, verify_refusal
@@ -112,6 +113,78 @@ def test_dependency_across_validation_requires_prior_archive_and_full_stop(tmp_p
     assert forecast(batch, digest, tmp_path, validation_hash=pin)[1] == 25574
     with pytest.raises(ValueError, match="stale"):
         resolve(tmp_path, dep.name, digest, 25574, validation_hash=pin)
+
+
+def test_revised_windows_allow_only_the_budgeted_early_validation(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "110")
+    plan = pinned_schedule()
+    table = SCHEDULE.with_name("remaining_budget.tsv")
+    with table.open() as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    assert [int(row["allocation"]) for row in rows] == list(range(6, 25))
+    assert [int(r["validate_epoch"]) for r in rows if r["validate_epoch"]] == list(range(2, 11))
+    dep = tmp_path / "deployments/111"
+    dep.mkdir(parents=True)
+    last = 21460
+    for index, row in enumerate(rows):
+        start, end = int(row["prior_global_step"]), int(row["last_update"])
+        assert last == start == int(row["first_update"]) - 1
+        assert end - start == int(row["updates"])
+        assert float(row["first_update_lr"]) == learning_rate(plan, start)
+        assert divmod(start, 11257) == (
+            int(row["start_epoch_index"]),
+            int(row["skip_local_updates"]),
+        )
+        last = end
+        validation = int(row["validate_epoch"] or 0)
+        margin = int(row["max_early_updates"])
+        assert margin == (44 if 3 <= validation <= 9 else 0)
+        seconds = 6000 + (end - start + margin) * 13.4 + (27000 if validation else 0)
+        hours = (int(row["budget_minutes"]) + 59) // 60
+        assert seconds <= hours * 3600 <= 86400
+        script = dep / "launch.sbatch"
+        script.write_text(
+            f"export RUN_ID={tmp_path.name}\nexport DSPARK_TEN_EPOCH=1\n"
+            "export DSPARK_TEN_PILOT=0\nexport EPOCHS=10\nexport NODES=16\n"
+            f"export BEVERIN_SEGMENT_STEPS={start}\n"
+        )
+        digest = file_hash(script)
+        if validation == 10:
+            with pytest.raises(ValueError):
+                forecast(script.read_bytes(), digest, tmp_path)
+            continue
+        pin = None
+        if validation:
+            folder = save_epoch(tmp_path / "checkpoints", validation - 2)
+            record_validation(folder, validation - 2)
+            pin = file_hash(folder / "validation.json")
+        assert forecast(script.read_bytes(), digest, tmp_path, validation_hash=pin) == (
+            start,
+            end,
+            f"{hours:02d}:00:00",
+        )
+        if not margin:
+            continue
+        proof = {"job_id": dep.name, "launch_sha256": digest}
+        (dep / "runtime-admission.json").write_text(json.dumps(proof))
+        initial = int(rows[index - 1]["prior_global_step"])
+        (dep / "initial-training-state.json").write_text(json.dumps({"global_step": initial}))
+        for gap in (0, 7, 44, 45):
+            receipt = {
+                "job_id": dep.name,
+                "initial_step": initial,
+                "global_step": start - gap,
+                "requested_stop_reached": not gap,
+                "scan_sha256": "a" * 64,
+            }
+            (dep / "segment-receipts.json").write_text(json.dumps(receipt))
+            if gap > margin:
+                with pytest.raises(ValueError, match="predecessor evidence"):
+                    resolve(tmp_path, dep.name, digest, end, validation_hash=pin)
+            else:
+                result = resolve(tmp_path, dep.name, digest, end, validation_hash=pin)
+                assert result == (start - gap, "a" * 64)
+    assert last == plan["total_updates"]
 
 
 def test_ten_archives_required_and_validated(tmp_path, monkeypatch):

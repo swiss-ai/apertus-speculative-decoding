@@ -20,6 +20,26 @@ def batch_exports(script, script_hash):
     )
 
 
+def budget_row(target):
+    """Keep previously submitted stops valid and reject ambiguous successors."""
+    matches = []
+    for name in ("allocation_budget.tsv", "remaining_budget.tsv"):
+        with SCHEDULE.with_name(name).open() as stream:
+            matches.extend(
+                row
+                for row in csv.DictReader(stream, delimiter="\t")
+                if int(row["prior_global_step"]) == target
+            )
+    (row,) = matches
+    return row
+
+
+def covers_validation_start(target, step):
+    """Original windows have no reserve. Revised ones reserve ten minutes."""
+    margin = int(budget_row(target).get("max_early_updates", 0))
+    return 0 <= target - step <= margin
+
+
 def forecast(script, script_hash, run, *, validation_hash=None, check_weights=False):
     """A window containing validation also needs the reviewed prior epoch record."""
     run = Path(run)
@@ -33,10 +53,7 @@ def forecast(script, script_hash, run, *, validation_hash=None, check_weights=Fa
     ):
         raise ValueError("unexpected predecessor recipe")
     target = int(exports["BEVERIN_SEGMENT_STEPS"])
-    with SCHEDULE.with_name("allocation_budget.tsv").open() as f:
-        (row,) = [
-            r for r in csv.DictReader(f, delimiter="\t") if int(r["prior_global_step"]) == target
-        ]
+    row = budget_row(target)
     stop = int(row["last_update"])
     plan = pinned_schedule()
     epoch = plan["updates_per_epoch"]
@@ -75,8 +92,9 @@ def resolve(run, job, script_hash, stop, *, validation_hash=None):
         check_weights=True,
     )
     step, digest = checked_predecessor(dep, script_hash, target)
-    # Starting earlier would consume time reserved for the full validation.
-    if stop != expected_stop or (validation_hash is not None and step != target):
+    if stop != expected_stop or (
+        validation_hash is not None and not covers_validation_start(target, step)
+    ):
         raise ValueError("predecessor evidence does not match the dependency")
     return step, digest
 

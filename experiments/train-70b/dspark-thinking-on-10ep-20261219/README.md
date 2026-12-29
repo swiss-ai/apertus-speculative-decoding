@@ -69,6 +69,21 @@ The [illustrative budget](allocation_budget.tsv) fits **23 allocations including
 
 Recalculate from the actual verified checkpoint and observed timing before each continuation. Keep the full schedule through every stop. If the last part of an epoch and its validation cannot fit, stop at or before that epoch's last regular save (local step 11,176) and validate on the next allocation. The pinned trainer checks for a segment stop before the end-of-epoch save. A segment stop on the final update of an epoch would therefore write an in-progress checkpoint. Allow the tenth epoch to finish naturally.
 
+### Updated budget from step 21,460
+
+[Job 826445](../../../results/70b/dspark/thinking-on-10ep-20261222/826445/finish/progress.json) averaged 13.11 seconds per update including regular saves. It saved seven steps before its target. The [remaining budget](remaining_budget.tsv) starts at that verified checkpoint and uses 13.4 seconds per update. It keeps one hour for startup, 40 minutes for shutdown and 7 h 30 min for each validation. Each full day also reserves ten minutes for an early save in the preceding job.
+
+The remaining 91,110 updates and nine validations need **19 allocations** at these estimates. They total about 438.3 hours on 16 nodes, or 28,051 GPU-hours, before queue delays. Eighteen 24-hour jobs would leave only 1,447,200 seconds after startup and shutdown. The projected updates and validations need 1,463,874 seconds. Recheck the measured pace and queue before each submission.
+
+| Planned allocation | Updates | Validation | Wall time |
+|---|---:|---|---:|
+| 6 | 21,461–25,400 | Epoch 2 after 22,514 | 24 h |
+| 7 | 25,401–31,355 | None | 24 h |
+| 8 | 31,356–35,295 | Epoch 3 after 33,771 | 24 h |
+| 24 | 109,766–112,570 | Epoch 10 | 20 h projected |
+
+For epochs 3–9, a linked validation job can accept an audited save up to 44 updates early. At 13.4 seconds per update, 44 updates use 589.6 seconds of the reserve. The job reads the actual step and verified scan, resumes at the next update and keeps its original stop. A larger shortfall requires a new budget. The original table has no reserve, so 828188 still requires step 21,467. The corrected epoch-two window is pinned to step 21,460. Inspect the final predecessor separately and let epoch ten finish naturally.
+
 ### Choosing the node count
 
 For each new allocation, compare the estimated time to the same verified update, including queue time, startup, training, any full validation and the closing scan. Compare a pending job at its existing priority with fresh Slurm estimates. The [December 24 comparison](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#node-count-check) favored retaining both 16-node requests.
@@ -85,7 +100,7 @@ For a segment wholly within an epoch, `check after-ok PREVIOUS_JOB SCRIPT_SHA256
 
 The [first ten-epoch validation](../../../results/70b/dspark/thinking-on-10ep-20261222/826444/epoch-1/validation/progress.json) took 6 h 21 min 37 s. [Job 826444](../../../results/70b/dspark/thinking-on-10ep-20261222/826444/finish/progress.json) averaged 12.66 seconds between updates outside the validation interval. Both observations fit the budget of 13 seconds per update and 7 h 30 min per validation. With the startup and shutdown allowances, a window of 4,107 updates and one validation fits in 24 hours.
 
-After reviewing the latest checkpoint, pace and validation duration, a single successor that includes validation of epochs 2 through 9 can use `check after-ok PREVIOUS_JOB SCRIPT_SHA256 LAST_VALIDATION_SHA256`. Supply the digest of the preceding completed epoch’s `validation.json`. For the window after step 21,467 this is the [epoch-one record](../../../results/70b/dspark/thinking-on-10ep-20261222/826444/epoch-1/validation/validation.json). The launcher checks the archive, training state and metrics. The same arguments with `start` request the scheduled 24 hours. Before training, the batch node also hashes the archived weights. It requires a successful predecessor at its exact planned stop so the full validation still fits. If that check fails, inspect the actual checkpoint and recalculate the window. Use the ordinary restart after inspecting the final predecessor for epoch ten.
+After reviewing the latest checkpoint, pace and validation duration, a single successor that includes validation of epochs 2 through 9 can use `check after-ok PREVIOUS_JOB SCRIPT_SHA256 LAST_VALIDATION_SHA256`. Supply the digest of the preceding completed epoch’s `validation.json`. For the window after step 21,467 this is the [epoch-one record](../../../results/70b/dspark/thinking-on-10ep-20261222/826444/epoch-1/validation/validation.json). The launcher checks the archive, training state and metrics. The same arguments with `start` request the scheduled 24 hours. Before training, the batch node also hashes the archived weights. The [original allocation table](allocation_budget.tsv) requires a successful predecessor at its exact planned stop. The [revised windows](remaining_budget.tsv) allow the stated reserve only for epochs 3–9. If that check fails, inspect the actual checkpoint and recalculate the window. Use the ordinary restart after inspecting the final predecessor for epoch ten.
 
 The [projected allocations](allocation_budget.tsv) include the global step before startup, the zero-based epoch index, the number of local updates to skip in that epoch and the learning rate for the first new update. Check both optimizers against that rate after restoring the scheduler. Compute it from the full training horizon before slicing the sampler. The first row starts fresh. All later rows assume the preceding allocation saved its planned last update.
 
@@ -121,4 +136,4 @@ If Slurm reports a timeout, preemption or node failure during final validation, 
 
 Run `python schedule.py | diff -u schedule.json -` in this directory with NumPy (checked with 2.5.4). The [calculator](schedule.py) checks the archived assembly digest and ten distinct full permutations using only integer pack IDs. It does not read training examples, implement the trainer changes or submit jobs.
 
-Run `python allocation_budget.py | diff -u allocation_budget.tsv -` to reproduce the [time budget](allocation_budget.py). Each row lists inclusive global updates. A blank validation field means that the allocation contains no epoch boundary. Budget minutes round up within each row.
+Run `python allocation_budget.py | diff -u allocation_budget.tsv -` for the original budget. Run `python allocation_budget.py --remaining | diff -u remaining_budget.tsv -` to reproduce the [updated budget](allocation_budget.py) from step 21,460. Each row lists inclusive global updates. A blank validation field means that the allocation contains no epoch boundary. Budget minutes round up within each row.

@@ -42,7 +42,7 @@ def fake_launcher(tmp_path):
     for fn in ("submit-train.sh", "alps_image.sh", "env-vllm-alps.toml"):
         shutil.copy2(ROOT / BEVERIN / fn, code / BEVERIN / fn)
     shutil.copytree(ROOT / SCRIPTS / "scheduler-bin", code / SCRIPTS / "scheduler-bin")
-    for name in ("schedule.json", "allocation_budget.tsv"):
+    for name in ("schedule.json", "allocation_budget.tsv", "remaining_budget.tsv"):
         shutil.copyfile(ROOT / PLAN / name, code / PLAN / name)
     for name in ("ten_dependency.py", "epoch_order.py"):
         shutil.copyfile(ROOT / SCRIPTS / name, code / SCRIPTS / name)
