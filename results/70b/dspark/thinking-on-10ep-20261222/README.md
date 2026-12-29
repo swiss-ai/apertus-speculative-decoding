@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden restore check submitted
+
+At 20:38:36 UTC on December 29, 2026, Clariden [accepted job 4342882](4342882/accepted.txt) for one debug node with four GPUs and a limit of 25 minutes. The [script](4342882/launch.sbatch) and [source revision](4342882/REVISION) are bound by the [submission record](4342882/sbatch-argv.json) and [payload](4342882/PAYLOAD.sha256). The [requested test](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#clariden-restore-check-at-step-21460) uses a read-only mount for the existing run. No production optimizer update or change to job 828188 was requested.
+
+The [input scan](4342882/resume-scan.json) matches the original [Beverin scan](826445/finish/finiteness-scan.json) at step 21,460. The [target hashes](4342882/target.sha256) match all five files in the previous training deployment. The [submission manifest](4342882/manifest.sha256) covers the evidence in `provenance/4342882-submission` in project Store. The job was pending at collection. The next production update remains 21,461.
+
 ## Continuation submission blocked by scratch quota
 
 At 19:20 UTC on December 29, 2026, the [resume checks](rejected-20261229T192034Z/resume.json) passed for step 21,460. The [request](rejected-20261229T192034Z/sbatch-argv.json) for a revised 24-hour window through 25,400 specified `afterany:828188`. The [batch script](rejected-20261229T192034Z/launch.sbatch) would have checked the old job's outcome and the checkpoint again before training.
