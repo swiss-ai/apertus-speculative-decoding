@@ -1,5 +1,14 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Independent recovery of step 21,993
+
+[Clariden scan 4346809](4346809/finish/accounting.psv) completed on December 30, 2026 at 06:08:52 UTC in 187 seconds (0.21 GPU-hours). The [one-node diagnostic](4346809/launch.sbatch) ran [revision 08569c903](https://github.com/swiss-ai/apertus-speculative-decoding/commit/08569c9035ca7242db0f4975b7b74e8d503bd721). It [mounted the interrupted run read-only](4346809/finish/environment.toml) and copied the last saved state to a separate training directory. The [audit from 4346115](4346809/finish/interrupted-audit.json) still records the interruption. No optimizer updates ran during the scan.
+
+- The [independent scan](4346809/finish/finiteness-scan.json) verified finite weights and optimizer state and computed hashes for all five files. The [original marker](4346809/finish/verified-finite.json) names job 4346115, step 21,993 and both scheduled rates of 0.00024382520525819909. The [first validation](4346809/finish/validated-epochs.json) and epoch-one model match the Beverin archive.
+- The [recovery record](4346809/finish/recovery.json) distinguishes the observed history through 22,046 from the retained history through 21,993. Of the 224 rank files in the new copy, 192 match the earlier records byte for byte. The remaining 32 include the 469 saved updates from 4346115. All 53 unsaved updates remain in the original logs and must be repeated from 21,994.
+- The [retained receipts](4346809/finish/segment-receipts.json) cover 703,776 rank updates, 2,692,526 thinking-on example presentations, 4,103,270,107 supervised tokens and 360,316,222 anchors. There are no duplicate updates or thinking-off examples. Another 521 updates lead to the epoch-two validation.
+- Verify the [submission](4346809/manifest.sha256) and [recovery](4346809/finish/manifest.sha256) manifests in their respective directories. The [runtime hashes](4346809/finish/runtime.sha256) are relative to the study directory in project Store. The preserved evidence is in `provenance/4346809-submission` and `provenance/4346809-recovery`.
+
 ## Clariden preemption after the save at step 21,993
 
 [Slurm preempted 4346115](4346115/finish/steps.psv) on December 30, 2026 at 05:24:51 UTC. The 16-node job used 91.32 GPU-hours. The [latest verified save](4346115/finish/verified-finite.json) is step **21,993** at 05:18:55 UTC, local step 10,736 in epoch two. Resume at **21,994** after an independent scan and receipt audit. There are 521 updates left before epoch two validation. No new validation ran.
