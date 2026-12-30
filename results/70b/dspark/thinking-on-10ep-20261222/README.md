@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden continuation from the recovered checkpoint
+
+At 06:12:23 UTC on December 30, 2026, Clariden [accepted job 4346887](4346887/accepted.txt). The 16-node request uses 64 GH200 GPUs, with two training ranks and two target GPUs on each node. It was waiting for resources at collection. The [24-hour preemptable request](4346887/sbatch-argv.json) allows up to 1,536 GPU-hours. Immediately before submission, the forecast was 12:30 UTC for preemptable and 23:24 UTC for a protected 12-hour slot. The earlier start justified another attempt with preemption risk. The allocation has one attempt and no automatic requeue.
+
+The [command](4346887/submit.cmd) and [batch script](4346887/launch.sbatch) use [revision 81e96838b](https://github.com/swiss-ai/apertus-speculative-decoding/commit/81e96838b7ac90751e9e5d7cf7adee6da1ebe15a) to resume [step 21,993](4346887/resume-step.json) in the independently [scanned copy](4346887/resume-scan.json). The [original interruption](4346115/finish/accounting.psv) and [recovery record](4346887/recovery.json) remain separate. The [input checks](4346887/clariden_resume.py) bind that copy to the [archived manifest](4346887/previous.sha256). They require all five checkpoint hashes, all 224 retained rank logs and the preceding epoch's validated weights before training.
+
+The planned window covers 7,542 updates, beginning with the 53 lost updates from 21,994 through 22,046. Require exact scheduled packs on every rank. At 22,514, evaluate the second epoch on all 274,948 held-out rows. Then continue through 29,535 in epoch three if time permits. The [submission manifest](4346887/manifest.sha256) matches `provenance/4346887-submission` in project Store. The [training plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#continue-from-the-verified-save-at-21993) retains the ten-epoch, 112,570-update schedule.
+
 ## Independent recovery of step 21,993
 
 [Clariden scan 4346809](4346809/finish/accounting.psv) completed on December 30, 2026 at 06:08:52 UTC in 187 seconds (0.21 GPU-hours). The [one-node diagnostic](4346809/launch.sbatch) ran [revision 08569c903](https://github.com/swiss-ai/apertus-speculative-decoding/commit/08569c9035ca7242db0f4975b7b74e8d503bd721). It [mounted the interrupted run read-only](4346809/finish/environment.toml) and copied the last saved state to a separate training directory. The [audit from 4346115](4346809/finish/interrupted-audit.json) still records the interruption. No optimizer updates ran during the scan.
