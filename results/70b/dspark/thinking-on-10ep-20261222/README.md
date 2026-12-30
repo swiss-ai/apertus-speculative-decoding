@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden continuation from step 21,524
+
+Clariden [accepted job 4346115](4346115/accepted.txt) on December 30, 2026 at 03:59:13 UTC. It was running at collection on 16 GH200 nodes with 64 GPUs. The preemptable allocation allows up to 24 hours (1,536 GPU-hours) with one attempt and no automatic requeue. The [submission command](4346115/submit.cmd), [Slurm arguments](4346115/sbatch-argv.json), [allocated script](4346115/launch.sbatch) and [checkpoint checks](4346115/clariden_resume.py) correspond to [revision 3adcea0c7](https://github.com/swiss-ai/apertus-speculative-decoding/commit/3adcea0c7b15d5dda192b2c277c5d0a76ac60e63).
+
+The [previous manifest](4346115/previous.sha256), [checkpoint scan](4346115/resume-scan.json) and [training state](4346115/resume-step.json) bind this request to the verified Clariden copy from job 4344824. The [plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#continue-the-verified-clariden-copy) targets updates 21,525–29,066, with the second full validation after 22,514. The [submission manifest](4346115/manifest.sha256) matches `provenance/4346115-submission` in project Store. Progress beyond step 21,524 requires checking training receipts and the next checkpoint.
+
 ## Verified through step 21,524 on Clariden
 
 [Job 4344824](4344824/finish/accounting.psv) completed on December 30, 2026 at 03:52:59 UTC. The 16 GH200 nodes used 49.39 GPU-hours in 46 min 18 s. Accept the 64 updates in the isolated Clariden copy as the next part of the ten-epoch run. Resume that copy at **21,525** with both rates at 0.0002450877114271614. Preserve the [unchanged Beverin checkpoint](4344824/finish/original-after.json) at 21,460 for recovery. No validation fell within this test. The next one follows step 22,514, after another 990 updates.

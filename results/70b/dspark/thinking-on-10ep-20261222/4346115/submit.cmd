@@ -1,0 +1,1 @@
+bash /iopsstor/scratch/cscs/faruk_zahiragic/apertus-70b-thinking-dec04/src/3adcea0c7b15d5dda192b2c277c5d0a76ac60e63/experiments/train-70b/dspark-thinking-on-10ep-20261219/clariden-submit.sh start 4344824 21524 29066 5a7ba49d4c0dae5bb2fc5ca7cdcbd9694bbd58eb846938c76996e6282971c436 bc19138bc54824e5ac8d57e210c780424b55e0e3637b073e9a02fbc12e8bede0 preemptable 24
