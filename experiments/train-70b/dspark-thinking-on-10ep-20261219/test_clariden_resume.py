@@ -156,3 +156,149 @@ def test_validation_history(tmp_path, monkeypatch, mismatch):
     save(dep, "validations.json", [dict(earlier[0], model_sha256="d" * 64)])
     with pytest.raises(ValueError):
         resume.finish(run, dep, 21524)
+
+
+def test_preempted_restart(tmp_path, monkeypatch):
+    """Keep the failed audit intact. Admit only its scanned copy and saved history."""
+    recovery = resume.recovery
+    job = recovery.PREEMPTED
+    run = tmp_path / "runs/opb70b-on-10ep-dec22"
+    dep = run / "deployments" / job
+    live = run / "checkpoints/0"
+    evidence = tmp_path / resume.SCANNER / "finish"
+    proof = tmp_path / "interrupted"
+    for path in (live, dep, evidence, proof):
+        path.mkdir(parents=True)
+    monkeypatch.setattr(recovery, "RESULTS", tmp_path)
+    (evidence / "manifest.sha256").write_text("fixture")
+    row = "JobID|State|ExitCode|AllocNodes\n"
+    (evidence / "accounting.psv").write_text(row + f"{resume.SCANNER}|COMPLETED|0:0|1\n")
+    (evidence / "interrupted-accounting.psv").write_text(row + f"{job}|PREEMPTED|0:0|16\n")
+    save(live.parent, "rollback-ledger.json", {})
+    save(evidence, "rollback-ledger.json", {})
+    marker = resume.read(recovery.PROOF / "verified-finite.json")
+    summary = resume.read(recovery.PROOF / "job-audit-summary.json")
+    span = resume.read(recovery.PROOF / "retained-through-21993.json")
+    save(proof, "retained-through-21993.json", span)
+    save(
+        proof,
+        "job-audit-summary.json",
+        dict(summary, audit_sha256=save(dep, "job-audit.json", summary)),
+    )
+    for name in resume.CHECKPOINT_FILES:
+        data = summary["final_state"] if name == "training_state.json" else {}
+        save(live, name, data)
+        marker["files"][name] = (live / name).stat().st_size
+    save(live, "verified-finite.json", marker)
+    save(proof, "verified-finite.json", marker)
+    monkeypatch.setattr(recovery, "PROOF", proof)
+    hashes = {name: file_hash(live / name) for name in resume.CHECKPOINT_FILES}
+    scan = dict(
+        verified_finite_marker=marker,
+        finite=True,
+        checkpoint=str(live),
+        sha256=hashes,
+        scan_job_id=resume.SCANNER,
+    )
+    pin = save(dep, "finiteness-scan.json", scan)
+    save(evidence, "finiteness-scan.json", scan)
+    retained = resume.read(recovery.BASE / "segment-receipts.json")
+    for key in ("on_tokens", "on_examples", "sampled_anchors", "on_sampled_anchors"):
+        retained[key] += span.get(key, span["sampled_anchors"])
+    retained["verified_rank_updates"] = 703776
+    receipts = dict(
+        retained,
+        job_id=job,
+        scan_job_id=resume.SCANNER,
+        initial_step=21524,
+        global_step=21993,
+        requested_stop_reached=False,
+        scan_sha256=pin,
+        next_learning_rates=marker["learning_rates"],
+    )
+    for key in retained.keys() & {
+        "job_id",
+        "initial_step",
+        "global_step",
+        "requested_stop_reached",
+        "scan_sha256",
+        "next_learning_rates",
+        "total_updates",
+    }:
+        del retained[key]
+    history = {}
+    for previous in (*recovery.JOBS, recovery.PARENT, job):
+        folder = run / "deployments" / previous
+        folder.mkdir(exist_ok=True)
+        for rank in range(32):
+            path = folder / f"consumed-rank{rank:03d}-pid1.jsonl"
+            history[str(path.relative_to(run))] = save(folder, path.name, {"rank": rank})
+    result = dict(
+        job_id=resume.SCANNER,
+        source="original",
+        destination=str(run),
+        preempted_job=job,
+        interrupted_manifest_sha256=recovery.FINISH_SHA,
+        saved_step=21993,
+        first_update=21994,
+        unsaved_updates=53,
+        files={**hashes, "verified-finite.json": file_hash(live / "verified-finite.json")},
+        retained=retained,
+        receipt_hashes=history,
+    )
+    save(run, "recovery.json", result)
+    save(evidence, "recovery.json", result)
+    for dest in (dep, evidence):
+        save(dest, "segment-receipts.json", receipts)
+
+    def check(step=21993, stop=23364, digest=pin, full=True):
+        return resume.recovered(run, evidence, step, stop, digest, full=full)
+
+    assert check() == dict(
+        job_id=job,
+        step=21993,
+        stop=23364,
+        scan_sha256=pin,
+        learning_rates=marker["learning_rates"],
+        all_files_hashed=True,
+    )
+    assert not check(full=False)["all_files_hashed"]
+    assert check(stop=29535)["stop"] == 29535
+    for changes in (
+        dict(step=22046),
+        dict(stop=21993),
+        dict(stop=22513),
+        dict(stop=22514),
+        dict(stop=33771),
+        dict(stop=33772),
+        dict(stop=0),
+        dict(digest="b" * 64),
+    ):
+        with pytest.raises(ValueError):
+            check(**changes)
+    with pytest.raises(ValueError, match="retained rank history"):
+        path.write_text("wrong")
+        check()
+    save(path.parent, path.name, {"rank": 31})
+    for dest in (dep, evidence):
+        save(dest, "segment-receipts.json", dict(receipts, replayed_rank_updates=32))
+    with pytest.raises(ValueError):
+        check()
+    for dest in (dep, evidence):
+        save(dest, "segment-receipts.json", receipts)
+    (live / "optimizer_state_dict.pt").write_text("[]")
+    assert not check(full=False)["all_files_hashed"]
+    with pytest.raises(ValueError, match="digest changed"):
+        check()
+    save(live, "optimizer_state_dict.pt", {})
+    for change in (dict(finite=False), dict(scan_job_id=job), dict(checkpoint="original")):
+        changed = dict(scan, **change)
+        new = save(dep, "finiteness-scan.json", changed)
+        save(evidence, "finiteness-scan.json", changed)
+        for dest in (dep, evidence):
+            save(dest, "segment-receipts.json", dict(receipts, scan_sha256=new))
+        with pytest.raises(ValueError, match="independent scan"):
+            check(digest=new)
+    save(dep, "job-audit.json", dict(summary, status="ok"))
+    with pytest.raises(ValueError, match="interruption"):
+        check()

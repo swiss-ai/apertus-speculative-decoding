@@ -1,6 +1,6 @@
 # Apertus 1.5 70B DSpark thinking-on · ten-epoch plan
 
-**December 30, 2026 · recovering step 21,993.** [Job 4346115](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#clariden-preemption-after-the-save-at-step-21993) was preempted. Check the saved state independently and retain the interrupted files. Epoch two has 521 updates left before validation. The earlier setup and allocation plans are retained below.
+**December 30, 2026 · verified through step 21,993.** [Scan 4346809](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#independent-recovery-of-step-21993) verified the checkpoint and saved history from preempted job 4346115. Resume the original schedule at step 21,994. Epoch two has 521 updates left before validation. The earlier setup and allocation plans are retained below.
 
 The separate one-epoch baseline reached step 11,257 after [job 814888](https://github.com/swiss-ai/apertus-speculative-decoding/tree/c77ee27415203b4c97875b9cac7602fd1f6cfbe1/results/70b/dspark/thinking-data-20261204/recovery/814888) resumed at step 6,840 and completed the final 4,417 updates. Its [checkpoint scan](https://github.com/swiss-ai/apertus-speculative-decoding/blob/c77ee27415203b4c97875b9cac7602fd1f6cfbe1/results/70b/dspark/thinking-data-20261204/recovery/816012/finiteness-scan.json) confirms both learning rates reached zero. [Job 816014](https://github.com/swiss-ai/apertus-speculative-decoding/blob/87f8d2746251485cfcf27a16ffdadfec3b387b1c/results/70b/dspark/thinking-data-20261204/recovery/816014/allocation-summary.json) validated that checkpoint with zero additional updates. The [held-out baseline](https://github.com/swiss-ai/apertus-speculative-decoding/blob/87f8d2746251485cfcf27a16ffdadfec3b387b1c/results/70b/dspark/thinking-data-20261204/recovery/816014/val_metrics.json) is 0.442423 loss and 4.1564 greedy accepted tokens per block including the verifier’s bonus token. The first epoch of the ten-epoch schedule has a different pack order and ends with a learning rate of 0.000272726.
 
@@ -19,6 +19,23 @@ Expect matching hashes for all five checkpoint files, finite weights and optimiz
 The [copy step](clariden_stage.py) verifies the checkpoint, epoch-one validation and all 160 earlier rank logs. It creates independent files under `clariden-trial-21460-<revision>/training` in this study. The 16 workers mount the original run, data, model and sources read-only. Keep the trainer patch, 32 ranks, frozen pack order, optimizer states and 112,570-update schedule. The target and trainer move from ROCm to CUDA. Use the pinned Swiss AI image with the [feature extraction patch](../../../serving/patches/vllm-apertus-eagle3-aux-layers.patch) and the wheels recorded by the restore job. No other experiment changes.
 
 Expect the full 8,192-token replay to pass before the first update. Require the correct target hashes on all 16 nodes, exact pack receipts for updates 21,461–21,524, matching scheduler rates, finite gradients and losses, a fresh checkpoint scan, 688,768 cumulative rank updates and no replays, rollbacks or thinking-off samples. Check that the original checkpoint is unchanged. Compare the replay and loss and gradient trends against Beverin before extending this copy. Its last 64 logged updates averaged 0.35980 loss and 0.16315 gradient norm. Hardware may affect rounding. Investigate any unexplained shift and keep the original as the recovery point if checks fail. The second validation remains due at 22,514.
+
+## Continue from the verified save at 21,993
+
+Use the [checked copy](../../../results/70b/dspark/thinking-on-10ep-20261222/4346809/finish/recovery.json) created by job 4346809. Preserve job 4346115 as preempted. The first continuation after the interruption must cross step 22,514 and validate epoch two before it records any epoch-three update. The [resume checks](clariden_resume.py) compare the failed audit, recovery manifest, separate scan ID, saved state and rate, and verify the 224 retained rank logs and epoch-one weights on the allocated node. The [script](clariden-resume.sbatch) backs up the complete input before training. Only this interrupted predecessor can use that route. Further ordinary continuations require a clean exit and the usual full scan.
+
+Use 16 nodes with the same 32 ranks and frozen packs. The first 53 updates must reproduce the scheduled inputs through 22,046 once. Verify the next pack on rank one is 312319 at 22,047. Then check the full validation at 22,514, the unchanged first validation, the exit scan and the cumulative receipts. Stop on a missing or duplicate update, thinking-off content or invalid checkpoint. Keep the one-epoch baseline and the original files at 21,460 and 21,993 separate.
+
+On December 30 around 06:08 UTC, Slurm forecast 12:30 UTC for a 24-hour preemptable request and 23:26 UTC for both 11 and 12 hours on normal. Normal had all 350 group nodes in use. A combined request was ineligible. Recheck before submission. The earlier slot comes with eviction risk, including a full validation restart if interrupted. The last 468 intervals between the first and last committed updates averaged 6.11 s including saves. At 7 s per update, allow 60 minutes for startup, 7 h 30 min for validation, 40 minutes for shutdown and 10 minutes of margin. Aim for step 29,535 on preemptable (7,542 updates, at most 1,536 GPU-hours). Use step 23,364 on normal if that is the better window (1,371 updates, at most 768 GPU-hours).
+
+Use the deployed campaign directory for the check. After it passes, change `check` to `start` for a single submission. For the 12-hour alternative, replace the stop and use `normal 12`.
+
+```bash
+bash "$campaign/clariden-submit.sh" check 4346115 21993 29535 \
+  5694c3058856c3e4a751622b31d51417b164f520ea50a2fc6ad2d7b52f85772a \
+  b2309826428a4aa7980e22e43610c4f5f63a2b7b391c59416682528ce5aa6b97 \
+  preemptable 24
+```
 
 ## Recover the preempted Clariden allocation
 

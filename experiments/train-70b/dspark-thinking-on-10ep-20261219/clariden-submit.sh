@@ -29,7 +29,7 @@ TRAIN_REVISION=$(cat "$code/REVISION")
 [[ "$(cat "$code/BRANCH")" == "experiment/70b-thinking-ten-epoch-dec19" ]]
 DSPARK_TEN_PAYLOAD=$(sha256sum "$code/PAYLOAD.sha256" | cut -d' ' -f1)
 export PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0
-export WORK="$study/clariden-trial-21460-783798d12032a40bfc1a10a9e09fd02871b520a6/training"
+export WORK="$study/clariden-recovery-4346115-08569c9035ca7242db0f4975b7b74e8d503bd721/training"
 export RUN_ID=opb70b-on-10ep-dec22 DATA="$root/matched/on-only"
 export DSPARK_TRAIN_PACKS="$DATA/training-packs.npz"
 export SPECULATORS="$traincode/trainer-7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00"
@@ -39,14 +39,28 @@ test ! -e "$reservation"
 test ! -e "$out"
 unset DSPARK_TEN_REFUSED DSPARK_TEN_PENDING_SCRIPT DSPARK_TEN_FINAL_MARKER DSPARK_TEN_PARENT_SCRIPT
 test "$(command -v sbatch)" = /usr/bin/sbatch
-test "$(sacct -nPX -j "$2" -o JobID,State%30,ExitCode,AllocNodes)" = "$2|COMPLETED|0:0|16"
-(cd "$study/provenance/$2-finish"
+evidence="$study/provenance/$2-finish"
+status=$(sacct -nPX -j "$2" -o JobID,State%30,ExitCode,AllocNodes)
+if [[ "$2" == 4346115 ]];then
+    evidence="$study/provenance/4346809-recovery"
+    test "$status" = "$2|PREEMPTED|0:0|16"
+    scan_status=$(sacct -nPX -j 4346809 -o JobID,State%30,ExitCode,AllocNodes)
+    test "$scan_status" = "4346809|COMPLETED|0:0|1"
+else
+    test "$status" = "$2|COMPLETED|0:0|16"
+fi
+(cd "$evidence"
  echo "$6  manifest.sha256" | sha256sum --quiet -c -
  sha256sum --quiet -c manifest.sha256
  echo "$5  finiteness-scan.json" | sha256sum --quiet -c -
  cmp finiteness-scan.json "$WORK/runs/$RUN_ID/deployments/$2/finiteness-scan.json")
 python3 "$tools/ten_preflight.py" source
-BEVERIN_SEGMENT_STEPS="$4" python3 "$tools/ten_preflight.py" resume
+if [[ "$2" == 4346115 ]];then
+    PYTHONPATH="$tools:$code/methods/dspark/beverin" BEVERIN_SEGMENT_STEPS="$4" \
+        python3 "$campaign/clariden_resume.py" check-recovery "$WORK/runs/$RUN_ID" "$evidence"
+else
+    BEVERIN_SEGMENT_STEPS="$4" python3 "$tools/ten_preflight.py" resume
+fi
 busy=$(squeue --me -h -o '%i|%j|%k' | awk '/opb70b|on-ten-/')
 if [[ -n "$busy" ]];then echo "Existing Apertus allocation > $busy" >&2; exit 1; fi
 if [[ "$mode" == check ]];then echo "READY $TRAIN_REVISION $7 ${8}h"; exit 0;fi

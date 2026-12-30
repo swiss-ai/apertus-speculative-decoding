@@ -37,7 +37,7 @@ proof="$study/provenance/4342882-restore"
 [[ "${CONTINUE_STOP:?}" =~ ^(0|[1-9][0-9]*)$ ]]
 out="$study/clariden-after-$DSPARK_TEN_PREVIOUS-$TRAIN_REVISION"
 [[ "$out" == "$SLURM_SUBMIT_DIR" ]]
-export WORK="$study/clariden-trial-21460-783798d12032a40bfc1a10a9e09fd02871b520a6/training"
+export WORK="$study/clariden-recovery-4346115-08569c9035ca7242db0f4975b7b74e8d503bd721/training"
 export DSPARK_DIR="$WORK"
 run="$WORK/runs/$RUN_ID"
 export BEVERIN_DEPLOYMENT="$run/deployments/$SLURM_JOB_ID"
@@ -118,6 +118,9 @@ test ! -L "$WORK"
 test ! -e "$dep"
 prior="$run/deployments/$DSPARK_TEN_PREVIOUS"
 evidence="$study/provenance/$DSPARK_TEN_PREVIOUS-finish"
+if [[ "$DSPARK_TEN_PREVIOUS" == 4346115 ]];then
+    evidence="$study/provenance/4346809-recovery"
+fi
 trial="$study/provenance/4344824-finish"
 (cd "$trial"; echo "bc19138bc54824e5ac8d57e210c780424b55e0e3637b073e9a02fbc12e8bede0  manifest.sha256" | sha256sum --quiet -c -
  sha256sum --quiet -c manifest.sha256)
@@ -146,7 +149,9 @@ if [[ -s "$proof/wheels.sha256" ]]; then
     sha256sum --quiet -c "$proof/wheels.sha256"
 fi
 python3 "$tools/ten_preflight.py" source > source.json
-python3 "$tools/ten_preflight.py" resume --hash | sed "s|^DSPARK_TEN_RESUME_OK ||" > resume.json
+if [[ "$DSPARK_TEN_PREVIOUS" != 4346115 ]];then
+    python3 "$tools/ten_preflight.py" resume --hash | sed "s|^DSPARK_TEN_RESUME_OK ||" > resume.json
+fi
 PYTHONPATH="$tools:$hooks" python3 "$campaign/clariden_resume.py" before "$run" "$evidence" > validations.json
 image="$project/container-images/ci/vllm_apertus_1.5_release-arm64.sqsh"
 sha256sum "$image" > container.sha256
