@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden preemption after the save at step 21,993
+
+[Slurm preempted 4346115](4346115/finish/steps.psv) on December 30, 2026 at 05:24:51 UTC. The 16-node job used 91.32 GPU-hours. The [latest verified save](4346115/finish/verified-finite.json) is step **21,993** at 05:18:55 UTC, local step 10,736 in epoch two. Resume at **21,994** after an independent scan and receipt audit. There are 521 updates left before epoch two validation. No new validation ran.
+
+- [469 saved updates](4346115/finish/retained-through-21993.json) covered 15,008 rank batches, 57,481 thinking-on examples and 87,581,414 supervised tokens. All 32 ranks matched their scheduled packs. The [522 observed updates](4346115/finish/observed-through-22046.json) reached 22,046. Exclude the last 53 updates from committed progress. Their batches must run again from the saved optimizer state.
+- All 16 extraction servers received shutdown signals at 05:23:53 UTC. The 522 logged updates had zero training error records. After the connections closed, the trainer rejected pack 312319, scheduled at 22,047 on rank 1. No update for that pack was recorded. The [audit](4346115/finish/job-audit-summary.json) reports the interrupted Slurm step with return code 143. There was no numerical failure, rejected checkpoint or rollback.
+- [Raw hashes](4346115/finish/runtime.sha256) cover 285 files relative to the study directory in project Store, including the full, untrimmed rank logs and original audit. The [manifest](4346115/finish/manifest.sha256) matches `provenance/4346115-finish`. Preserve this run and its unsaved tail intact. Any recovery copy should include only records through the independently verified checkpoint.
+
 ## Clariden continuation from step 21,524
 
 Clariden [accepted job 4346115](4346115/accepted.txt) on December 30, 2026 at 03:59:13 UTC. It was running at collection on 16 GH200 nodes with 64 GPUs. The preemptable allocation allows up to 24 hours (1,536 GPU-hours) with one attempt and no automatic requeue. The [submission command](4346115/submit.cmd), [Slurm arguments](4346115/sbatch-argv.json), [allocated script](4346115/launch.sbatch) and [checkpoint checks](4346115/clariden_resume.py) correspond to [revision 3adcea0c7](https://github.com/swiss-ai/apertus-speculative-decoding/commit/3adcea0c7b15d5dda192b2c277c5d0a76ac60e63).
