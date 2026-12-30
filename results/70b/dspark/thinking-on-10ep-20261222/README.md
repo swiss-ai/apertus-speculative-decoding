@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden distributed test submitted
+
+At 00:34:39 UTC on December 30, 2026, Clariden [accepted job 4344824](4344824/accepted.txt) for 16 nodes and 64 GPUs on the preemptable partition. It was pending when the submission was recorded. The request allows up to 2 h 30 min with no automatic requeue. The [launcher](4344824/launch.sbatch) and [copy step](4344824/clariden_stage.py) belong to [revision 783798d12](https://github.com/swiss-ai/apertus-speculative-decoding/commit/783798d12032a40bfc1a10a9e09fd02871b520a6).
+
+The [test plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#distributed-clariden-test-from-step-21460) covers updates 21,461–21,524 in a separate work area. The [resume scan](4344824/resume-scan.json) and [restore evidence](4344824/restore.sha256) refer to the same step 21,460 checkpoint. The [submission manifest](4344824/manifest.sha256) matches `provenance/4344824-submission` in project Store. This submission records no new production progress.
+
 ## Clariden restored the checkpoint on four GPUs
 
 On December 30, 2026, [job 4342882](4342882/finish/accounting.psv) completed on one GH200 node at 00:22:02 UTC in 12 min 38 s (0.84 GPU-hours). The run stayed read-only. Production remains at step 21,460 of 112,570.
