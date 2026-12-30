@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Two requests closed without a training update
+
+Beverin [job 828188](828188/preflight/accounting.psv) ran for 19 seconds on 16 nodes on December 30, 2026. The [dependency check](828188/preflight/job.out) stopped it before training. The pinned window required step 21,467. Its predecessor saved [21,460](828188/preflight/saved-step.json), seven updates earlier. There was no training deployment for this job. The [manifest](828188/preflight/manifest.sha256) matches `provenance/828188-preflight` in project Store.
+
+The owner requested a return to Beverin. At 10:54:39 UTC, a [pending-only cancellation](4346887/cancelled/cancel.cmd) released Clariden [request 4346887](4346887/cancelled/accounting.psv). It received zero nodes and zero seconds. The [saved state](4346887/cancelled/saved-step.json) in the independent recovery stayed at **21,993**. The [manifest](4346887/cancelled/manifest.sha256) matches `provenance/4346887-cancelled` in project Store. The next scheduled update remains 21,994.
+
 ## Clariden continuation from the recovered checkpoint
 
 At 06:12:23 UTC on December 30, 2026, Clariden [accepted job 4346887](4346887/accepted.txt). The 16-node request uses 64 GH200 GPUs, with two training ranks and two target GPUs on each node. It was waiting for resources at collection. The [24-hour preemptable request](4346887/sbatch-argv.json) allows up to 1,536 GPU-hours. Immediately before submission, the forecast was 12:30 UTC for preemptable and 23:24 UTC for a protected 12-hour slot. The earlier start justified another attempt with preemption risk. The allocation has one attempt and no automatic requeue.
