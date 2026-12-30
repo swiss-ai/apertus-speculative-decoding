@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Clariden restored the checkpoint on four GPUs
+
+On December 30, 2026, [job 4342882](4342882/finish/accounting.psv) completed on one GH200 node at 00:22:02 UTC in 12 min 38 s (0.84 GPU-hours). The run stayed read-only. Production remains at step 21,460 of 112,570.
+
+- The [new scan](4342882/finish/finiteness-scan.json) matched all five files in the [Beverin scan](826445/finish/finiteness-scan.json). The [target check](4342882/finish/target-check.txt) passed. The initial import of `datasets` failed as anticipated. The [launcher](4342882/finish/launch.sbatch) installed the [eight pinned wheels](4342882/finish/wheels.sha256) locally on the node.
+- All four ranks ([0](4342882/finish/restore-0.json), [1](4342882/finish/restore-1.json), [2](4342882/finish/restore-2.json), [3](4342882/finish/restore-3.json)) each restored 36 Muon and 26 AdamW state entries. Rank 0 verified that the 62 gathered trainable tensors exactly matched the checkpoint. Both optimizers have a learning rate of 0.00024525999371887477 for update 21,461. The [next 32 packs](4342882/finish/inputs.json) match the frozen schedule. The [synthetic resume check](4342882/finish/synthetic.json) covered all ten epochs and four interruptions.
+- The [finish manifest](4342882/finish/manifest.sha256) matches `provenance/4342882-restore` in project Store. The [raw log hashes](4342882/finish/logs.sha256) refer to the submission directory in [accepted.txt](4342882/accepted.txt). The test did not exercise distributed extraction, real optimizer updates or validation.
+
 ## Clariden restore check submitted
 
 At 20:38:36 UTC on December 29, 2026, Clariden [accepted job 4342882](4342882/accepted.txt) for one debug node with four GPUs and a limit of 25 minutes. The [script](4342882/launch.sbatch) and [source revision](4342882/REVISION) are bound by the [submission record](4342882/sbatch-argv.json) and [payload](4342882/PAYLOAD.sha256). The [requested test](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#clariden-restore-check-at-step-21460) uses a read-only mount for the existing run. No production optimizer update or change to job 828188 was requested.
