@@ -9,7 +9,7 @@ import pytest
 from epoch_order import SCHEDULE, learning_rate, pinned_schedule
 from pilot_gate import file_hash
 from ten_dependency import forecast, resolve
-from ten_preflight import verify_pending_final, verify_refusal
+from ten_preflight import RECOVERY, verify_pending_final, verify_refusal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "beverin"))
 
@@ -394,9 +394,10 @@ def test_final_validation_only(tmp_path, monkeypatch, issue):
             audit(tmp_path, "ten", "102", "start")
 
 
-def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, monkeypatch):
+@pytest.mark.parametrize("tree", [".", RECOVERY])
+def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, monkeypatch, tree):
     monkeypatch.setenv("SLURM_JOB_ID", "101")
-    run = tmp_path / "training/runs/run"
+    run = tmp_path / tree / "training/runs/run"
     folder = save_epoch(run / "checkpoints", 0)
     record_validation(folder, 0)
     parent = run / "deployments/102"
@@ -439,7 +440,7 @@ def test_retry_refused_validation_checks_prior_receipt_and_no_start(tmp_path, mo
     (sub / "sbatch-argv.json").write_text(json.dumps(args))
     result = {"tag": "one", "returncode": 0, "stdout": "103\n"}
     (sub / "sbatch-result.json").write_text(json.dumps(result))
-    logs = tmp_path / "training/logs"
+    logs = tmp_path / tree / "training/logs"
     logs.mkdir()
     log = logs / "dspark-70b-run-103.out"
     log.write_text("ValueError: predecessor evidence does not match the dependency\n")

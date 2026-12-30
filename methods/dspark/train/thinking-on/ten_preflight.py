@@ -15,6 +15,7 @@ CODE = Path(__file__).resolve().parents[4]
 PLAN = CODE / "experiments/train-70b/dspark-thinking-on-10ep-20261219/schedule.json"
 ASSEMBLY = "a35f5bda41ba0435e5af4d51d4d067c7ab3d0228fe9ff438c6aaa3e8a8e746df"
 FINGERPRINT = "4896d472e36b35445c18c302b94b043a690a0b8096a5d1c244e34614e5fd60eb"
+RECOVERY = "clariden-recovery-4346115-08569c9035ca7242db0f4975b7b74e8d503bd721"
 SLOT = 17729
 ROW = 1337381
 
@@ -128,6 +129,14 @@ def verify_resume(run, previous, step, stop, scan_hash, *, full):
         or receipts["off_sampled_anchors"]
     ):
         raise ValueError("incomplete receipts or mismatched scan")
+    if (
+        receipts.get("initial_step") == 21993
+        or audit.get("initial_state", {}).get("global_step") == 21993
+    ):
+        sys.path.insert(0, str(PLAN.parent))
+        from beverin_return import verify_exit
+
+        verify_exit(dep, receipts, full=full)
     for name in CHECKPOINT_FILES:
         f = live / name
         if (full or name not in ("model.safetensors", "optimizer_state_dict.pt")) and (
@@ -154,7 +163,10 @@ def verify_refusal(run, previous, step, stop, refused, *, full, pending_script=N
         pinned_schedule,
     )
 
-    submission = run.parents[2] / f"after-{previous}"
+    study = run.parents[2]
+    if study.name == RECOVERY:
+        study = study.parent
+    submission = study / f"after-{previous}"
     result = read(submission / "sbatch-result.json")
     args = read(submission / "sbatch-argv.json")
     log = run.parents[1] / "logs" / f"dspark-70b-{run.name}-{refused}.out"
@@ -310,9 +322,16 @@ if __name__ == "__main__":
         print(json.dumps(verify_source(inputs)))
     elif args.mode == "resume":
         run = Path(os.environ["WORK"]) / "runs" / os.environ["RUN_ID"]
-        result = verify_resume(
+        previous = os.environ["DSPARK_TEN_PREVIOUS"]
+        verify = verify_resume
+        if previous == "4346115":
+            sys.path[:0] = [str(PLAN.parent), str(CODE / "methods/dspark/beverin")]
+            from beverin_return import verify_return
+
+            verify = verify_return
+        result = verify(
             run,
-            os.environ["DSPARK_TEN_PREVIOUS"],
+            previous,
             int(os.environ["DSPARK_TEN_FROM"]),
             int(os.environ["BEVERIN_SEGMENT_STEPS"]),
             os.environ["DSPARK_TEN_SCAN"],

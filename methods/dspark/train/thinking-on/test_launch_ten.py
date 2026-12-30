@@ -397,3 +397,75 @@ def test_reopen_only_the_verified_quota_rejection(tmp_path, state):
     assert f"export DATA_PROVENANCE={dst}/data-provenance" in batch
     for name in files:
         assert (rejected / name).read_bytes() == (original / name).read_bytes()
+
+
+def test_return_uses_recovery_tree_and_one_request(tmp_path):
+    attempt, env, calls, study, _, _, run = fake_launcher(tmp_path)
+    (study / "clariden-claim-4346115").mkdir()
+    assert attempt("start") != 0
+    scratch = "1 500 0 - 970000 1000000 0 -"
+    env.update(
+        RECENT="828188|FAILED|16|19", QUOTA=scratch, HISTORY=f"828188|dspark-70b-{run}|FAILED|1:0"
+    )
+    log = study / f"training/logs/dspark-70b-{run}-828188.out"
+    log.parent.mkdir(parents=True)
+    log.write_text("unrecognized exit")
+    results = ROOT / "results/70b/dspark/thinking-on-10ep-20261222"
+    params = ["4346115", "21993", "25400", "f" * 64]
+    assert attempt("start", *params) != 0
+    assert attempt("start-return") != 0
+    assert attempt("start-return", *params) != 0
+    shutil.copyfile(results / "828188/preflight/job.out", log)
+    assert attempt("start-return", *params, HISTORY="") != 0
+    assert attempt("start-return", *params, REJECT="1") != 0
+    assert attempt("start-return", *params, QUOTA=scratch.replace("970000", "1638240*")) != 0
+    assert attempt("start-return", *params, QUEUE=f"828188|dspark-70b-{run}|PENDING") != 0
+    for state in ("PENDING|0|0", "CANCELLED|0|1", "CANCELLED|16|0", "FAILED|16|1"):
+        assert attempt("start-return", *params, RECENT="828188|" + state) != 0
+    for n, value in ((1, "21460"), (2, "29535")):
+        modified = params.copy()
+        modified[n] = value
+        assert attempt("start-return", *modified) != 0
+    deployed = study / f"training/runs/{run}/deployments/828188"
+    deployed.mkdir(parents=True)
+    assert attempt("start-return", *params) != 0
+    deployed.rmdir()
+    assert attempt("check-return", *params) == 0
+    assert not calls.exists()
+    assert attempt("start-return", *params) == 0
+    assert attempt("start-return", *params) != 0
+    assert len(calls.read_text().splitlines()) == 1
+    folder = study / "after-4346115"
+    args = json.loads((folder / "sbatch-argv.json").read_text())["argv"]
+    assert args[2:-1] == ["--parsable", "--no-requeue"]
+    batch = Path(args[-1])
+    subprocess.run(["bash", "-n", str(batch)], check=True)
+    work = study / "clariden-recovery-4346115-08569c9035ca7242db0f4975b7b74e8d503bd721/training"
+    script = batch.read_text()
+    for expected in (
+        "#SBATCH --time=22:15:00",
+        "#SBATCH --nodes=16",
+        "#SBATCH --partition=mi300",
+        f"export WORK={work}\n",
+        f"export DSPARK_DIR={work}\n",
+        "export EPOCHS=10\n",
+        "export DSPARK_TEN_PREVIOUS=4346115\n",
+        "export DSPARK_TEN_FROM=21993\n",
+        "export BEVERIN_SEGMENT_STEPS=25400\n",
+        "80100 - 2400",
+        "export MAX_ATTEMPTS=1\n",
+        "export BEVERIN_ROLLBACK=0\n",
+        "export BEVERIN_CHECKPOINT_RING=1\n",
+        f"export DATA_PROVENANCE={folder}/data-provenance\n",
+    ):
+        assert expected in script
+    assert script.index('ten_preflight.py" resume --hash') < script.index("train-node.sh")
+    env["PARENT_SCRIPT"] = str(batch)
+    digest = hashlib.sha256(batch.read_bytes()).hexdigest()
+    pending = f"7890|dspark-70b-{run}|PENDING"
+    assert attempt("start-return", "after-ok", "7890", digest, QUEUE=pending) == 0
+    argv = json.loads((study / "after-7890/sbatch-argv.json").read_text())["argv"]
+    assert "--dependency=afterok:7890" in argv
+    next_job = Path(argv[-1]).read_text()
+    assert f"export WORK={work}\n" in next_job
+    assert "export BEVERIN_SEGMENT_STEPS=31355\n" in next_job

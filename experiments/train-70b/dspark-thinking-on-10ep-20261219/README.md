@@ -6,6 +6,23 @@ The separate one-epoch baseline reached step 11,257 after [job 814888](https://g
 
 The question is whether ten passes over the thinking-on corpus improve held-out drafting and paired serving performance. Keep the one-epoch head as an external baseline. Within this run, compare the saved heads from epochs 1, 5 and 10 to measure progress under the same schedule. The separate one-epoch run used a different peak learning rate and decay horizon.
 
+## Return to Beverin from the scanned copy
+
+Can the MI300A trainer resume the independently scanned step 21,993, validate epoch two, and rejoin the [remaining budget](remaining_budget.tsv) at 25,400? The two earlier requests [closed without training](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#two-requests-closed-without-a-training-update). Preserve the original Beverin tree at 21,460 and the preempted allocation’s logs through 22,046.
+
+Use the same 16 nodes, 32 ranks, two target GPUs per node, frozen packs and 112,570-update schedule. The [launcher](../../../methods/dspark/train/thinking-on/launch-ten.sh) checks the quota, queue and recorded exit of 828188. The [handoff check](beverin_return.py) requires proof that 4346887 never received nodes. It verifies the shared recovery manifest and runs the same checkpoint checks as the [Clariden recovery](clariden_resume.py). The compute node verifies all five files, the 224 retained rank logs and the first validation, then saves an independent copy of the input before training. Keep the checkpoint ring and allow one attempt with automatic rollback disabled. The closing scan checks that no retained update repeated and that the new validation belongs to this job. A linked successor rechecks both validations before training.
+
+From step 21,993, allow 3,407 updates at 13.4 seconds each, 7 h 30 min for one full validation, an hour for startup, 40 minutes for shutdown and ten minutes of margin. This comes to 22 h 1 min. Request 22 h 15 min, up to 1,424 GPU-hours. Keep the 25,400 boundary so the next job can use the existing 31,355 target.
+
+Run the following check in the deployed revision. Use `start-return` with the same arguments for one submission when it passes. Continue to use the `-return` modes for subsequent allocations in this recovery tree. Their ordinary successful predecessors must pass the original audit and scan checks.
+
+```bash
+bash "$scripts/launch-ten.sh" check-return 4346115 21993 25400 \
+  5694c3058856c3e4a751622b31d51417b164f520ea50a2fc6ad2d7b52f85772a
+```
+
+Verify the scheduled input on every rank for updates 21,994 through 22,046 and the first new update at 22,047. Expect pack 312319 on rank one at 22,047. Require a complete validation on all 274,948 held-out rows at 22,514 before any epoch-three updates. Stop on any mismatch, repeated retained input, thinking-off content, failed validation or nonfinite state. Only an audited exit with matching consumption and checkpoint hashes qualifies for continuation.
+
 ## Clariden restore check at step 21,460
 
 Can the pinned trainer restore the Beverin checkpoint on Clariden while the Capstor scratch quota blocks new Beverin allocations? The [debug job](clariden-restore.sbatch) uses four diagnostic ranks on one node. The production run, model, code and frozen data mount read-only. The job records its own image, source, dependencies and logs. Synthetic training uses temporary files only.

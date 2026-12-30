@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One allocation on the 112570-update thinking-on schedule.
 # check|start [previous_job saved_step stop_step scan_sha256 [validation_job [pending_script_sha256]]]
+# check-return|start-return use the scanned recovery tree for this and later allocations.
 # check-quota|start-quota previous_job saved_step stop_step scan_sha256 validation_job [pending_script_sha256]
 # check|start after-ok previous_job script_sha256 [last_validation_sha256]
 # check|start validate-final interrupted_job verified_finite_sha256
@@ -8,7 +9,7 @@
 set -euo pipefail
 umask 007
 mode="${1:?check or start}"
-[[ "$mode" == check || "$mode" == start || "$mode" == check-quota || "$mode" == start-quota ]] || exit 2
+[[ "$mode" =~ ^(check|start)(-quota|-return)?$ ]] || exit 2
 [[ $# == 1 || $# == 5 || ( $# == 4 && ( "$2" == validate-final || "$2" == after-ok ) ) ||
    ( ( $# == 6 || $# == 7 ) && "$2" =~ ^[1-9][0-9]*$ && "$6" =~ ^[1-9][0-9]*$ ) ]] || exit 2
 code="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -18,6 +19,13 @@ campaign=/capstor/store/cscs/swissai/infra01/speculative-decoding/dspark-opb-70b
 study="$campaign/ten-epoch-dec22"
 plan="$code/experiments/train-70b/dspark-thinking-on-10ep-20261219"
 export WORK="$study/training" RUN_ID=opb70b-on-10ep-dec22
+if [[ "$mode" == *-return ]]; then
+  [[ $# -ge 4 ]]
+  export WORK="$study/clariden-recovery-4346115-08569c9035ca7242db0f4975b7b74e8d503bd721/training"
+elif [[ -e "$study/clariden-claim-4346115" ]]; then
+  echo "The original Beverin tree was superseded by the verified recovery" >&2
+  exit 1
+fi
 export SPECULATORS="$scratch/trainer-7046ac63fac4eeb218dc2e92a385c7d1ec8c4e00"
 export SIDE_DEPS="$scratch/trainer-deps" DATA="$campaign/matched/on-only"
 export TARGET_MODEL=/capstor/store/cscs/swissai/infra01/hf_models/models/swiss-ai/Apertus-v1.5-70B
@@ -60,6 +68,8 @@ RECEIPTS
   else
     [[ $# == 6 && "$recent" =~ ^828188\|FAILED\|[0-9]+\|[0-9]+$ ]]
   fi
+fi
+if [[ "$mode" == *-quota || "$mode" == *-return ]]; then
   lfs quota -p 8954 /capstor/scratch/cscs | awk '
     NF >= 8 && $(NF-3) ~ /^[0-9]+$/ && $(NF-2) ~ /^[0-9]+$/ {
       count++
@@ -111,7 +121,18 @@ elif [[ "$2" == validate-final ]]; then
   wall=10:00:00
 else
   [[ "$2" =~ ^[1-9][0-9]*$ && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^(0|[1-9][0-9]*)$ && "$5" =~ ^[a-f0-9]{64}$ ]]
-  grep -Fxq "$2|dspark-70b-$RUN_ID|COMPLETED|0:0" <<< "$history"
+  if [[ "$2" == 4346115 ]]; then
+    [[ "$mode" == *-return && $# == 5 && "$3" == 21993 && "$4" == 25400 ]]
+    recent="$(sacct -u "$USER" -nPX -S 2026-12-29T19:10:00 --name="dspark-70b-$RUN_ID" \
+      -o JobID,State%60,AllocNodes,ElapsedRaw)"
+    [[ "$recent" == '828188|FAILED|16|19' ]]
+    grep -Fxq "828188|dspark-70b-$RUN_ID|FAILED|1:0" <<< "$history"
+    failed_log="$study/training/logs/dspark-70b-$RUN_ID-828188.out"
+    echo "05eff00f5ae46bf7673dffaf7bd805f013c96555d0d235f7ceec223929a1be3a  $failed_log" | sha256sum --quiet -c -
+    [[ ! -e "$study/training/runs/$RUN_ID/deployments/828188" ]]
+  else
+    grep -Fxq "$2|dspark-70b-$RUN_ID|COMPLETED|0:0" <<< "$history"
+  fi
   export DSPARK_TEN_PILOT=0 DSPARK_TEN_PREVIOUS="$2" DSPARK_TEN_FROM="$3" DSPARK_TEN_SCAN="$5"
   export DSPARK_SUBMIT_DIR="$study/after-$2" DSPARK_SUBMIT_TAG="on-ten-$2-${rev:0:12}"
   if [[ $# -ge 6 ]]; then
@@ -127,6 +148,7 @@ else
   export DATA_PROVENANCE="$DSPARK_SUBMIT_DIR/data-provenance"
   stop="$4"
   wall=24:00:00
+  if [[ "$2" == 4346115 ]]; then wall=22:15:00; fi
 fi
 [[ ! -e "$DSPARK_SUBMIT_DIR" ]]
 export PYTHONDONTWRITEBYTECODE=1
@@ -142,7 +164,7 @@ elif [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
 elif [[ "$DSPARK_TEN_PILOT" == 0 ]]; then
   BEVERIN_SEGMENT_STEPS="$stop" python3 "$scripts/ten_preflight.py" resume
 fi
-if [[ "$mode" == check || "$mode" == check-quota ]]; then echo "READY $RUN_ID $rev"; exit 0; fi
+if [[ "$mode" == check* ]]; then echo "READY $RUN_ID $rev"; exit 0; fi
 # mkdir and the scheduler-bin receipt are both one-shot, including after SSH disconnects.
 mkdir "$DSPARK_SUBMIT_DIR"
 DSPARK_REAL_SBATCH="$(command -v sbatch)"
@@ -165,7 +187,7 @@ export NODES=16 SEQ=8192 ANCHORS=512 EPOCHS=10 LR=3e-4 LAYERS='1 20 39 58 77'
 export TRAIN_DATA_RATIO=0.8336774347316372
 export BEVERIN_ALPS=1 BEVERIN_SINGLE_EPOCH=0 BEVERIN_EXPECTED_EPOCH_STEPS=11257
 export BEVERIN_CHECKPOINT_RING=1 BEVERIN_ROLLBACK=1 BEVERIN_POST_SCAN=1
-if [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" ]]; then
+if [[ -n "${DSPARK_TEN_FINAL_MARKER:-}" || "${DSPARK_TEN_PREVIOUS:-}" == 4346115 ]]; then
   export BEVERIN_ROLLBACK=0 MAX_ATTEMPTS=1
 fi
 export BEVERIN_CHECK_ACTIVATIONS=1 BEVERIN_CAPTURE_BAD_BATCH=1 BEVERIN_EMPTY_CACHE_ON_SAVE=1

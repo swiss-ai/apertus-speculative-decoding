@@ -2,7 +2,9 @@
 
 import json
 import os
+import sys
 
+from epoch_order import SCHEDULE
 from epoch_results import CHECKPOINT_FILES, check_state, pinned_schedule, read
 from export_training import audit_consumption
 from pilot_gate import file_hash
@@ -93,4 +95,9 @@ def verify_segment(ckpt, deployment, packfile):
     name = "pilot-receipts.json" if pilot else "segment-receipts.json"
     with (deployment / name).open("x") as f:
         print(json.dumps(record, indent=2), file=f)
+    if os.environ.get("DSPARK_TEN_PREVIOUS") == "4346115":
+        sys.path.insert(0, str(SCHEDULE.parent))
+        from beverin_return import finish
+
+        finish(deployment)
     print("DSPARK_TEN_PILOT" if pilot else "DSPARK_TEN_SEGMENT", json.dumps(record))

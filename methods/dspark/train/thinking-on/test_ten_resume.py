@@ -28,7 +28,8 @@ def checkpoint(run, job, step):
     live = run / "checkpoints/0"
     dep.mkdir(parents=True)
     live.mkdir(parents=True)
-    state = {"epoch": 0, "local_step": step, "global_step": step}
+    length = plan["updates_per_epoch"]
+    state = {"epoch": (step - 1) // length, "local_step": step % length, "global_step": step}
     for name in CHECKPOINT_FILES:
         save(live, name, state if name == "training_state.json" else {})
     marker = {
