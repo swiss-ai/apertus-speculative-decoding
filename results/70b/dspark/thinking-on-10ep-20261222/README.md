@@ -1,5 +1,18 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## First checkpoint back on Beverin
+
+[Job 833308](833308/accepted.txt) completed its first update at 12:38:04 UTC on December 31, 2026. On all 32 ranks, the [input comparison](833308/restart/comparison.json) matched the scheduled packs, fingerprints, counts and anchor counts for steps 21,994–22,046 to the [interrupted logs](4346115/finish/runtime.sha256). All 1,696 repeated rank inputs were outside the retained history. Step 22,047 reached pack 312319 on rank one at 12:49:09 UTC, the first update past the interruption.
+
+| Mean over the 53 repeated updates | Clariden 4346115 | Beverin 833308 |
+|---|---:|---:|
+| Logged training loss | 0.354377 | 0.354642 |
+| Gradient norm before clipping | 0.159092 | 0.139081 |
+
+The checks cover scheduled inputs. The [anchor selection hook](../../../../methods/dspark/train/thinking-on/pack_runtime.py) records counts and the underlying sampler draws positions at random. Positions can differ across restarts, and accelerator arithmetic can also differ. To check the size of the change, take every consecutive window of 53 updates in the previous job’s 469 retained steps. Across those 417 windows, mean logged loss ranged from 0.351736 to 0.362849 and mean gradient norm from 0.111474 to 0.175393. Both repeat means fell within those ranges. The following 35 new updates averaged 0.357914 loss and 0.122454 gradient norm. These short training windows cannot establish quality on held-out data.
+
+The first [finite marker](833308/restart/verified-finite.json) arrived at 12:57:20 UTC for [step 22,081](833308/restart/training_state.json). Both optimizer rates matched 0.00024358831710709317. The 88 updates before that save covered 10,754 thinking-on examples, 16,404,889 supervised tokens and zero thinking-off examples. Cumulative totals reached 706,592 rank updates, 2,703,280 examples and 4,119,674,996 supervised tokens. The [manifest](833308/restart/manifest.sha256) matches `provenance/833308-return` in project Store, which holds the script identified by the [verifier hash](833308/restart/verifier.sha256). The original training logs remain in the recovered run directory.
+
 ## Beverin restart at step 21,993
 
 On December 31, 2026, Beverin [accepted job 833308](833308/accepted.txt) at 11:46:27 UTC and started it one second later. The [queue probes](queue-20261231.csv) gave almost identical start estimates for 8, 12 and 16 MI300A nodes. Keeping all 16 preserves 32 training ranks and two target GPUs per node. The 22 h 15 min window allows up to 1,424 GPU-hours. Slurm's estimates were much later than the actual start.
