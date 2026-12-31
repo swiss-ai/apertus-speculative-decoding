@@ -1,5 +1,11 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Validation sampler coverage
+
+The [sampler replay](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#check-planned-validation-coverage) on December 31, 2026 scheduled **all 274,948 held-out rows once in each of the ten epochs**. Across 32 ranks, that is 2,136 synchronized batches per epoch, except for 2,137 in epoch nine. The [epoch-one log reference](826444/epoch-1/validation/progress.json) identifies the archived trainer log and the hash of its validation prefix. That prefix reports 2,136 of 2,136 at completion. The last 50-batch progress message is at 2,100. Require the final metrics and validation record to confirm that a pass completed.
+
+The [per-epoch counts and hashes](validation-coverage.tsv) come from CPU replay with Python 3.12.3, NumPy 2.5.4 and PyTorch 2.15.0+cpu. Only lengths from the verified allocation table entered the replay. The [script](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/validation_coverage.py) pins their digest and that of the deployed Speculators sampler. For each rank in ascending order, the hash covers all batch sizes followed by the row indices in iteration order, encoded as little-endian 32-bit integers. These are scheduled counts. The live training and validation results are recorded separately.
+
 ## Beverin continuation after 833308
 
 Beverin [accepted request 833330](833330/accepted.txt) at 12:58:38 UTC on December 31, 2026. At submission it was waiting for job 833308 to exit successfully and had no nodes allocated. The [scheduler arguments](833330/sbatch-argv.json) specify `afterok:833308` with requeue disabled. The [24-hour request](833330/launch.sbatch) asks for 16 MI300A nodes with 64 GPUs and 32 training ranks, up to 1,536 GPU-hours.

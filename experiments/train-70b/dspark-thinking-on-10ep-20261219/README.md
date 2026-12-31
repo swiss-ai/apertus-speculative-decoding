@@ -209,6 +209,26 @@ The [audit for a later final validation](../../../methods/dspark/beverin/audit_t
 
 If Slurm reports a timeout, preemption or node failure during final validation, use the [launcher](../../../methods/dspark/train/thinking-on/launch-ten.sh) with `check validate-final INTERRUPTED_JOB MARKER_SHA256`. Pin the SHA-256 of `checkpoints/0/verified-finite.json` from that job. This path requires a finite save at step 112,570 with both rates at zero, nine recorded validations and no saved final result. A partial result needs separate inspection. The same arguments with `start` request one 10-hour allocation. Rank zero records all five file hashes when saving step 112,570. Before starting the servers, recovery matches an independent scan to those hashes and checks the cumulative training receipts. Training, rollback and in-job retries are disabled. The final audit requires unchanged checkpoint bytes. This recovery mode was added after submission of 819925 and does not alter that allocation.
 
+## Check planned validation coverage
+
+Does the distributed validation sampler cover the entire held-out split in every epoch? The [assembly report](../../../results/70b/dspark/thinking-data-20261204/recovery/4148251-comparison.json) records 274,948 rows. The trainer uses the fixed order of packs only for training. Its [validation path](../../../methods/dspark/train/thinking-on/pack_runtime.py) uses the original Speculators sampler, which can discard a tail smaller than the number of ranks. Check this separately before interpreting the validation metrics.
+
+The [coverage check](validation_coverage.py) replays that sampler with each epoch's seed on all 32 ranks. It checks the 8,192-token limit, matching batch counts and unique row indices. The output identifies any tail left out. The sampler digest matches the one deployed in job 833308. The input is just the held-out sequence lengths in the same order as the Arrow export. The [ten replay results](../../../results/70b/dspark/thinking-on-10ep-20261222/validation-coverage.tsv) have no missing rows. Each epoch has 2,136 synchronized batches except epoch nine, which has 2,137. Compare the observed validation logs with these expectations before counting a completed evaluation.
+
+To reproduce the replay, run the following from the repository root on a compute node with NumPy and PyTorch. Set `SPECULATORS` to the pinned trainer checkout used in the [launch script](../../../results/70b/dspark/thinking-on-10ep-20261222/833308/launch.sbatch). The input check rejects any change in sequence lengths or their order.
+
+```bash
+set -euo pipefail
+p=experiments/train-70b/dspark-thinking-on-10ep-20261219
+r=results/70b/dspark/thinking-on-10ep-20261222
+root=/capstor/store/cscs/swissai/infra01/speculative-decoding/dspark-opb-70b-thinking-on-dec04
+file="$root/matched/allocation.tsv"
+echo "d71648cb273f61689f37b5ddff8a3cfdf3acaf916439012f7b6d5437ab38ad9c  $file" | sha256sum -c -
+awk -F '\t' '$1 == "validation" {print $6}' "$file" |
+  python3 -B "$p/validation_coverage.py" "$SPECULATORS" /dev/stdin |
+  diff -u "$r/validation-coverage.tsv" -
+```
+
 ## Reproduce the schedule
 
 Run `python schedule.py | diff -u schedule.json -` in this directory with NumPy (checked with 2.5.4). The [calculator](schedule.py) checks the archived assembly digest and ten distinct full permutations using only integer pack IDs. It does not read training examples, implement the trainer changes or submit jobs.
