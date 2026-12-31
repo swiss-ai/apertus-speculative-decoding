@@ -8,6 +8,8 @@ The question is whether ten passes over the thinking-on corpus improve held-out 
 
 ## Return to Beverin from the scanned copy
 
+[Request 833330](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#beverin-continuation-after-833308) depends on a clean exit from 833308. It uses the same verified recovery tree and targets 31,355 in epoch three. Resolve the next update from the actual checked checkpoint. A later job that crosses 33,771 needs the hash of the completed second validation.
+
 On December 31, 2026, [Beverin job 833308](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#beverin-restart-at-step-21993) started at 11:46:28 UTC. The [queue probes](../../../results/70b/dspark/thinking-on-10ep-20261222/queue-20261231.csv) used `sbatch --test-only` with account `infra01`, exclusive nodes, one task per node, no requeue and a trivial command. Smaller MI300A requests showed no scheduling advantage. MI200 had a later estimate and lacks the memory for the same two-GPU target placement. The running allocation retained the 16-node configuration.
 
 Can the MI300A trainer resume the independently scanned step 21,993, validate epoch two, and rejoin the [remaining budget](remaining_budget.tsv) at 25,400? The two earlier requests [closed without training](../../../results/70b/dspark/thinking-on-10ep-20261222/README.md#two-requests-closed-without-a-training-update). Preserve the original Beverin tree at 21,460 and the preempted allocation’s logs through 22,046.

@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Beverin continuation after 833308
+
+Beverin [accepted request 833330](833330/accepted.txt) at 12:58:38 UTC on December 31, 2026. At submission it was waiting for job 833308 to exit successfully and had no nodes allocated. The [scheduler arguments](833330/sbatch-argv.json) specify `afterok:833308` with requeue disabled. The [24-hour request](833330/launch.sbatch) asks for 16 MI300A nodes with 64 GPUs and 32 training ranks, up to 1,536 GPU-hours.
+
+Before submission, [step 22,081](833308/restart/verified-finite.json) passed the finite check and the [first 88 updates](833308/restart/comparison.json) matched the planned inputs. Fresh [placement probes](queue-20261231-1257.csv) for a full day estimated starts within one second of each other for 8, 12 and 16 MI300A nodes. These independent probes do not predict a dependent job's start time. Retain the full rank count.
+
+The [command](833330/submit.cmd) uses [revision e1d4adad8](https://github.com/swiss-ai/apertus-speculative-decoding/commit/e1d4adad847a8f1f08bc4b716230505e9a2df27e) and pins the [parent script](833308/launch.sbatch). At startup, check the parent's actual saved step, audit, checkpoint hashes, learning rates, rank receipts and both epoch validations in the same recovery directory. The planned window is 25,401–31,355 (5,955 updates) if the parent reaches 25,400. The [dependency check](../../../../methods/dspark/train/thinking-on/ten_dependency.py) resolves the first update from the verified save. The [forecast](833330/forecast.txt) stops before epoch three ends at 33,771. The [manifest](833330/manifest.sha256) matches `provenance/833330-submission` in project Store.
+
 ## First checkpoint back on Beverin
 
 [Job 833308](833308/accepted.txt) completed its first update at 12:38:04 UTC on December 31, 2026. On all 32 ranks, the [input comparison](833308/restart/comparison.json) matched the scheduled packs, fingerprints, counts and anchor counts for steps 21,994–22,046 to the [interrupted logs](4346115/finish/runtime.sha256). All 1,696 repeated rank inputs were outside the retained history. Step 22,047 reached pack 312319 on rank one at 12:49:09 UTC, the first update past the interruption.
