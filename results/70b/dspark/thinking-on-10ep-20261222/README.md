@@ -1,5 +1,13 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Beverin restart at step 21,993
+
+On December 31, 2026, Beverin [accepted job 833308](833308/accepted.txt) at 11:46:27 UTC and started it one second later. The [queue probes](queue-20261231.csv) gave almost identical start estimates for 8, 12 and 16 MI300A nodes. Keeping all 16 preserves 32 training ranks and two target GPUs per node. The 22 h 15 min window allows up to 1,424 GPU-hours. Slurm's estimates were much later than the actual start.
+
+The [submission](833308/submit.cmd) uses [revision e1d4adad8](https://github.com/swiss-ai/apertus-speculative-decoding/commit/e1d4adad847a8f1f08bc4b716230505e9a2df27e) and the [same schedule](833308/schedule.json) of 112,570 updates. The [batch script](833308/launch.sbatch) starts from the [saved state](833308/resume-step.json) and [finite scan](833308/resume-scan.json) in the [independent recovery](4346809/finish/manifest.sha256). It verifies all five checkpoint files, 224 retained rank logs and the first validation. The batch host verified the input and saved a separate copy. Both checks must pass before training can start. This first allocation back on Beverin allows one attempt with automatic rollback disabled.
+
+The first 53 updates replay the scheduled packs from 21,994 through 22,046. Step 22,047 is the first beyond the interrupted job's logs. Validate all 274,948 held-out rows at 22,514 before advancing into epoch three. The stop for this allocation is 25,400. The [submission manifest](833308/manifest.sha256) matches `provenance/833308-submission` in project Store. See the [handoff plan](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#return-to-beverin-from-the-scanned-copy).
+
 ## Two requests closed without a training update
 
 Beverin [job 828188](828188/preflight/accounting.psv) ran for 19 seconds on 16 nodes on December 30, 2026. The [dependency check](828188/preflight/job.out) stopped it before training. The pinned window required step 21,467. Its predecessor saved [21,460](828188/preflight/saved-step.json), seven updates earlier. There was no training deployment for this job. The [manifest](828188/preflight/manifest.sha256) matches `provenance/828188-preflight` in project Store.
