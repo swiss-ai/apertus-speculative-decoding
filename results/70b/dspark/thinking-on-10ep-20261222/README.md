@@ -1,5 +1,15 @@
 # Apertus 1.5 70B DSpark · thinking-on · ten epochs
 
+## Epoch two checkpoint
+
+[Beverin job 833308](833308/accepted.txt) reached step 22,514 of 112,570 at 14:29:11 UTC on December 31, 2026. The trainer [marked the checkpoint finite](833308/epoch-2/training/verified-finite.json) at 14:30:27 UTC and began validation at 14:30:28 UTC. Both optimizer groups were on schedule at 0.0002424227197272197. The archive uses zero-based numbering, so the [saved state](833308/epoch-2/training/training_state.json) identifies epoch two as `epoch-1`.
+
+The [training record](833308/epoch-2/training/training.json) covers 521 updates since the independently scanned checkpoint at 21,993. All 16,672 rank records matched the scheduled pack order. The first 1,696 also matched the preemption logs for the [53 unsaved updates](833308/restart/comparison.json). The segment used 63,774 thinking-on examples and 97,365,239 supervised tokens. Across the two passes, the run used 2,756,300 examples, 4,200,635,346 supervised tokens and zero thinking-off examples.
+
+The [configuration](833308/epoch-2/training/config.json) matches the [earlier Beverin save](826445/finish/checkpoint-config.json) byte for byte. Compared with the [Clariden save](4346115/finish/checkpoint-config.json), only the recorded Transformers version changed, from `5.14.0.dev0` to `5.17.0`. The marker time precedes the confirmation in the log by one second. The [checkpoint writer](../../../../methods/dspark/beverin/checkpoint_ring.py) timestamps the marker before promoting the files, then reads the promoted marker and timestamps the confirmation.
+
+All six saves passed. Logged training loss averaged 0.356655 and the largest gradient norm before clipping was 0.639336. From the first resumed update through the epoch boundary, the mean interval was 12.82 seconds including intermediate saves. The [manifest](833308/epoch-2/training/manifest.sha256) matches `provenance/833308-epoch-2-training` in project Store. It includes the [hash of the verification script](833308/epoch-2/training/verifier.sha256). The report records hashes of the first 521 lines from each rank log so later updates can be checked separately.
+
 ## Validation sampler coverage
 
 The [sampler replay](../../../../experiments/train-70b/dspark-thinking-on-10ep-20261219/README.md#check-planned-validation-coverage) on December 31, 2026 scheduled **all 274,948 held-out rows once in each of the ten epochs**. Across 32 ranks, that is 2,136 synchronized batches per epoch, except for 2,137 in epoch nine. The [epoch-one log reference](826444/epoch-1/validation/progress.json) identifies the archived trainer log and the hash of its validation prefix. That prefix reports 2,136 of 2,136 at completion. The last 50-batch progress message is at 2,100. Require the final metrics and validation record to confirm that a pass completed.
